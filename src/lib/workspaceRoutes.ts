@@ -5,10 +5,17 @@ export const isKnownWorkspacePath = (pathname: string) =>
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
   const path = pathname.replace(/\/+$/, '') || '/';
-  if (path === '/company/ideas' || path === '/company') return `/company/forms${search}`;
+  if (/^\/company\/forms\/respond\/[^/]+$/.test(path)) return null;
+  if (
+    path === '/company'
+    || path === '/company/ideas'
+    || /^\/(?:messages|channels|help|forms|systems)(?:\/|$)/.test(path)
+    || /^\/customers\/(?:contracts|support|opportunities)(?:\/|$)/.test(path)
+    || /^\/company\/(?:contracts|forms|marketing|calendar|website|policies)(?:\/|$)/.test(path)
+    || /^\/engineering\/review(?:\/|$)/.test(path)
+    || /^\/wildfire(?:\/(?:overview|requests|opportunities|quotes|proposals|deployments)(?:\/|$)|\/?$)/.test(path)
+  ) return '/home';
   if (['/customers', '/customers/contacts', '/customers/companies'].includes(path)) return `/customers/organizations${search}`;
-  const legacyForm = path.match(/^\/forms(?:\/([^/]+))?$/);
-  if (legacyForm) return `/company/forms${legacyForm[1] ? `?form=${encodeURIComponent(legacyForm[1])}` : ''}`;
   if (path === '/tasks' || path === '/programs') return `/programs/tasks${search}`;
   const legacyTask = path.match(/^\/tasks\/([^/]+)$/);
   if (legacyTask) return `/programs/task/${legacyTask[1]}`;
@@ -16,8 +23,6 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
   if (path === '/products') return '/engineering/software';
   const legacyProduct = path.match(/^\/products\/(.+)$/);
   if (legacyProduct) return `/engineering/${legacyProduct[1]}${search}`;
-  if (path === '/wildfire' || path === '/wildfire/overview') return '/wildfire/opportunities';
-  if (path === '/wildfire/requests') return `/customers/support${search}`;
   return null;
 };
 export type WorkspaceTab = 'home' | 'messages' | 'channels' | 'calendar' | 'admin' | 'customers' | 'company' | 'engineering' | 'settings' | 'insights' | 'programs' | 'wildfire' | 'systems';

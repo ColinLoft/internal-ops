@@ -64,10 +64,10 @@ describe('Wildfire acquisition workflow', () => {
   const renderPlanner = async (properties: Property[] = [], plans: SitePlan[] = [], placements: Placement[] = []) => {
     await act(async () => root.render(<Planner opportunities={[opportunity]} properties={properties} plans={plans} placements={placements} products={[product]} canEdit selectedOpportunityId="prospect" onRefresh={mock.refresh} onQuote={mock.quote} />));
   };
-  it('routes Overview to prospects and combines proposals with quotes', () => {
-    expect(wildfireRoute('/wildfire')).toBe('opportunities');
-    expect(wildfireRoute('/wildfire/overview')).toBe('opportunities');
-    expect(wildfireRoute('/wildfire/proposals')).toBe('quotes');
+  it('defaults unknown wildfire routes to the active catalog section', () => {
+    expect(wildfireRoute('/wildfire')).toBe('catalog');
+    expect(wildfireRoute('/wildfire/overview')).toBe('catalog');
+    expect(wildfireRoute('/wildfire/proposals')).toBe('catalog');
   });
   it('saves coordinates and creates a site design without a CRM company', async () => {
     await renderPlanner();
@@ -100,6 +100,10 @@ describe('Wildfire acquisition workflow', () => {
     await click('Create quote from this plan');
     expect(mock.rpc).toHaveBeenCalledWith('wildfire_create_quote_from_plan', { p_site_plan_id: 'plan' });
     expect(mock.quote).toHaveBeenCalledWith('saved-id');
+  });
+  it('hides quote creation when the pilot-only Quotes route is unavailable', async () => {
+    await act(async () => root.render(<Planner opportunities={[opportunity]} properties={[property]} plans={[plan]} placements={[]} products={[product]} canEdit selectedOpportunityId="prospect" onRefresh={mock.refresh} />));
+    expect(container.textContent).not.toContain('Create quote from this plan');
   });
   it('links standalone sites using a dedicated selector without changing the site filter', async () => {
     await act(async () => root.render(<Planner opportunities={[opportunity]} properties={[{ ...property, opportunity_id: null }]} plans={[{ ...plan, opportunity_id: null }]} placements={[]} products={[product]} canEdit selectedOpportunityId="" onRefresh={mock.refresh} onQuote={mock.quote} />));

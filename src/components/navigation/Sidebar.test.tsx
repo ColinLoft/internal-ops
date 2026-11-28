@@ -22,16 +22,7 @@ vi.mock('../../context/WorkspaceContext', () => ({
 }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => null }));
 vi.mock('./GlobalSearch', () => ({
-  GlobalSearch: ({ onRequestOpen }: { onRequestOpen: () => void }) => {
-    React.useEffect(() => {
-      const onKey = (event: KeyboardEvent) => {
-        if (event.ctrlKey && event.key === 'k') onRequestOpen();
-      };
-      window.addEventListener('keydown', onKey);
-      return () => window.removeEventListener('keydown', onKey);
-    }, [onRequestOpen]);
-    return <button>Search workspace</button>;
-  },
+  GlobalSearch: () => <button>Search workspace</button>,
 }));
 vi.mock('../../lib/supabase', () => ({
   supabase: {
@@ -46,6 +37,7 @@ vi.mock('../../lib/supabase', () => ({
   },
 }));
 import { Sidebar } from './Sidebar';
+import { getSectionTabs } from './sectionTabs';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -69,24 +61,25 @@ describe('permanent desktop navigation rail', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reserves a smaller, always-visible desktop rail without open or close controls', () => {
+  it('reserves a smaller desktop rail with mobile-only close control', () => {
     expect(rail().classList.contains('md:static')).toBe(true);
     expect(rail().classList.contains('md:w-56')).toBe(true);
     expect(rail().classList.contains('md:visible')).toBe(true);
     expect(rail().classList.contains('md:translate-x-0')).toBe(true);
     expect(container.querySelector('[aria-label="Open navigation"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Close navigation"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Close navigation"]')?.classList.contains('md:hidden')).toBe(true);
     expect(container.textContent).not.toContain('Quick Add');
     expect(container.textContent).not.toContain('Workspace assistant');
     expect(container.querySelector('[data-onboarding-target="bug-report-button"]')).toBeNull();
     expect(container.textContent).not.toContain('Bug report');
     const logo = container.querySelector('img[alt="Flown"]')!;
-    expect(logo.classList.contains('h-11')).toBe(true);
+    expect(logo.classList.contains('h-9')).toBe(true);
+    expect(logo.classList.contains('md:h-11')).toBe(true);
     expect(logo.getAttribute('src')).toBe('/flown-logo.png');
     expect(logo.classList.contains('brightness-0')).toBe(true);
     expect(logo.classList.contains('invert')).toBe(true);
     expect(container.textContent).not.toContain('Flown Systems');
-    expect(logo.parentElement?.textContent).not.toContain('Ops');
+    expect(logo.parentElement?.textContent).toContain('Ops');
   });
 
   it('stays visible after Escape, leaving, navigation, and finishing onboarding', async () => {
@@ -101,15 +94,43 @@ describe('permanent desktop navigation rail', () => {
     expect(rail().className).toBe(classes);
   });
 
-  it('opens the mobile menu for the global search shortcut only on phones', async () => {
-    const onOpenMobile = vi.fn();
-    await act(async () => root.render(<Sidebar onOpenMobile={onOpenMobile} />));
-    vi.stubGlobal('innerWidth', 1440);
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })));
-    expect(onOpenMobile).not.toHaveBeenCalled();
-    vi.stubGlobal('innerWidth', 390);
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })));
-    expect(onOpenMobile).toHaveBeenCalledOnce();
+  it('puts the daily work areas first and routes Pipeline directly to grants', async () => {
+    const navigation = rail().querySelector('nav')!;
+    const daily = navigation.querySelector('ul')!;
+    expect(daily.textContent).toContain('Pipeline');
+    expect(daily.textContent).toContain('Companies');
+    expect(daily.textContent).toContain('Tasks');
+    expect(daily.textContent).toContain('Calendar');
+    expect(daily.textContent).toContain('Inventory');
+    expect(daily.textContent).toContain('Hardware');
+    expect(daily.textContent).not.toContain('Messages');
+
+    await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Pipeline'))?.click());
+    expect(window.location.pathname).toBe('/company/grants');
+    await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Inventory'))?.click());
+    expect(window.location.pathname).toBe('/engineering/hardware/inventory');
+    await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Hardware'))?.click());
+    expect(window.location.pathname).toBe('/engineering/hardware/flights');
+  });
+
+  it('hides retired modules while keeping active engineering destinations in More', async () => {
+    const more = [...rail().querySelectorAll('button')].find((button) => button.textContent?.trim() === 'More')!;
+    await act(async () => more.click());
+    expect(rail().textContent).not.toContain('Messages');
+    expect(rail().textContent).not.toContain('Systems monitoring');
+    expect(rail().textContent).not.toContain('Contracts');
+    expect(rail().textContent).not.toContain('Support');
+    expect(rail().textContent).not.toContain('Forms');
+    expect(rail().textContent).not.toContain('Marketing');
+    expect(rail().textContent).not.toContain('Website');
+    expect(rail().textContent).not.toContain('Review');
+    expect(rail().textContent).not.toContain('Quotes');
+    expect(rail().textContent).not.toContain('Deployments');
+    await act(async () => [...rail().querySelectorAll('button')].find((button) => button.textContent?.includes('Engineering'))?.click());
+    expect(mock.setActiveTab).toHaveBeenCalledWith('engineering');
+    expect(getSectionTabs('engineering', '')?.some((page) => page.label === 'Systems engineering')).toBe(true);
+    expect(getSectionTabs('wildfire', '')?.map((page) => page.label)).toEqual(['Site planner', 'Product catalog', 'System alerts']);
+    expect(getSectionTabs('company', '')?.some((page) => page.label === 'Grants')).toBe(true);
   });
 
   it('keeps notification actions and dismisses the popover after navigation', async () => {

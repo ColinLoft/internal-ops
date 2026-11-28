@@ -5,7 +5,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 type Tab = Parameters<ReturnType<typeof useWorkspace>['setActiveTab']>[0];
 
 const GO: Record<string, [Tab, string]> = {
-  h: ['home', 'Home'], m: ['messages', 'Messages'], k: ['calendar', 'Calendar'],
+  h: ['home', 'Home'], k: ['calendar', 'Calendar'],
   t: ['programs', 'Projects & tasks'], u: ['customers', 'Customers'], g: ['company', 'Company'], s: ['settings', 'Settings'],
 };
 

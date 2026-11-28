@@ -8,6 +8,7 @@ import { PanelLayout } from '../common/PanelLayout';
 import { TableSkeleton } from '../common/Feedback';
 import { navigate } from '../../lib/navigate';
 import { AssignedField, assignedIds, formatTaskDate, plainTaskNotes, TaskDateField } from './taskFields';
+import { StatusPill } from '../common/StatusPill';
 
 export type TaskRow = {
   id: string; project_id: string | null; eng_project_id?: string | null;
@@ -76,6 +77,7 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
         <div className="space-y-2">{column.map((task) => <article key={task.id} draggable={!pending.has(task.id)} onDragStart={(event) => event.dataTransfer.setData('text/plain', task.id)} className="rounded-lg border border-slate-200 bg-white p-3">
           <button type="button" onClick={() => setOpenId(task.id)} className="w-full text-left">
             <span className="block text-sm font-semibold text-slate-800">{task.title}</span>
+            <span className="mt-2 flex flex-wrap gap-1"><StatusPill status={task.status} label={TASK_STATUS[task.status] || task.status.replace(/_/g, ' ')} />{task.due_date && task.status !== 'completed' && task.due_date < new Date().toISOString().slice(0, 10) && <StatusPill status="overdue" />}</span>
             <span className="mt-2 block text-xs text-slate-500">{formatTaskDate(task.due_date)}</span>
             <span className="mt-1 block text-xs text-slate-500">Assigned: {assignedNames(task)}</span>
             <span className="mt-1 block text-xs capitalize text-slate-500">{task.priority} priority</span>

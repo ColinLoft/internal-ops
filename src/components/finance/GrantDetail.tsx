@@ -8,8 +8,9 @@ import { celebrateMilestone } from '../../lib/milestones';
 import { AttachmentsPanel, CommentsPanel, LinksPanel, card, field, formatDateTime, logActivity } from '../work/EntityPanels';
 import { RichNotes } from '../work/RichNotes';
 import { AiTab, FunderPicker, PeopleTab, RequirementsTab } from './GrantExtras';
-import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, goTo, money, stageLabel, stageTone } from './grantShared';
+import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, goTo, money, stageLabel, stageTone, typeLabel } from './grantShared';
 import { useConfirm } from '../common/useConfirm';
+import { StatusPill } from '../common/StatusPill';
 
 type GrantEvent = { id: string; event_type: string; title: string; body: string | null; event_date: string; email_message_id: string | null; email_from: string | null; email_to: string | null; email_subject: string | null; created_by: string | null };
 type Payment = { id: string; amount: number; status: string; expected_date: string | null; received_date: string | null; method: string | null; reference: string | null; notes: string | null };
@@ -104,16 +105,18 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
 
   return (
     <main className="min-w-0 flex-1 overflow-y-auto bg-[#f7f9fc]">
-      <header className="border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
         <button type="button" onClick={() => goTo('/company/grants')} className="mb-2 inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-brand-600"><ArrowLeft className="h-3.5 w-3.5" />Grants</button>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
             <h1 className="text-xl font-semibold text-slate-900">{grant.name}</h1>
             <p className="mt-1 text-sm text-slate-500">{grant.funder_name || 'No funder set'}</p>
           </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusPill status={grant.stage} label={stageLabel(grant.stage)} />
               <label className="sr-only" htmlFor="grant-stage">Grant stage</label>
-              <CustomSelect id="grant-stage" value={grant.stage} onChange={(event) => void patch({ stage: event.target.value }, `moved stage to ${stageLabel(event.target.value)}`)} aria-label="Stage" className={`rounded-lg border border-slate-200 px-2 py-1.5 text-base font-semibold md:text-xs ${stageTone(grant.stage)}`}>{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect>
+              <CustomSelect id="grant-stage" value={grant.stage} onChange={(event) => void patch({ stage: event.target.value }, `moved stage to ${stageLabel(event.target.value)}`)} aria-label="Stage" className={`${stageTone(grant.stage)} workspace-control w-full sm:w-auto`}>{!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect>
+              <button type="button" onClick={() => setTab('Updates')} className="workspace-control inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" />Log update</button>
               <button type="button" onClick={async () => { if (!await confirm({ title: `Delete “${grant.name}”?`, message: 'This will also remove its timeline and related records.', confirmLabel: 'Delete' })) return; const { error: deleteError } = await supabase.from('grants').delete().eq('id', grantId); if (deleteError) setError(deleteError.message); else goTo('/company/grants'); }} className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600"><Trash2 className="h-3.5 w-3.5" />Delete</button>
           </div>
         </div>
@@ -124,16 +127,35 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
         {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</p>}
 
         {tab === 'Overview' && (
-          <section className={`${card} mb-4 space-y-4`}>
-            <h2 className="text-base font-semibold text-slate-900">Next step</h2>
-            <label className={`block ${label}`}>Next action<input maxLength={500} value={grant.next_action || ''} onChange={(event) => setGrant({ ...grant, next_action: event.target.value })} onBlur={(event) => void patch({ next_action: event.target.value.trim() || null })} className={field} /></label>
-            <div className="grid gap-4 sm:grid-cols-2">
-              {text('next_follow_up_at', 'Next date', 'date')}
-              <label className={label}>Owner<CustomSelect value={grant.owner_id || ''} onChange={(event) => void patch({ owner_id: event.target.value || null })} className={field}><option value="">Unassigned</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</CustomSelect></label>
-              {text('funder_name', 'Funder')}
-              {grant.grant_type === 'product' ? text('in_kind_requested', 'Product requested') : amount('amount_requested', 'Amount requested ($)')}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+            <div className="space-y-4">
+              <section className={`${card} space-y-4`}>
+                <h2 className="text-base font-semibold text-slate-900">Next step</h2>
+                <label className={`block ${label}`}>Next action<input maxLength={500} value={grant.next_action || ''} onChange={(event) => setGrant({ ...grant, next_action: event.target.value })} onBlur={(event) => void patch({ next_action: event.target.value.trim() || null })} className={field} /></label>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {text('next_follow_up_at', 'Next date', 'date')}
+                  <label className={label}>Owner<CustomSelect value={grant.owner_id || ''} onChange={(event) => void patch({ owner_id: event.target.value || null })} className={field}><option value="">Unassigned</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</CustomSelect></label>
+                </div>
+              </section>
+              <section className={`${card} space-y-3`}>
+                <h2 className="text-base font-semibold text-slate-900">Key details</h2>
+                <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                  <div><dt className="text-xs text-slate-500">Funder</dt><dd className="mt-1 text-slate-800">{grant.funder_name || 'Not set'}</dd></div>
+                  <div><dt className="text-xs text-slate-500">Grant type</dt><dd className="mt-1 text-slate-800">{typeLabel(grant.grant_type)}</dd></div>
+                  <div><dt className="text-xs text-slate-500">{grant.grant_type === 'product' ? 'Product requested' : 'Amount requested'}</dt><dd className="mt-1 text-slate-800">{grant.grant_type === 'product' ? grant.in_kind_requested || 'Not set' : money(grant.amount_requested)}</dd></div>
+                  <div><dt className="text-xs text-slate-500">Stage</dt><dd className="mt-1"><StatusPill status={grant.stage} label={stageLabel(grant.stage)} /></dd></div>
+                </dl>
+              </section>
             </div>
-          </section>
+            <section className={`${card} space-y-3`}>
+              <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-base font-semibold text-slate-900">Activity timeline</h2><button type="button" onClick={() => setTab('Updates')} className="text-sm font-semibold text-brand-600 hover:underline">All updates</button></div>
+              {events.length ? <ol className="space-y-3">{events.slice(0, 8).map((event) => <li key={event.id} className="border-l-2 border-slate-200 pl-3">
+                <p className="text-sm font-medium text-slate-900">{event.title}</p>
+                <p className="mt-1 text-xs text-slate-500"><StatusPill status={event.event_type} label={eventLabel(event.event_type)} className="mr-1 align-middle" />{formatDateTime(event.event_date)}{event.created_by ? ` · ${userName(event.created_by)}` : ''}</p>
+                {event.body && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{event.body}</p>}
+              </li>)}</ol> : <p className="text-sm text-slate-500">No activity recorded yet.</p>}
+            </section>
+          </div>
         )}
         {tab === 'Overview' && (
           <div className="grid gap-4 lg:grid-cols-2">

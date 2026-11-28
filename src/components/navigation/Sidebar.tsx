@@ -1,51 +1,47 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronsUpDown, LogOut, Flame, Network, Bell,
+  House, Lightbulb, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronDown, LogOut, Flame, Bell, X, Landmark, Package, Plane,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAllAppAccess } from '../../lib/useAppAccess';
-import { supabase } from '../../lib/supabase';
 import { GlobalSearch } from './GlobalSearch';
 import { getSectionTabs, isSectionSelected } from './sectionTabs';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 
 type Tab = ReturnType<typeof useWorkspace>['activeTab'];
-type NavItem = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> };
+type NavItem = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; path?: string; access?: string };
 
-// Leaf pages live under Overview; apps with their own pages are dropdowns of their own.
-const overviewItems: NavItem[] = [
+const dailyItems: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'messages', label: 'Messages', icon: MessageSquare },
-  { id: 'programs', label: 'Tasks', icon: FolderKanban },
-  { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
-  { id: 'insights', label: 'Insights', icon: Lightbulb },
-  { id: 'systems', label: 'Systems', icon: Network },
+  { id: 'company', label: 'Pipeline', icon: Landmark, path: '/company/grants', access: 'finance' },
+  { id: 'customers', label: 'Companies', icon: Building2, path: '/customers/organizations', access: 'customers' },
+  { id: 'programs', label: 'Tasks', icon: FolderKanban, path: '/programs/tasks' },
+  { id: 'calendar', label: 'Calendar', icon: CalendarIcon, path: '/calendar' },
+  { id: 'engineering', label: 'Inventory', icon: Package, path: '/engineering/hardware/inventory', access: 'engineering' },
+  { id: 'engineering', label: 'Hardware', icon: Plane, path: '/engineering/hardware/flights', access: 'engineering' },
 ];
-const appDropdowns: NavItem[] = [
-  { id: 'engineering', label: 'Products', icon: Code2 },
-  { id: 'customers', label: 'Customers', icon: UsersRound },
-  { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'wildfire', label: 'Wildfire', icon: Flame },
+const moreItems: NavItem[] = [
+  { id: 'insights', label: 'Insights', icon: Lightbulb },
+  { id: 'engineering', label: 'Engineering', icon: Code2 },
+  { id: 'customers', label: 'Customer tools', icon: UsersRound },
+  { id: 'company', label: 'Company tools', icon: Building2 },
+  { id: 'wildfire', label: 'Wildfire operations', icon: Flame, access: 'wildfire' },
 ];
 
-const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin: 'systems', wildfire: 'wildfire' };
+const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', wildfire: 'wildfire', engineering: 'engineering' };
 
 interface SidebarProps {
   isMobileOpen?: boolean;
-  onOpenMobile?: () => void;
+  onCloseMobile?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMobile }) => {
-  const { activeTab, setActiveTab, conversations, currentUser, logout, unreadNotificationCount } = useWorkspace();
+export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseMobile }) => {
+  const { activeTab, setActiveTab, currentUser, logout, unreadNotificationCount } = useWorkspace();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('flown-sidebar-groups') || '{}'); } catch { return {}; } });
   const access = useAllAppAccess();
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
-  const openForSearch = useCallback(() => {
-    if (window.innerWidth < 768) onOpenMobile?.();
-  }, [onOpenMobile]);
-  const [supportUnread, setSupportUnread] = useState(0);
 
   useEffect(() => {
     const handleRoute = () => setRoutePath(window.location.pathname);
@@ -88,122 +84,98 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
     };
   }, [notificationsOpen]);
 
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      const [chats, tickets] = await Promise.all([
-        supabase.from('support_conversations').select('unread_staff').gt('unread_staff', 0).limit(200),
-        supabase.from('support_tickets').select('id', { count: 'exact', head: true }).eq('status', 'new').neq('requester_id', currentUser.id),
-      ]);
-      // Counts tickets from other people; non-agents can only read their own, so it stays 0 for them.
-      if (active && !chats.error) setSupportUnread((chats.data ?? []).reduce((sum, row) => sum + (row.unread_staff as number), 0) + (tickets.count ?? 0));
-    };
-    void load();
-    const timer = window.setInterval(load, 30000);
-    const refresh = () => void load();
-    window.addEventListener('flown-support-changed', refresh);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      window.removeEventListener('flown-support-changed', refresh);
-    };
-  }, [currentUser.id]);
-
   const hasAppAccess = (key: string) => !access || (access[key] ?? 0) >= 1;
-  const hasAccess = (id: Tab) => {
-    if (id === 'company') return true;
-    const key = accessKey[id];
-    return !key || !access || (access[key] ?? 0) >= 1 || (id === 'admin' && currentUser.systemRole === 'admin');
+  const hasAccess = (item: NavItem) => {
+    const key = item.access || accessKey[item.id];
+    return !key || !access || (access[key] ?? 0) >= 1 || (item.id === 'admin' && currentUser.systemRole === 'admin');
   };
-  const unread = (id: Tab) => id === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : id === 'customers' ? supportUnread : 0;
   const goTo = (path: string) => {
     if (window.location.pathname !== path) window.history.pushState({}, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
+    onCloseMobile?.();
   };
-  const isActive = (id: Tab) => activeTab === id || (id === 'messages' && activeTab === 'channels');
+  const pathMatches = (path: string) => routePath === path || routePath.startsWith(`${path}/`);
+  const dailyRouteActive = (id: Tab) => dailyItems.some((item) => item.id === id && item.path && pathMatches(item.path));
+  const isActive = (item: NavItem) => item.path
+    ? activeTab === item.id && pathMatches(item.path)
+    : activeTab === item.id && !dailyRouteActive(item.id);
+  const isMoreActive = moreItems.some(isActive) || (!dailyItems.some(isActive) && activeTab !== 'settings');
+  const moreOpen = openGroups.more ?? isMoreActive;
+  const visiblePages = (item: NavItem) => (getSectionTabs(item.id, routePath) ?? [])
+    .filter((page) => !dailyItems.some((daily) => daily.path === page.path))
+    .filter((page) => !page.access || hasAppAccess(page.access));
+  const visibleMoreItems = moreItems.filter(hasAccess).filter((item) => item.path || item.id === 'systems' || visiblePages(item).length > 0);
 
   const statusColor = currentUser.status === 'online' ? 'bg-emerald-400' : 'bg-slate-400';
-  const row = (active: boolean) => `group relative flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-all duration-150 ${active ? 'bg-white/20 text-white shadow-xs font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white'}`;
+  const row = (active: boolean) => `workspace-nav-item group flex min-h-10 w-full items-center gap-2.5 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
 
   return (
     <aside
       id="workspace-navigation"
       aria-label="Primary navigation"
-      className={`fixed inset-y-0 left-0 z-50 flex shrink-0 select-none flex-col bg-slate-950 text-white border-r border-slate-200 transition-transform duration-200 motion-reduce:transition-none md:static md:z-30 md:w-56 md:translate-x-0 md:visible w-72 ${isMobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}
+      className={`workspace-sidebar fixed inset-0 z-50 flex w-full shrink-0 select-none flex-col border-r transition-transform duration-200 motion-reduce:transition-none md:static md:z-30 md:w-56 md:translate-x-0 md:visible ${isMobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}
     >
-      <div className="flex items-center gap-2 p-3 pb-2.5">
+      <div className="workspace-sidebar-brand flex items-center gap-2 p-4 pb-3 md:p-3 md:pb-2.5">
         <button
           type="button"
           onClick={() => { setActiveTab('home'); goTo('/home'); }}
           title="Flown home"
-          className="flex h-14 min-w-0 flex-1 items-center justify-start rounded-lg hover:bg-white/10 transition-colors"
+          className="flex h-12 min-w-0 flex-1 items-center justify-start gap-2 rounded-lg transition-colors hover:bg-white/10 md:h-14"
         >
-          <img src="/flown-logo.png" alt="Flown" className="h-11 w-auto max-w-full object-contain object-left brightness-0 invert" />
+          <img src="/flown-logo.png" alt="Flown" className="h-9 w-auto max-w-full object-contain object-left brightness-0 invert md:h-11" />
+          <span className="text-sm font-semibold text-white">Ops</span>
         </button>
+        <button type="button" aria-label="Close navigation" onClick={() => onCloseMobile?.()} className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white md:hidden"><X className="h-5 w-5" /></button>
       </div>
 
-      <div className="px-3 pb-2"><GlobalSearch onRequestOpen={openForSearch} /></div>
+      <div className="px-3 pb-3"><GlobalSearch /></div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-1 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
-        {(() => {
-          const rowClass = (active: boolean) => `group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 ${active ? 'bg-white/20 font-semibold text-white shadow-xs' : 'font-medium text-white/85 hover:bg-white/10 hover:text-white'}`;
-          const bar = <span className="rail-active-bar absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />;
-          const section = (id: string, title: string, forceOpen: boolean, children: React.ReactNode) => {
-            const open = forceOpen || openGroups[id] === true || (openGroups[id] === undefined && id === 'overview');
-            return (
-              <div key={id} id={`rail-group-${id}`} className="pb-1">
-                <button type="button" aria-expanded={open} onClick={() => {
-                  setOpenGroups((current) => ({ ...current, [id]: !open }));
-                  // Bring a newly opened group's pages into view so they are not hidden below the fold.
-                  if (!open) window.requestAnimationFrame(() => document.getElementById(`rail-group-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-                }} className="flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-white/70 hover:text-white transition-colors">
-                  {title}
-                  <ChevronsUpDown className="h-3 w-3 opacity-75" />
-                </button>
-                {open && <ul className="space-y-0.5 mt-0.5">{children}</ul>}
-              </div>
-            );
-          };
-          const leaf = (item: NavItem) => {
+        <p className="workspace-nav-group px-2.5 pb-1 pt-2.5 text-xs font-medium">Daily</p>
+        <ul className="space-y-0.5">
+          {dailyItems.filter(hasAccess).map((item) => {
             const Icon = item.icon;
-            const active = isActive(item.id);
-            const badge = unread(item.id);
-            return (
-              <li key={item.id}>
-                <button type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(item.id)} className={rowClass(active)}>
-                  {active && bar}
-                  <Icon className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-white/75 group-hover:text-white'} transition-colors`} />
-                  <span className="flex-1 truncate">{item.label}</span>
-                  {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><span className="sr-only">{badge} unread, </span>{badge > 99 ? '99+' : badge}</span>}
+            const active = isActive(item);
+            return <li key={item.id}>
+              <button type="button" aria-current={active ? 'page' : undefined} onClick={() => { if (item.path) goTo(item.path); else { setActiveTab(item.id); onCloseMobile?.(); } }} className={row(active)}>
+                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              </button>
+            </li>;
+          })}
+        </ul>
+        <div className="mt-4">
+          <button type="button" aria-expanded={moreOpen} onClick={() => setOpenGroups((current) => ({ ...current, more: !moreOpen }))} className="workspace-nav-group flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-xs font-medium transition-colors">
+            More
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {moreOpen && <ul className="mt-1 space-y-0.5">
+            {visibleMoreItems.map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item);
+              const pages = visiblePages(item);
+              return <li key={item.id}>
+                <button type="button" aria-current={active && pages.length === 0 ? 'page' : undefined} aria-expanded={pages.length > 0 ? active : undefined} onClick={() => { if (item.path) goTo(item.path); else { setActiveTab(item.id); onCloseMobile?.(); } }} className={row(active && pages.length === 0)}>
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {pages.length > 0 && <ChevronDown className={`h-3.5 w-3.5 transition-transform ${active ? 'rotate-180' : ''}`} />}
                 </button>
-              </li>
-            );
-          };
-          return (
-            <>
-              {section('overview', 'Overview', false, overviewItems.filter((item) => hasAccess(item.id)).map(leaf))}
-              {appDropdowns.filter((item) => hasAccess(item.id)).map((item) => {
-                const active = isActive(item.id);
-                const pages = (getSectionTabs(item.id, active ? routePath : '') ?? []).filter((page) => !page.access || hasAppAccess(page.access));
-                if (pages.length === 0) return section(item.id, item.label, false, leaf(item));
-                return section(item.id, item.label, false, pages.map((child) => {
-                  const ChildIcon = child.icon;
-                  const selected = active && isSectionSelected(child, routePath);
-                  return (
-                    <li key={child.path}>
-                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={rowClass(selected)}>
-                        {selected && bar}
-                        <ChildIcon className={`h-[17px] w-[17px] shrink-0 ${selected ? 'text-white' : 'text-white/75 group-hover:text-white'} transition-colors`} />
-                        <span className="flex-1 truncate">{child.label}</span>
-                        {child.path === '/customers/support' && unread('customers') > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{unread('customers')}</span>}
+                {active && pages.length > 0 && <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
+                  {pages.map((child) => {
+                    const ChildIcon = child.icon;
+                    const selected = isSectionSelected(child, routePath);
+                    return <li key={child.path}>
+                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={row(selected)}>
+                        <ChildIcon className={`h-4 w-4 shrink-0 ${selected ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
+                        <span className="min-w-0 flex-1 truncate">{child.label}</span>
                       </button>
-                    </li>
-                  );
-                }));
-              })}
-            </>
-          );
-        })()}
+                    </li>;
+                  })}
+                </ul>}
+              </li>;
+            })}
+          </ul>}
+        </div>
       </nav>
 
       <div className="space-y-0.5 border-t border-white/15 p-2.5">
@@ -215,15 +187,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
           </button>
           {notificationsOpen && <div className="absolute bottom-full left-0 pb-2 md:bottom-0 md:left-full md:pb-0 md:pl-2"><NotificationCenter onClose={() => setNotificationsOpen(false)} /></div>}
         </div>
-        <button type="button" title="Settings" onClick={() => setActiveTab('settings')} className={row(activeTab === 'settings')}>
+        <button type="button" title="Settings" aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => { setActiveTab('settings'); onCloseMobile?.(); }} className={row(activeTab === 'settings')}>
           <Settings className="h-[17px] w-[17px] shrink-0 text-white/80" />
           Settings
         </button>
         <div className="pt-1">
-          <div data-onboarding-target="profile-summary" className="flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 p-2 transition-colors">
+          <div data-onboarding-target="profile-summary" className="workspace-sidebar-account flex items-center gap-2.5 p-2 transition-colors">
             <span title={`${currentUser.name} (${currentUser.role})`} className="relative block shrink-0 rounded-full">
               {currentUser.avatar ? <img src={currentUser.avatar} alt={currentUser.name} className="h-8 w-8 rounded-full border border-white/40 object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-xs font-semibold text-white" aria-label={currentUser.name}>{currentUser.name.slice(0, 2).toUpperCase()}</span>}
-              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#2569F5] ${statusColor}`} />
+              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-black ${statusColor}`} />
             </span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-white">{currentUser.name}</span><span className="block truncate text-[11px] text-white/75">{currentUser.role}</span></span>
                 <button type="button" onClick={() => void logout()} aria-label="Sign out" title="Sign out" className="rounded-lg p-1 text-white/80 hover:bg-white/20 hover:text-white transition-colors"><LogOut className="h-4 w-4" /></button>

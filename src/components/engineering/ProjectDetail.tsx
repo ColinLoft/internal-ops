@@ -1,19 +1,19 @@
 import { userFacingError } from '../../lib/userFacingError';
 import { CustomSelect } from "../common/CustomSelect";
 import React, { useCallback, useState } from 'react';
-import { ArrowLeft, Download, FileUp, Plus, Send, Trash2 } from 'lucide-react';
+import { ArrowLeft, Download, FileUp, Plus, Trash2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { celebrateMilestone } from '../../lib/milestones';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
-  type EngEntry, type EngFile, type EngProject, type EngReview, type ReviewType, ENTRY_KINDS, FILE_KINDS, Modal, PROJECT_STATUS, REVIEW_TYPES,
-  ago, defaultReviewType, disciplineOf, fileSize, inputClass, navigate, outcomeTone, statusTone, today,
+  type EngEntry, type EngFile, type EngProject, ENTRY_KINDS, FILE_KINDS, PROJECT_STATUS,
+  ago, disciplineOf, fileSize, inputClass, navigate, statusTone, today,
 } from './shared';
 import { useConfirm } from '../common/useConfirm';
 import { AssignedField, assignedIds, formatTaskDate, TaskDateField } from '../programs/taskFields';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 
-type Tab = 'log' | 'tasks' | 'files' | 'reviews';
+type Tab = 'log' | 'tasks' | 'files';
 type TaskRow = { id: string; title: string; status: string; priority: string; due_date: string | null; assignee_id: string | null; assigned_ids: string[]; parent_task_id: string | null };
 
 const MAX_BYTES = 50 * 1024 * 1024;
@@ -42,20 +42,17 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
   const [entries, setEntries] = useState<EngEntry[]>([]);
   const [files, setFiles] = useState<EngFile[]>([]);
   const [tasks, setTasks] = useState<TaskRow[]>([]);
-  const [reviews, setReviews] = useState<EngReview[]>([]);
   const [tab, setTab] = useState<Tab>('log');
   const [error, setError] = useState('');
-  const [requesting, setRequesting] = useState<string | null | false>(false);
 
   const load = useCallback(async () => {
-    const [p, e, f, t, r] = await Promise.all([
+    const [p, e, f, t] = await Promise.all([
       supabase.from('eng_projects').select('*').eq('id', projectId).maybeSingle(),
       supabase.from('eng_project_entries').select('*').eq('project_id', projectId).order('created_at', { ascending: false }),
       supabase.from('eng_project_files').select('*').eq('project_id', projectId).order('created_at', { ascending: false }),
       supabase.from('program_tasks').select('id,title,status,priority,due_date,assignee_id,assigned_ids,parent_task_id').eq('eng_project_id', projectId).order('created_at', { ascending: false }),
-      supabase.from('eng_reviews').select('*').eq('project_id', projectId).order('created_at', { ascending: false }),
     ]);
-    const failure = p.error || e.error || f.error || t.error || r.error;
+    const failure = p.error || e.error || f.error || t.error;
     if (failure) { setError(`Project could not be refreshed: ${failure.message}`); return; }
     if (!p.data) { setMissing(true); return; }
     setMissing(false);
@@ -64,10 +61,9 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
     setEntries((e.data || []) as EngEntry[]);
     setFiles((f.data || []) as EngFile[]);
     setTasks(((t.data || []) as TaskRow[]).filter((task) => !task.parent_task_id));
-    setReviews((r.data || []) as EngReview[]);
   }, [projectId]);
 
-  useLiveRefresh(load, ['eng_projects', 'eng_project_entries', 'eng_project_files', 'program_tasks', 'eng_reviews']);
+  useLiveRefresh(load, ['eng_projects', 'eng_project_entries', 'eng_project_files', 'program_tasks']);
 
   const name = (id: string | null) => (id === currentUser.id ? 'You' : users.find((user) => user.id === id)?.name || 'Unknown');
   const canManage = !!project && (project.created_by === currentUser.id || project.owner_id === currentUser.id || ['admin', 'coordinator'].includes(currentUser.systemRole));
@@ -95,10 +91,9 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
   const def = disciplineOf(project.discipline);
   const done = tasks.filter((task) => task.status === 'completed').length;
   const pct = tasks.length ? Math.round((done / tasks.length) * 100) : 0;
-  const openReviews = reviews.filter((review) => review.status !== 'decided').length;
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'log', label: 'Log', count: entries.length }, { id: 'tasks', label: 'Tasks', count: tasks.length },
-    { id: 'files', label: 'Files', count: files.length }, { id: 'reviews', label: 'Reviews', count: reviews.length },
+    { id: 'files', label: 'Files', count: files.length },
   ];
 
   return (
@@ -111,7 +106,6 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
             {project.description && <p className="mt-1 max-w-3xl text-xs text-slate-500">{project.description}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setRequesting(null)} className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white hover:bg-brand-700 md:min-h-0 md:py-2"><Send className="h-3.5 w-3.5" />Request review</button>
             {canManage && <button type="button" onClick={() => void remove()} aria-label="Delete project" className="flex min-h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:text-rose-600 md:min-h-0 md:h-8 md:w-8"><Trash2 className="h-4 w-4" /></button>}
           </div>
         </div>
@@ -120,7 +114,7 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
           <label className="font-semibold text-slate-500">Owner<CustomSelect value={project.owner_id || ''} disabled={!canManage} onChange={(event) => void patch({ owner_id: event.target.value || null })} className={`${inputClass} mt-1`}><option value="">Unassigned</option>{users.filter((user) => user.accountStatus !== 'removed').map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</CustomSelect></label>
           <label className="font-semibold text-slate-500">Start<input type="date" value={project.start_date || ''} disabled={!canManage} onChange={(event) => void patch({ start_date: event.target.value || null })} className={`${inputClass} mt-1`} /></label>
           <label className="font-semibold text-slate-500">Target<input type="date" value={project.target_date || ''} disabled={!canManage} onChange={(event) => void patch({ target_date: event.target.value || null })} className={`${inputClass} mt-1`} /></label>
-          <div className="col-span-2 md:col-span-1"><p className="font-semibold text-slate-500">Progress</p><p className="mt-2 text-sm font-bold text-slate-900">{pct}% <span className="text-xs font-normal text-slate-400">· {done}/{tasks.length} tasks · {openReviews} open reviews</span></p><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} /></div></div>
+          <div className="col-span-2 md:col-span-1"><p className="font-semibold text-slate-500">Progress</p><p className="mt-2 text-sm font-bold text-slate-900">{pct}% <span className="text-xs font-normal text-slate-400">· {done}/{tasks.length} tasks</span></p><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} /></div></div>
         </div>
       </header>
 
@@ -132,21 +126,9 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
 
         {tab === 'log' && <LogTab projectId={project.id} entries={entries} name={name} onChanged={load} onError={setError} />}
         {tab === 'tasks' && <TasksTab projectId={project.id} tasks={tasks} onChanged={load} onError={setError} />}
-        {tab === 'files' && <FilesTab project={project} files={files} name={name} onChanged={load} onError={setError} onRequest={(fileId) => setRequesting(fileId)} />}
-        {tab === 'reviews' && (
-          <div className="space-y-2">
-            {reviews.map((review) => (
-              <button key={review.id} type="button" onClick={() => navigate(`/engineering/review/${review.id}`)} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-left hover:border-brand-400">
-                <span className="min-w-0"><b className="block truncate text-sm text-slate-900">{review.title}</b><span className="text-xs text-slate-500">{REVIEW_TYPES[review.review_type].label}{review.requested_action ? ` · for ${review.requested_action}` : ''} · {name(review.submitted_by)} · {ago(review.created_at)}</span></span>
-                <span className={`rounded-md px-2 py-1 text-xs font-bold ${review.status === 'decided' ? outcomeTone(review.outcome) : 'bg-amber-50 text-amber-700'}`}>{review.status === 'decided' ? review.outcome : review.status === 'in_review' ? 'In review' : 'Waiting for reviewers'}</span>
-              </button>
-            ))}
-            {!reviews.length && <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-xs text-slate-500">No reviews yet. Use Request review to send a file to the review team.</p>}
-          </div>
-        )}
+        {tab === 'files' && <FilesTab project={project} files={files} name={name} onChanged={load} onError={setError} />}
       </div>
 
-      {requesting !== false && <RequestReview project={project} files={files} initialFile={requesting} onClose={() => setRequesting(false)} onCreated={async (id) => { setRequesting(false); await load(); navigate(`/engineering/review/${id}`); }} />}
       {confirmDialog}
     </main>
   );
@@ -234,7 +216,7 @@ const TasksTab: React.FC<{ projectId: string; tasks: TaskRow[]; onChanged: () =>
   );
 };
 
-const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: string | null) => string; onChanged: () => void; onError: (message: string) => void; onRequest: (fileId: string) => void }> = ({ project, files, name, onChanged, onError, onRequest }) => {
+const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: string | null) => string; onChanged: () => void; onError: (message: string) => void }> = ({ project, files, name, onChanged, onError }) => {
   const { currentUser } = useWorkspace();
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -273,7 +255,6 @@ const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: str
             <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">{FILE_KINDS[file.kind]}</span>
             <span className="min-w-0 flex-1"><b className="block truncate text-sm text-slate-800">{file.name}</b><span className="text-xs text-slate-400">{fileSize(file.size_bytes)} · {name(file.uploaded_by)} · {ago(file.created_at)}</span></span>
             <button type="button" onClick={() => void openEngFile(file.storage_path).then((message) => message && onError(message))} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 md:min-h-0 md:py-1.5"><Download className="h-3.5 w-3.5" />Open</button>
-            <button type="button" onClick={() => onRequest(file.id)} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 md:min-h-0 md:py-1.5"><Send className="h-3.5 w-3.5" />Request review</button>
             {(file.uploaded_by === currentUser.id || ['admin', 'coordinator'].includes(currentUser.systemRole)) && <button type="button" aria-label={`Delete ${file.name}`} onClick={() => void remove(file)} className="p-1.5 text-slate-300 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>}
           </div>
         ))}
@@ -281,39 +262,5 @@ const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: str
       </div>
       {confirmDialog}
     </div>
-  );
-};
-
-const RequestReview: React.FC<{ project: EngProject; files: EngFile[]; initialFile: string | null; onClose: () => void; onCreated: (id: string) => void }> = ({ project, files, initialFile, onClose, onCreated }) => {
-  const { currentUser } = useWorkspace();
-  const initialType = defaultReviewType[project.discipline];
-  const [form, setForm] = useState<{ review_type: ReviewType; title: string; summary: string; requested_action: string; file_id: string }>({
-    review_type: initialType, title: '', summary: '', requested_action: REVIEW_TYPES[initialType].actions[0], file_id: initialFile || '',
-  });
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const changeType = (type: ReviewType) => setForm((value) => ({ ...value, review_type: type, requested_action: REVIEW_TYPES[type].actions[0] }));
-  const save = async () => {
-    const file = files.find((item) => item.id === form.file_id);
-    const title = form.title.trim() || `${REVIEW_TYPES[form.review_type].label}: ${file?.name || project.name}`;
-    setSaving(true);
-    const { data, error: insertError } = await supabase.from('eng_reviews').insert({ project_id: project.id, file_id: form.file_id || null, review_type: form.review_type, title, summary: form.summary.trim() || null, requested_action: form.requested_action || null, submitted_by: currentUser.id }).select('id').single();
-    setSaving(false);
-    if (insertError || !data) { setError(insertError?.message || 'Could not submit the review.'); return; }
-    await supabase.from('eng_project_entries').insert({ project_id: project.id, author_id: currentUser.id, kind: 'update', body: `Requested ${REVIEW_TYPES[form.review_type].label.toLowerCase()}: ${title}` });
-    onCreated(data.id);
-  };
-  return (
-    <Modal title="Request a review" onClose={onClose}>
-      {error && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{userFacingError(error)}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-xs font-semibold text-slate-600">Review type<CustomSelect value={form.review_type} onChange={(event) => changeType(event.target.value as ReviewType)} className={`${inputClass} mt-1`}>{Object.entries(REVIEW_TYPES).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}</CustomSelect></label>
-        <label className="text-xs font-semibold text-slate-600">What do you need it for?<CustomSelect value={form.requested_action} onChange={(event) => setForm((value) => ({ ...value, requested_action: event.target.value }))} className={`${inputClass} mt-1`}>{REVIEW_TYPES[form.review_type].actions.map((action) => <option key={action} value={action}>{action}</option>)}</CustomSelect></label>
-      </div>
-      <label className="block text-xs font-semibold text-slate-600">File to review<CustomSelect value={form.file_id} onChange={(event) => setForm((value) => ({ ...value, file_id: event.target.value }))} className={`${inputClass} mt-1`}><option value="">No file (describe below)</option>{files.map((file) => <option key={file.id} value={file.id}>{file.name}</option>)}</CustomSelect></label>
-      <input value={form.title} onChange={(event) => setForm((value) => ({ ...value, title: event.target.value }))} placeholder="Title (optional)" className={inputClass} />
-      <textarea value={form.summary} onChange={(event) => setForm((value) => ({ ...value, summary: event.target.value }))} placeholder="What changed, what to look at, constraints (material, quantity, deadline)…" className={`${inputClass} min-h-24`} />
-      <button type="button" disabled={saving} onClick={() => void save()} className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{saving ? 'Submitting…' : 'Submit for review'}</button>
-    </Modal>
   );
 };
