@@ -34,6 +34,43 @@ export type FlightLog = {
   updated_at: string;
 };
 
+export const HARDWARE_SECTIONS = [
+  { id: 'inventory', label: 'Inventory', path: '/engineering/hardware/inventory' },
+  { id: 'flights', label: 'Flight log', path: '/engineering/hardware/flights' },
+  { id: 'builds', label: 'Build log', path: '/engineering/hardware/builds' },
+  { id: 'stations', label: 'Station registry', path: '/engineering/hardware/stations' },
+] as const;
+export type HardwareSection = typeof HARDWARE_SECTIONS[number]['id'];
+
+export const STATION_STATUSES = ['built', 'deployed', 'offline', 'maintenance'] as const;
+export type StationStatus = typeof STATION_STATUSES[number];
+
+export type HardwareStation = {
+  id: string;
+  station_code: string;
+  location: string;
+  latitude: number | null;
+  longitude: number | null;
+  status: StationStatus;
+  installed_on: string | null;
+  notes: string;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HardwareBuildLog = {
+  id: string;
+  airframe_id: string | null;
+  station_id: string | null;
+  entry_date: string;
+  notes: string;
+  photo_path: string;
+  created_by: string;
+  created_at: string;
+};
+
 export const control = 'min-h-10 w-full rounded-lg border border-slate-700 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500';
 export const primary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 py-2 text-sm font-semibold text-white hover:bg-brand-500 disabled:opacity-50';
 export const secondary = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-sm font-medium text-slate-900 hover:bg-slate-200 disabled:opacity-50';

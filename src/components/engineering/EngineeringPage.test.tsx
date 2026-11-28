@@ -5,7 +5,10 @@ describe('engineering routes', () => {
   it('routes hardware inventory and flight paths to the hardware workspace', () => {
     expect(parseEngineeringRoute('/engineering/hardware/inventory')).toEqual({ kind: 'hardware', section: 'inventory' });
     expect(parseEngineeringRoute('/engineering/hardware/flights')).toEqual({ kind: 'hardware', section: 'flights' });
+    expect(parseEngineeringRoute('/engineering/hardware/builds')).toEqual({ kind: 'hardware', section: 'builds' });
+    expect(parseEngineeringRoute('/engineering/hardware/stations')).toEqual({ kind: 'hardware', section: 'stations' });
     expect(parseEngineeringRoute('/engineering/hardware')).toEqual({ kind: 'hardware', section: 'flights' });
+    expect(parseEngineeringRoute('/engineering/hardware/unknown')).toEqual({ kind: 'hardware', section: 'flights' });
   });
 
   it('preserves existing discipline and review routes', () => {

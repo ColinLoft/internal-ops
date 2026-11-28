@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Plane, Plus, Package, AlertTriangle } from 'lucide-react';
+import { Plus, AlertTriangle } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -8,7 +8,8 @@ import { userFacingError } from '../../lib/userFacingError';
 import { TableSkeleton } from '../common/Feedback';
 import { DataTable, type DataTableColumn } from '../common/DataTable';
 import { StatusPill } from '../common/StatusPill';
-import { type InventoryItem, type FlightLog, type InventoryCategory, INVENTORY_CATEGORIES, control, primary, secondary, surface, navigate } from './hardwareModel';
+import { type HardwareSection, type InventoryItem, type FlightLog, type InventoryCategory, INVENTORY_CATEGORIES, control, primary, secondary, surface, navigate } from './hardwareModel';
+import { HardwareWorkspaceNav } from './HardwareWorkspaceNav';
 
 type Props = { section: string };
 type InventoryDraft = Omit<InventoryItem, 'id' | 'created_by' | 'created_at' | 'updated_at' | 'updated_by'> & { id?: string };
@@ -35,7 +36,7 @@ const displayDuration = (minutes: number) => minutes >= 60
   : `${minutes}m`;
 
 export function HardwareOperationsPage({ section }: Props) {
-  const currentSection = section === 'inventory' ? 'inventory' : 'flights';
+  const currentSection: Extract<HardwareSection, 'inventory' | 'flights'> = section === 'inventory' ? 'inventory' : 'flights';
   const { currentUser } = useWorkspace();
   const { level, loaded, error: accessError, retry } = useAppAccess('engineering');
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
@@ -199,14 +200,7 @@ export function HardwareOperationsPage({ section }: Props) {
       <div>
         <h1 className="text-xl font-semibold text-white">{isInventory ? 'Hardware inventory' : 'Flight & test log'}</h1>
         <p className="mt-1 text-sm text-slate-400">{isInventory ? 'Track parts, materials, tools, batteries, airframes, and station stock.' : 'Record test and field flights against an airframe; incidents are highlighted for follow-up.'}</p>
-        <nav aria-label="Hardware modules" className="mt-4 flex flex-wrap gap-2">
-          <button type="button" aria-current={isInventory ? 'page' : undefined} onClick={() => navigate('/engineering/hardware/inventory')} className={`${isInventory ? primary : secondary} min-h-9`}>
-            <Package className="h-4 w-4" />Inventory
-          </button>
-          <button type="button" aria-current={!isInventory ? 'page' : undefined} onClick={() => navigate('/engineering/hardware/flights')} className={`${!isInventory ? primary : secondary} min-h-9`}>
-            <Plane className="h-4 w-4" />Flight log
-          </button>
-        </nav>
+        <HardwareWorkspaceNav section={currentSection} />
       </div>
       {canEdit && <button type="button" className={primary} onClick={isInventory ? openNewInventory : openNewFlight}>
         <Plus className="h-4 w-4" />{isInventory ? 'Add item' : 'Log a flight'}
