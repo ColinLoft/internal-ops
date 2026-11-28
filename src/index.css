@@ -233,25 +233,26 @@ html[data-theme='dark'] [role='tab']:focus-visible {
  */
 html[data-theme='dark'] {
   color-scheme: dark;
-  --surface-canvas: #000000;
-  --surface-raised: #111111;
-  --surface-tint: #222222;
-  --surface-hover: #2a2a2a;
-  --line: #1a1a1a;
-  --line-brand: #3d3d3d;
+  --surface-canvas: #171719;
+  --surface-raised: #131217;
+  --surface-tint: #212023;
+  --surface-hover: #2a292e;
+  --line: #222224;
+  --line-brand: #3a3940;
   --text-strong: #ffffff;
-  --text-body: #e0e0e0;
-  --text-muted: #a8a8a8;
+  --text-body: #e5e5e7;
+  --text-muted: #bdbdc0;
   --text-brand: rgb(var(--brand-400));
-  --danger-surface: #2a1319;
-  --danger-text: #fda4af;
-  --danger-line: #5b2430;
-  --ok-surface: #0f2a20;
-  --ok-text: #86efac;
-  --ok-line: #1f5a43;
-  --warn-surface: #2c2210;
-  --warn-text: #fcd34d;
-  --warn-line: #5f4a17;
+  --danger-surface: #2c1a20;
+  --danger-text: #e5566f;
+  --danger-line: #51303a;
+  --ok-surface: #1b2828;
+  --ok-text: #5fc39c;
+  --ok-line: #334c49;
+  --warn-surface: #2a2416;
+  --warn-text: #d9a441;
+  --warn-line: #51462b;
+  --ops-faint: #949494;
   background: var(--surface-canvas);
   color: var(--text-strong);
 }
@@ -281,17 +282,20 @@ html[data-theme='dark'] #root [class~='bg-slate-50/80'],
 html[data-theme='dark'] #root [class~='bg-slate-50/70'],
 html[data-theme='dark'] #root [class~='bg-slate-50/60'],
 html[data-theme='dark'] #root [class~='bg-slate-50/50'],
-html[data-theme='dark'] #root [class~='bg-slate-50/40'],
+html[data-theme='dark'] #root [class~='bg-slate-50/40'] {
+  background-color: var(--surface-raised);
+}
+
 html[data-theme='dark'] #root [class~='bg-slate-100'],
 html[data-theme='dark'] #root [class~='bg-slate-100/90'],
 html[data-theme='dark'] #root [class~='bg-slate-100/80'],
 html[data-theme='dark'] #root [class~='bg-slate-100/70'],
 html[data-theme='dark'] #root [class~='bg-slate-100/60'],
 html[data-theme='dark'] #root [class~='bg-slate-100/50'] {
-  background-color: var(--surface-raised);
+  background-color: var(--surface-tint);
 }
 
-/* Page canvases stay black; nested cards retain their raised surface tokens. */
+/* Page canvases stay on the ground tone; nested cards retain their raised surface tokens. */
 html[data-theme='dark'] #root main,
 html[data-theme='dark'] #root [data-workspace-content] > :is(div, main, section),
 html[data-theme='dark'] #root [data-workspace-content] > :is(div, main, section) > header,
@@ -566,7 +570,8 @@ html[data-theme='dark'] #root [class*=' ring-brand-200'] {
   --tw-ring-color: var(--line-brand);
 }
 html[data-theme='dark'] #root [class~='text-slate-200'] { color: var(--text-body); }
-html[data-theme='dark'] #root [class~='text-brand-500'] { color: rgb(var(--brand-400)); }
+html[data-theme='dark'] #root [class~='text-brand-500'],
+html[data-theme='dark'] #root [class~='text-brand-600'] { color: rgb(var(--brand-400)); }
 html[data-theme='dark'] #root [class~='bg-violet-50'] { background-color: var(--surface-tint); }
 html[data-theme='dark'] #root [class~='bg-blue-50'] { background-color: var(--surface-tint); }
 html[data-theme='dark'] #root [class~='text-violet-700'],
@@ -657,6 +662,7 @@ html[data-theme='dark'] #root .shadow-lg {
 .workspace-sidebar-brand button * { color: var(--ops-text); }
 .workspace-sidebar-brand button:hover { background: var(--ops-raised); }
 .workspace-sidebar .workspace-nav-item {
+  position: relative;
   min-height: 36px;
   border-radius: 6px;
   color: var(--ops-muted);
@@ -673,6 +679,16 @@ html[data-theme='dark'] #root .shadow-lg {
   font-weight: 600;
   box-shadow: none;
 }
+.workspace-sidebar .workspace-nav-item[aria-current='page']::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 1px;
+  height: 16px;
+  background: var(--ops-accent);
+  content: '';
+  transform: translateY(-50%);
+}
 .workspace-sidebar .workspace-nav-group {
   min-height: 32px;
   color: var(--ops-muted);
@@ -680,6 +696,17 @@ html[data-theme='dark'] #root .shadow-lg {
   letter-spacing: 0;
 }
 .workspace-sidebar .workspace-nav-group:hover { color: var(--ops-text); }
+.workspace-search-trigger { border-color: var(--ops-border); }
+.command-option[aria-selected='true'] { position: relative; }
+.command-option[aria-selected='true']::before {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  left: 0;
+  width: 1px;
+  background: rgb(var(--brand-400));
+  content: '';
+}
 .workspace-sidebar-account {
   border: 0;
   border-radius: 6px;

@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronsUpDown, LogOut, Flame, Network, Bell,
+  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronDown, LogOut, Flame, Network, Bell, X,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAllAppAccess } from '../../lib/useAppAccess';
@@ -12,16 +12,15 @@ import { NotificationCenter } from '../notifications/NotificationCenter';
 type Tab = ReturnType<typeof useWorkspace>['activeTab'];
 type NavItem = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> };
 
-// Leaf pages live under Overview; apps with their own pages are dropdowns of their own.
-const overviewItems: NavItem[] = [
+const dailyItems: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'messages', label: 'Messages', icon: MessageSquare },
   { id: 'programs', label: 'Tasks', icon: FolderKanban },
   { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
+  { id: 'messages', label: 'Messages', icon: MessageSquare },
+];
+const moreItems: NavItem[] = [
   { id: 'insights', label: 'Insights', icon: Lightbulb },
   { id: 'systems', label: 'Systems', icon: Network },
-];
-const appDropdowns: NavItem[] = [
   { id: 'engineering', label: 'Products', icon: Code2 },
   { id: 'customers', label: 'Customers', icon: UsersRound },
   { id: 'company', label: 'Company', icon: Building2 },
@@ -32,19 +31,16 @@ const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin:
 
 interface SidebarProps {
   isMobileOpen?: boolean;
-  onOpenMobile?: () => void;
+  onCloseMobile?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMobile }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseMobile }) => {
   const { activeTab, setActiveTab, conversations, currentUser, logout, unreadNotificationCount } = useWorkspace();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('flown-sidebar-groups') || '{}'); } catch { return {}; } });
   const access = useAllAppAccess();
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
-  const openForSearch = useCallback(() => {
-    if (window.innerWidth < 768) onOpenMobile?.();
-  }, [onOpenMobile]);
   const [supportUnread, setSupportUnread] = useState(0);
 
   useEffect(() => {
@@ -119,88 +115,87 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
   const goTo = (path: string) => {
     if (window.location.pathname !== path) window.history.pushState({}, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
+    onCloseMobile?.();
   };
   const isActive = (id: Tab) => activeTab === id || (id === 'messages' && activeTab === 'channels');
+  const isMoreActive = !dailyItems.some((item) => isActive(item.id)) && activeTab !== 'settings';
+  const moreOpen = openGroups.more ?? isMoreActive;
 
   const statusColor = currentUser.status === 'online' ? 'bg-emerald-400' : 'bg-slate-400';
-  const row = (active: boolean) => `workspace-nav-item group flex w-full items-center gap-3 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
+  const row = (active: boolean) => `workspace-nav-item group flex min-h-10 w-full items-center gap-2.5 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
 
   return (
     <aside
       id="workspace-navigation"
       aria-label="Primary navigation"
-      className={`workspace-sidebar fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 select-none flex-col border-r transition-transform duration-200 motion-reduce:transition-none md:static md:z-30 md:w-56 md:translate-x-0 md:visible ${isMobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}
+      className={`workspace-sidebar fixed inset-0 z-50 flex w-full shrink-0 select-none flex-col border-r transition-transform duration-200 motion-reduce:transition-none md:static md:z-30 md:w-56 md:translate-x-0 md:visible ${isMobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}
     >
-      <div className="workspace-sidebar-brand flex items-center gap-2 p-3 pb-2.5">
+      <div className="workspace-sidebar-brand flex items-center gap-2 p-4 pb-3 md:p-3 md:pb-2.5">
         <button
           type="button"
           onClick={() => { setActiveTab('home'); goTo('/home'); }}
           title="Flown home"
-          className="flex h-14 min-w-0 flex-1 items-center justify-start rounded-lg hover:bg-white/10 transition-colors"
+          className="flex h-12 min-w-0 flex-1 items-center justify-start gap-2 rounded-lg transition-colors hover:bg-white/10 md:h-14"
         >
-          <img src="/flown-logo.png" alt="Flown" className="h-11 w-auto max-w-full object-contain object-left brightness-0 invert" />
+          <img src="/flown-logo.png" alt="Flown" className="h-9 w-auto max-w-full object-contain object-left brightness-0 invert md:h-11" />
+          <span className="text-sm font-semibold text-white">Ops</span>
         </button>
+        <button type="button" aria-label="Close navigation" onClick={() => onCloseMobile?.()} className="rounded-lg p-2 text-white/75 hover:bg-white/10 hover:text-white md:hidden"><X className="h-5 w-5" /></button>
       </div>
 
-      <div className="px-3 pb-2"><GlobalSearch onRequestOpen={openForSearch} /></div>
+      <div className="px-3 pb-3"><GlobalSearch /></div>
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-1 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
-        {(() => {
-          const rowClass = (active: boolean) => `workspace-nav-item group flex w-full items-center gap-2.5 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
-          const section = (id: string, title: string, forceOpen: boolean, children: React.ReactNode) => {
-            const open = forceOpen || openGroups[id] === true || (openGroups[id] === undefined && id === 'overview');
-            return (
-              <div key={id} id={`rail-group-${id}`} className="pb-1">
-                <button type="button" aria-expanded={open} onClick={() => {
-                  setOpenGroups((current) => ({ ...current, [id]: !open }));
-                  // Bring a newly opened group's pages into view so they are not hidden below the fold.
-                  if (!open) window.requestAnimationFrame(() => document.getElementById(`rail-group-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-                }} className="workspace-nav-group flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-xs font-medium transition-colors">
-                  {title}
-                  <ChevronsUpDown className="h-3 w-3 opacity-75" />
-                </button>
-                {open && <ul className="space-y-0.5 mt-0.5">{children}</ul>}
-              </div>
-            );
-          };
-          const leaf = (item: NavItem) => {
+        <p className="workspace-nav-group px-2.5 pb-1 pt-2.5 text-xs font-medium">Daily</p>
+        <ul className="space-y-0.5">
+          {dailyItems.filter((item) => hasAccess(item.id)).map((item) => {
             const Icon = item.icon;
             const active = isActive(item.id);
             const badge = unread(item.id);
-            return (
-              <li key={item.id}>
-                <button type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(item.id)} className={rowClass(active)}>
-                  <Icon className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#949494] group-hover:text-white'} transition-colors`} />
-                  <span className="flex-1 truncate">{item.label}</span>
-                  {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><span className="sr-only">{badge} unread, </span>{badge > 99 ? '99+' : badge}</span>}
+            return <li key={item.id}>
+              <button type="button" aria-current={active ? 'page' : undefined} onClick={() => { setActiveTab(item.id); onCloseMobile?.(); }} className={row(active)}>
+                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><span className="sr-only">{badge} unread, </span>{badge > 99 ? '99+' : badge}</span>}
+              </button>
+            </li>;
+          })}
+        </ul>
+        <div className="mt-4">
+          <button type="button" aria-expanded={moreOpen} onClick={() => setOpenGroups((current) => ({ ...current, more: !moreOpen }))} className="workspace-nav-group flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-xs font-medium transition-colors">
+            More
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {moreOpen && <ul className="mt-1 space-y-0.5">
+            {moreItems.filter((item) => hasAccess(item.id)).map((item) => {
+              const Icon = item.icon;
+              const active = isActive(item.id);
+              const pages = (getSectionTabs(item.id, active ? routePath : '') ?? []).filter((page) => !page.access || hasAppAccess(page.access));
+              const badge = unread(item.id);
+              return <li key={item.id}>
+                <button type="button" aria-current={active && pages.length === 0 ? 'page' : undefined} aria-expanded={pages.length > 0 ? active : undefined} onClick={() => { setActiveTab(item.id); onCloseMobile?.(); }} className={row(active && pages.length === 0)}>
+                  <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                  {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{badge > 99 ? '99+' : badge}</span>}
+                  {pages.length > 0 && <ChevronDown className={`h-3.5 w-3.5 transition-transform ${active ? 'rotate-180' : ''}`} />}
                 </button>
-              </li>
-            );
-          };
-          return (
-            <>
-              {section('overview', 'Overview', false, overviewItems.filter((item) => hasAccess(item.id)).map(leaf))}
-              {appDropdowns.filter((item) => hasAccess(item.id)).map((item) => {
-                const active = isActive(item.id);
-                const pages = (getSectionTabs(item.id, active ? routePath : '') ?? []).filter((page) => !page.access || hasAppAccess(page.access));
-                if (pages.length === 0) return section(item.id, item.label, false, leaf(item));
-                return section(item.id, item.label, false, pages.map((child) => {
-                  const ChildIcon = child.icon;
-                  const selected = active && isSectionSelected(child, routePath);
-                  return (
-                    <li key={child.path}>
-                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={rowClass(selected)}>
-                        <ChildIcon className={`h-[17px] w-[17px] shrink-0 ${selected ? 'text-white' : 'text-[#949494] group-hover:text-white'} transition-colors`} />
-                        <span className="flex-1 truncate">{child.label}</span>
+                {active && pages.length > 0 && <ul className="ml-3 mt-0.5 space-y-0.5 border-l border-white/10 pl-2">
+                  {pages.map((child) => {
+                    const ChildIcon = child.icon;
+                    const selected = isSectionSelected(child, routePath);
+                    return <li key={child.path}>
+                      <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={row(selected)}>
+                        <ChildIcon className={`h-4 w-4 shrink-0 ${selected ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
+                        <span className="min-w-0 flex-1 truncate">{child.label}</span>
                         {child.path === '/customers/support' && unread('customers') > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{unread('customers')}</span>}
                       </button>
-                    </li>
-                  );
-                }));
-              })}
-            </>
-          );
-        })()}
+                    </li>;
+                  })}
+                </ul>}
+              </li>;
+            })}
+          </ul>}
+        </div>
       </nav>
 
       <div className="space-y-0.5 border-t border-white/15 p-2.5">
@@ -212,7 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
           </button>
           {notificationsOpen && <div className="absolute bottom-full left-0 pb-2 md:bottom-0 md:left-full md:pb-0 md:pl-2"><NotificationCenter onClose={() => setNotificationsOpen(false)} /></div>}
         </div>
-        <button type="button" title="Settings" aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => setActiveTab('settings')} className={row(activeTab === 'settings')}>
+        <button type="button" title="Settings" aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => { setActiveTab('settings'); onCloseMobile?.(); }} className={row(activeTab === 'settings')}>
           <Settings className="h-[17px] w-[17px] shrink-0 text-white/80" />
           Settings
         </button>

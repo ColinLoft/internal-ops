@@ -44,7 +44,8 @@ describe('company CRM deep links', () => {
     expect(location.search).toBe('');
     await act(async () => mock.refresh());
     expect(container.querySelector('h2')).toBeNull();
-    expect(container.textContent).toContain('Choose a company');
+    expect(container.querySelector('table[aria-label="Companies"]')).not.toBeNull();
+    expect(container.textContent).toContain('Selected company');
   });
   it('opens an unlinked contact from search without stranding it behind the list', async () => {
     history.replaceState({}, '', '/customers/organizations?contact=orphan');

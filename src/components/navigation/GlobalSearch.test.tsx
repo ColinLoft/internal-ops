@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import React, { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mock = vi.hoisted(() => ({
+  setSearchQuery: vi.fn(),
+  setActiveTab: vi.fn(),
+  setActiveConversationId: vi.fn(),
+  setActiveChannelId: vi.fn(),
+  openUserProfile: vi.fn(),
+}));
+
+vi.mock('../../context/WorkspaceContext', () => ({
+  useWorkspace: () => ({
+    ...mock,
+    channels: [],
+    conversations: [],
+    messages: {},
+    users: [],
+    calendarEvents: [],
+    searchQuery: '',
+  }),
+}));
+
+vi.mock('../../lib/useRecordSearch', () => ({ useRecordSearch: () => [] }));
+
+import { GlobalSearch } from './GlobalSearch';
+
+let container: HTMLDivElement;
+let root: Root;
+
+describe('global command bar', () => {
+  beforeEach(async () => {
+    Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    vi.clearAllMocks();
+    window.history.replaceState({}, '', '/home');
+    container = document.createElement('div');
+    document.body.append(container);
+    root = createRoot(container);
+    await act(async () => root.render(<GlobalSearch />));
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
+  it('opens from the keyboard shortcut and navigates to a selected command', async () => {
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
+    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Search records or commands"]')!;
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    await act(async () => input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+
+    expect(window.location.pathname).toBe('/programs/tasks');
+    expect(window.location.search).toBe('?newTask=');
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('closes on Escape', async () => {
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })));
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+  });
+});

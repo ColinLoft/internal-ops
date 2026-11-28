@@ -143,7 +143,7 @@ const WorkspaceShell: React.FC = () => {
 
   return (
     <div className="flex h-dvh min-h-dvh w-screen overflow-hidden bg-black">
-      <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />
+      <Sidebar isMobileOpen={isNavOpen} onCloseMobile={() => setIsNavOpen(false)} />
       {isNavOpen && (
         <button
           type="button"

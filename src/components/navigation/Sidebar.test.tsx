@@ -22,16 +22,7 @@ vi.mock('../../context/WorkspaceContext', () => ({
 }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => null }));
 vi.mock('./GlobalSearch', () => ({
-  GlobalSearch: ({ onRequestOpen }: { onRequestOpen: () => void }) => {
-    React.useEffect(() => {
-      const onKey = (event: KeyboardEvent) => {
-        if (event.ctrlKey && event.key === 'k') onRequestOpen();
-      };
-      window.addEventListener('keydown', onKey);
-      return () => window.removeEventListener('keydown', onKey);
-    }, [onRequestOpen]);
-    return <button>Search workspace</button>;
-  },
+  GlobalSearch: () => <button>Search workspace</button>,
 }));
 vi.mock('../../lib/supabase', () => ({
   supabase: {
@@ -69,24 +60,25 @@ describe('permanent desktop navigation rail', () => {
     vi.unstubAllGlobals();
   });
 
-  it('reserves a smaller, always-visible desktop rail without open or close controls', () => {
+  it('reserves a smaller desktop rail with mobile-only close control', () => {
     expect(rail().classList.contains('md:static')).toBe(true);
     expect(rail().classList.contains('md:w-56')).toBe(true);
     expect(rail().classList.contains('md:visible')).toBe(true);
     expect(rail().classList.contains('md:translate-x-0')).toBe(true);
     expect(container.querySelector('[aria-label="Open navigation"]')).toBeNull();
-    expect(container.querySelector('[aria-label="Close navigation"]')).toBeNull();
+    expect(container.querySelector('[aria-label="Close navigation"]')?.classList.contains('md:hidden')).toBe(true);
     expect(container.textContent).not.toContain('Quick Add');
     expect(container.textContent).not.toContain('Workspace assistant');
     expect(container.querySelector('[data-onboarding-target="bug-report-button"]')).toBeNull();
     expect(container.textContent).not.toContain('Bug report');
     const logo = container.querySelector('img[alt="Flown"]')!;
-    expect(logo.classList.contains('h-11')).toBe(true);
+    expect(logo.classList.contains('h-9')).toBe(true);
+    expect(logo.classList.contains('md:h-11')).toBe(true);
     expect(logo.getAttribute('src')).toBe('/flown-logo.png');
     expect(logo.classList.contains('brightness-0')).toBe(true);
     expect(logo.classList.contains('invert')).toBe(true);
     expect(container.textContent).not.toContain('Flown Systems');
-    expect(logo.parentElement?.textContent).not.toContain('Ops');
+    expect(logo.parentElement?.textContent).toContain('Ops');
   });
 
   it('stays visible after Escape, leaving, navigation, and finishing onboarding', async () => {
@@ -99,17 +91,6 @@ describe('permanent desktop navigation rail', () => {
       window.dispatchEvent(new Event('flown-onboarding-tour-finished'));
     });
     expect(rail().className).toBe(classes);
-  });
-
-  it('opens the mobile menu for the global search shortcut only on phones', async () => {
-    const onOpenMobile = vi.fn();
-    await act(async () => root.render(<Sidebar onOpenMobile={onOpenMobile} />));
-    vi.stubGlobal('innerWidth', 1440);
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })));
-    expect(onOpenMobile).not.toHaveBeenCalled();
-    vi.stubGlobal('innerWidth', 390);
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true })));
-    expect(onOpenMobile).toHaveBeenCalledOnce();
   });
 
   it('keeps notification actions and dismisses the popover after navigation', async () => {

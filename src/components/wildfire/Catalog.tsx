@@ -2,6 +2,7 @@ import { userFacingError } from '../../lib/userFacingError';
 import React, { useCallback, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { StatusPill } from '../common/StatusPill';
 import { control, money, primary, secondary, surface, type Product } from './model';
 export function Catalog({ products, accessLevel, onRefresh }: { products: Product[]; accessLevel: number; onRefresh: () => Promise<void> }) {
   const { currentUser } = useWorkspace();
@@ -12,6 +13,7 @@ export function Catalog({ products, accessLevel, onRefresh }: { products: Produc
   const [unitCost, setUnitCost] = useState<number | ''>('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const filteredProducts = products.filter(item => `${item.name} ${item.sku} ${item.description}`.toLowerCase().includes(query.trim().toLowerCase()));
   const loadCosts = useCallback(async () => {
     if (accessLevel < 3) return;
     const { data, error: costError } = await supabase.from('wildfire_product_costs').select('product_id,unit_cost');
@@ -45,11 +47,34 @@ export function Catalog({ products, accessLevel, onRefresh }: { products: Produc
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-slate-900">Product catalog</h2>{accessLevel >= 2 && <button type="button" className={primary} onClick={() => open()}>Add product</button>}</div>
     <input aria-label="Search catalog" className={`${control} mt-4`} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search products or SKU" />
     {error && !draft && <p role="alert" className="mt-3 text-sm text-rose-700">{userFacingError(error)}</p>}
-    <ul className="mt-4 space-y-3">{products.filter(item => `${item.name} ${item.sku} ${item.description}`.toLowerCase().includes(query.toLowerCase())).map(item => <li key={item.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg bg-slate-50 p-4">
-      <div><h3 className="font-semibold text-slate-900">{item.name}</h3><p className="text-sm text-slate-500">{item.sku} · {item.category} · {item.status}</p><p className="mt-1 text-sm text-slate-700">{item.description}</p><p className="mt-2 text-sm text-slate-900">{money(Number(item.list_price))}{accessLevel >= 3 && item.id in costs ? ` · Internal cost ${money(costs[item.id])}` : ''}</p></div>
-      {accessLevel >= 2 && <button type="button" className={secondary} onClick={() => open(item)}>Edit</button>}
-    </li>)}</ul>
-    {!products.length && <p className="py-6 text-sm text-slate-500">No catalog products yet. Add equipment and services before building priced quotes.</p>}
+    {filteredProducts.length ? <>
+      <div className="mt-4 hidden overflow-x-auto sm:block">
+        <table className="w-full min-w-[680px] text-left text-sm">
+          <thead className="text-xs text-slate-500"><tr>
+            <th scope="col" className="px-3 py-2 font-medium">Product</th>
+            <th scope="col" className="px-3 py-2 font-medium">Category</th>
+            <th scope="col" className="px-3 py-2 font-medium">Status</th>
+            <th scope="col" className="px-3 py-2 text-right font-medium">List price</th>
+            {accessLevel >= 3 && <th scope="col" className="px-3 py-2 text-right font-medium">Unit cost</th>}
+            {accessLevel >= 2 && <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>}
+          </tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {filteredProducts.map(item => <tr key={item.id} className="align-top hover:bg-slate-50">
+              <td className="max-w-md px-3 py-3"><p className="font-semibold text-slate-900">{item.name}</p><p className="text-xs text-slate-500">{item.sku}</p>{item.description && <p title={item.description} className="mt-1 truncate text-xs text-slate-600">{item.description}</p>}</td>
+              <td className="px-3 py-3 capitalize text-slate-700">{item.category}</td>
+              <td className="px-3 py-3"><StatusPill status={item.status} /></td>
+              <td className="px-3 py-3 text-right tabular-nums text-slate-900">{money(Number(item.list_price))}</td>
+              {accessLevel >= 3 && <td className="px-3 py-3 text-right tabular-nums text-slate-700">{item.id in costs ? money(costs[item.id]) : '—'}</td>}
+              {accessLevel >= 2 && <td className="px-3 py-3 text-right"><button type="button" className={secondary} onClick={() => open(item)}>Edit</button></td>}
+            </tr>)}
+          </tbody>
+        </table>
+      </div>
+      <ul className="mt-4 space-y-2 sm:hidden">{filteredProducts.map(item => <li key={item.id} className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 p-3">
+        <div className="min-w-0"><h3 className="font-semibold text-slate-900">{item.name}</h3><p className="truncate text-xs text-slate-500">{item.sku} · <span className="capitalize">{item.category}</span></p><div className="mt-2 flex flex-wrap items-center gap-2"><StatusPill status={item.status} /><span className="text-sm font-medium tabular-nums text-slate-900">{money(Number(item.list_price))}</span>{accessLevel >= 3 && item.id in costs && <span className="text-xs tabular-nums text-slate-600">Cost {money(costs[item.id])}</span>}</div></div>
+        {accessLevel >= 2 && <button type="button" className={secondary} onClick={() => open(item)}>Edit</button>}
+      </li>)}</ul>
+    </> : <p className="py-6 text-sm text-slate-500">{products.length ? 'No products match your search.' : 'No catalog products yet. Add equipment and services before building priced quotes.'}</p>}
     {draft && <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 p-3"><section role="dialog" aria-modal="true" aria-label="Catalog product" className={`${surface} max-h-[92dvh] w-full max-w-xl overflow-y-auto`}>
       <h2 className="text-lg font-semibold text-slate-900">{draft.id ? 'Edit product' : 'Add product'}</h2><form className="mt-4 space-y-3" onSubmit={event => void save(event)}>
         <label className="block text-sm text-slate-700">Name<input required value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} className={control} /></label>
