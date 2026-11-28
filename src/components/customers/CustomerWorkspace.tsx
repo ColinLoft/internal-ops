@@ -7,6 +7,7 @@ import { userFacingError } from '../../lib/userFacingError';
 import { navigate } from '../../lib/navigate';
 import { StatusPill } from '../common/StatusPill';
 import { DataTable, type DataTableColumn } from '../common/DataTable';
+import { LinksPanel } from '../work/EntityPanels';
 
 export type CrmOrg = { id: string; name: string; category: string; website: string | null; notes: string | null; owner_id: string | null; created_at: string; stage?: string; industry?: string | null; address?: string | null; phone?: string | null };
 export type CrmContact = { id: string; organization_id: string | null; name: string; role_title: string | null; email: string | null; phone: string | null; notes?: string | null; owner_id?: string | null };
@@ -236,7 +237,10 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
                 {!history.length && !linked.some((record) => record.at) && <p className="text-sm text-slate-500">No activity yet.</p>}
               </section>}
               {(section === 'records' || section === 'activity') && linkedError && <p role="alert" className="text-sm text-rose-600">{linkedError}</p>}
-              {section === 'records' && <section className="space-y-3"><h3 className="font-semibold">Contracts, support, and grants</h3>{linkedLoading ? <p className="text-sm text-slate-500">Loading linked records…</p> : linked.map((record) => <button key={record.id} type="button" onClick={() => navigate(record.path)} className={`${panel} flex w-full flex-wrap justify-between gap-2 text-left hover:bg-slate-50`}><span className="text-sm font-medium">{record.title}</span><span className="text-sm capitalize text-slate-500">{label(record.status)}</span></button>)}{!linkedLoading && !linkedError && !linked.length && <p className="text-sm text-slate-500">No linked records.</p>}</section>}
+              {section === 'records' && <>
+                <section className="space-y-3"><h3 className="font-semibold">Contracts, support, and grants</h3>{linkedLoading ? <p className="text-sm text-slate-500">Loading linked records…</p> : linked.map((record) => <button key={record.id} type="button" onClick={() => navigate(record.path)} className={`${panel} flex w-full flex-wrap justify-between gap-2 text-left hover:bg-slate-50`}><span className="text-sm font-medium">{record.title}</span><span className="text-sm capitalize text-slate-500">{label(record.status)}</span></button>)}{!linkedLoading && !linkedError && !linked.length && <p className="text-sm text-slate-500">No linked records.</p>}</section>
+                <LinksPanel entityType="company" entityId={org.id} canEdit={canEdit} />
+              </>}
             </div>}
       </section>
     </div>

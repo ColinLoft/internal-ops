@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapPin, Plus, Upload } from 'lucide-react';
+import { Link2, MapPin, Plus, Upload } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -8,6 +8,7 @@ import { userFacingError } from '../../lib/userFacingError';
 import { TableSkeleton } from '../common/Feedback';
 import { DataTable, type DataTableColumn } from '../common/DataTable';
 import { StatusPill, type StatusTone } from '../common/StatusPill';
+import { LinksPanel } from '../work/EntityPanels';
 import {
   type HardwareBuildLog, type HardwareSection, type HardwareStation, type StationStatus,
   STATION_STATUSES, control, navigate, primary, secondary, surface,
@@ -71,6 +72,8 @@ export function HardwareBuildStationPage({ section }: Props) {
   const [buildAssetFilter, setBuildAssetFilter] = useState<BuildAssetFilter>('all');
   const [stationDraft, setStationDraft] = useState<StationDraft | null>(null);
   const [buildDraft, setBuildDraft] = useState<BuildDraft | null>(null);
+  const [selectedStationId, setSelectedStationId] = useState<string | null>(null);
+  const [selectedBuildId, setSelectedBuildId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const request = useRef(0);
 
@@ -139,6 +142,8 @@ export function HardwareBuildStationPage({ section }: Props) {
     setError('');
     setStationDraft(null);
     setBuildDraft(null);
+    setSelectedStationId(null);
+    setSelectedBuildId(null);
   }, [section]);
 
   useLiveRefresh(load, ['hardware_inventory_items', 'hardware_stations', 'hardware_build_logs']);
@@ -253,7 +258,10 @@ export function HardwareBuildStationPage({ section }: Props) {
     { id: 'status', label: 'Status', sortValue: (station) => station.status, cell: (station) => <StatusPill status={stationStatusLabel(station.status)} tone={stationTones[station.status]} /> },
     { id: 'installed_on', label: 'Install date', sortValue: (station) => station.installed_on, cell: (station) => displayDate(station.installed_on) },
     { id: 'notes', label: 'Notes', cell: (station) => <span className="block max-w-xs truncate" title={station.notes}>{station.notes || MISSING_VALUE}</span> },
-    ...(level >= 2 ? [{ id: 'actions', label: 'Actions', cell: (station: HardwareStation) => <button type="button" className={secondary} onClick={() => setStationDraft(stationDraftFrom(station))}>Edit</button> }] : []),
+    { id: 'actions', label: 'Actions', cell: (station: HardwareStation) => <div className="flex flex-wrap gap-2">
+      <button type="button" className={secondary} aria-expanded={selectedStationId === station.id} onClick={() => setSelectedStationId((current) => current === station.id ? null : station.id)}><Link2 className="h-4 w-4" />Drive links</button>
+      {level >= 2 && <button type="button" className={secondary} onClick={() => setStationDraft(stationDraftFrom(station))}>Edit</button>}
+    </div> },
   ];
 
   const buildColumns: DataTableColumn<BuildLogRow>[] = [
@@ -263,6 +271,7 @@ export function HardwareBuildStationPage({ section }: Props) {
     { id: 'photo', label: 'Photo', cell: (entry) => entry.photo_url
       ? <a href={entry.photo_url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" aria-label={`Open build photo for ${entry.asset_name} on ${entry.entry_date}`}><img src={entry.photo_url} alt={`Build entry for ${entry.asset_name} on ${entry.entry_date}`} loading="lazy" referrerPolicy="no-referrer" className="h-14 w-14 rounded-md object-cover" /></a>
       : <span className="text-sm text-rose-700">Unavailable</span> },
+    { id: 'links', label: 'Links', cell: (entry) => <button type="button" className={secondary} aria-expanded={selectedBuildId === entry.id} onClick={() => setSelectedBuildId((current) => current === entry.id ? null : entry.id)}><Link2 className="h-4 w-4" />Drive links</button> },
   ];
 
   if (accessError) return <main className="min-w-0 flex-1 p-6"><p role="alert">{accessError}</p><button type="button" className={secondary} onClick={retry}>Retry access check</button></main>;
@@ -271,6 +280,8 @@ export function HardwareBuildStationPage({ section }: Props) {
 
   const isStations = section === 'stations';
   const canEdit = level >= 2;
+  const selectedStation = stations.find((station) => station.id === selectedStationId);
+  const selectedBuild = buildEntries.find((entry) => entry.id === selectedBuildId);
   const openNewBuild = () => setBuildDraft(emptyBuild(airframes.length ? 'airframe' : 'station'));
   const title = isStations ? 'Station registry' : 'Build log';
   const description = isStations
@@ -299,6 +310,10 @@ export function HardwareBuildStationPage({ section }: Props) {
             {STATION_STATUSES.map((status) => <option key={status} value={status}>{stationStatusLabel(status)}</option>)}
           </select>
         </div>
+        {selectedStation && <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-slate-100">Links for {selectedStation.station_code}</h2><button type="button" className="text-sm font-medium text-slate-300 underline" onClick={() => setSelectedStationId(null)}>Close</button></div>
+          <LinksPanel entityType="station" entityId={selectedStation.id} canEdit={canEdit} />
+        </section>}
         {filteredStations.length ? <>
           <p className="text-xs text-slate-400 sm:hidden">{filteredStations.length} {filteredStations.length === 1 ? 'station' : 'stations'}</p>
           <div className="hidden sm:block"><DataTable rows={filteredStations} columns={stationColumns} getRowId={(station) => station.id} ariaLabel="Sense-C station registry" rowCountLabel="stations" initialSort={{ id: 'station_code', direction: 'asc' }} /></div>
@@ -310,7 +325,10 @@ export function HardwareBuildStationPage({ section }: Props) {
               <span>Installed {displayDate(station.installed_on)}</span>
             </div>
             {station.notes && <p className="mt-2 text-sm text-slate-300">{station.notes}</p>}
-            {canEdit && <button type="button" className={`${secondary} mt-3`} onClick={() => setStationDraft(stationDraftFrom(station))}>Edit station</button>}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" className={secondary} aria-expanded={selectedStationId === station.id} onClick={() => setSelectedStationId((current) => current === station.id ? null : station.id)}><Link2 className="h-4 w-4" />Drive links</button>
+              {canEdit && <button type="button" className={secondary} onClick={() => setStationDraft(stationDraftFrom(station))}>Edit station</button>}
+            </div>
           </li>)}</ul>
         </> : <section className={surface}><h2 className="font-semibold text-white">{stations.length ? 'No matching stations' : 'No stations registered'}</h2><p className="mt-1 text-sm text-slate-400">{stations.length ? 'Change the search or status filter.' : 'Register each Sense-C station to track its location and field status.'}</p>{!stations.length && canEdit && <button type="button" className={`${primary} mt-4`} onClick={() => setStationDraft(emptyStation())}>Register first station</button>}</section>}
       </> : <>
@@ -322,13 +340,17 @@ export function HardwareBuildStationPage({ section }: Props) {
             <optgroup label="Stations">{stations.map((station) => <option key={station.id} value={`station:${station.id}`}>{station.station_code}</option>)}</optgroup>
           </select>
         </div>
+        {selectedBuild && <section className="space-y-3">
+          <div className="flex items-center justify-between gap-3"><h2 className="font-semibold text-slate-100">Links for {selectedBuild.asset_name} · {selectedBuild.entry_date}</h2><button type="button" className="text-sm font-medium text-slate-300 underline" onClick={() => setSelectedBuildId(null)}>Close</button></div>
+          <LinksPanel entityType="build" entityId={selectedBuild.id} canEdit={canEdit} />
+        </section>}
         {airframes.length === 0 && stations.length === 0 ? <section className={surface}><h2 className="font-semibold text-white">Register an asset before logging its build</h2><p className="mt-1 text-sm text-slate-400">Add an airframe in inventory or register a Sense-C station, then append its first dated photo and note.</p><div className="mt-4 flex flex-wrap gap-2"><button type="button" className={secondary} onClick={() => navigate('/engineering/hardware/inventory')}>Open inventory</button><button type="button" className={primary} onClick={() => navigate('/engineering/hardware/stations')}>Register a station</button></div></section>
           : filteredBuildEntries.length ? <>
             <p className="text-xs text-slate-400 sm:hidden">{filteredBuildEntries.length} {filteredBuildEntries.length === 1 ? 'build log' : 'build logs'}</p>
             <div className="hidden sm:block"><DataTable rows={filteredBuildEntries} columns={buildColumns} getRowId={(entry) => entry.id} ariaLabel="Hardware build log" rowCountLabel="build logs" initialSort={{ id: 'entry_date', direction: 'desc' }} /></div>
             <ul className="space-y-2 sm:hidden">{filteredBuildEntries.map((entry) => <li key={entry.id} className={`${surface} flex gap-3`}>
               {entry.photo_url ? <a className="shrink-0" href={entry.photo_url} target="_blank" rel="noreferrer" referrerPolicy="no-referrer" aria-label={`Open build photo for ${entry.asset_name} on ${entry.entry_date}`}><img src={entry.photo_url} alt={`Build entry for ${entry.asset_name} on ${entry.entry_date}`} loading="lazy" referrerPolicy="no-referrer" className="h-20 w-20 rounded-md object-cover" /></a> : <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-slate-800 text-xs text-slate-300">Unavailable</span>}
-              <div className="min-w-0"><h2 className="truncate font-semibold text-slate-100">{entry.asset_name}</h2><p className="mt-1 text-xs capitalize text-slate-400">{entry.asset_type} · {entry.entry_date}</p><p className="mt-2 text-sm text-slate-200">{entry.notes}</p></div>
+              <div className="min-w-0"><h2 className="truncate font-semibold text-slate-100">{entry.asset_name}</h2><p className="mt-1 text-xs capitalize text-slate-400">{entry.asset_type} · {entry.entry_date}</p><p className="mt-2 text-sm text-slate-200">{entry.notes}</p><button type="button" className={`${secondary} mt-3`} aria-expanded={selectedBuildId === entry.id} onClick={() => setSelectedBuildId((current) => current === entry.id ? null : entry.id)}><Link2 className="h-4 w-4" />Drive links</button></div>
             </li>)}</ul>
           </> : <section className={surface}><h2 className="font-semibold text-white">{buildEntries.length ? 'No matching build entries' : 'No build entries yet'}</h2><p className="mt-1 text-sm text-slate-400">{buildEntries.length ? 'Change the search or asset filter.' : 'Add a dated photo and note when work is completed on an aircraft or station.'}</p>{!buildEntries.length && canEdit && <button type="button" className={`${primary} mt-4`} onClick={openNewBuild}>Add first entry</button>}</section>}
       </>}

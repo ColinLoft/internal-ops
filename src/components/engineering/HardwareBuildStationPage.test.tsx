@@ -196,6 +196,14 @@ describe('hardware build log and station registry', () => {
     expect(table.textContent).not.toContain('SC-014');
   });
 
+  it('opens Drive links for a station record', async () => {
+    mock.stations = [station('station-1', 'SC-014', 'deployed')];
+    await renderPage('stations');
+    await click('Drive links');
+    expect(container.textContent).toContain('Links for SC-014');
+    expect(container.querySelector('input[aria-label="Google Drive or document URL"]')).not.toBeNull();
+  });
+
   it('uploads a photo to storage before appending its dated aircraft build entry', async () => {
     mock.airframes = [{ id: 'airframe-1', name: 'Aircraft 07', category: 'airframe' }];
     await renderPage('builds');
@@ -240,6 +248,17 @@ describe('hardware build log and station registry', () => {
     expect(table.querySelectorAll('tbody tr')).toHaveLength(1);
     expect(table.textContent).toContain('Aircraft 08');
     expect(table.textContent).not.toContain('Aircraft 07');
+  });
+
+  it('opens Drive links for the selected build-log entry', async () => {
+    mock.airframes = [{ id: 'airframe-1', name: 'Aircraft 07', category: 'airframe' }];
+    mock.buildLogs = [
+      { id: 'entry-1', airframe_id: 'airframe-1', station_id: null, entry_date: '2026-11-27', notes: 'Wing inspection', photo_path: 'staff-1/airframe/airframe-1/wing.jpg' },
+    ];
+    await renderPage('builds');
+    await click('Drive links');
+    expect(container.textContent).toContain('Links for Aircraft 07 · 2026-11-27');
+    expect(container.querySelector('input[aria-label="Google Drive or document URL"]')).not.toBeNull();
   });
 
   it('removes an uploaded photo when saving its log entry fails', async () => {

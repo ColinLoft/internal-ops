@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
 export type EntityType = 'project' | 'task' | 'grant';
+type LinkEntityType = EntityType | 'company' | 'build' | 'station';
 type Props = { entityType: EntityType; entityId: string; onChanged?: () => void };
 
 export const field = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base outline-none focus:border-brand-400 md:text-xs';
@@ -18,7 +19,7 @@ export const logActivity = (entityType: EntityType, entityId: string, action: st
 export const formatDateTime = (value: string) => new Date(value).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 export const formatMinutes = (minutes: number) => `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 
-const useRows = <T,>(table: string, entityType: EntityType, entityId: string, order = 'created_at', ascending = false) => {
+const useRows = <T,>(table: string, entityType: LinkEntityType, entityId: string, order = 'created_at', ascending = false) => {
   const [rows, setRows] = useState<T[]>([]);
   const [error, setError] = useState('');
   const load = useCallback(async () => {
@@ -223,7 +224,18 @@ export const AttachmentsPanel: React.FC<Props> = ({ entityType, entityId }) => {
 };
 
 type LinkRow = { id: string; link_type: string; target_id: string | null; label: string; url: string | null };
-export const LinksPanel: React.FC<Props> = ({ entityType, entityId }) => {
+type LinksPanelProps = { entityType: LinkEntityType; entityId: string; canEdit?: boolean };
+const externalHref = (value: string, requireHttps = false) => {
+  try {
+    const url = new URL(value.trim());
+    if (!['http:', 'https:'].includes(url.protocol) || (requireHttps && url.protocol !== 'https:') || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+};
+
+export const LinksPanel: React.FC<LinksPanelProps> = ({ entityType, entityId, canEdit = true }) => {
   const { rows, error, load } = useRows<LinkRow>('entity_links', entityType, entityId);
   const [kind, setKind] = useState<'calendar' | 'url'>('url');
   const [options, setOptions] = useState<{ id: string; label: string }[]>([]);
@@ -231,6 +243,8 @@ export const LinksPanel: React.FC<Props> = ({ entityType, entityId }) => {
   const [url, setUrl] = useState('');
   const [label, setLabel] = useState('');
   const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  const supportsCalendar = entityType === 'project' || entityType === 'task' || entityType === 'grant';
 
   useEffect(() => {
     setSelected('');
@@ -247,20 +261,35 @@ export const LinksPanel: React.FC<Props> = ({ entityType, entityId }) => {
 
   const add = async () => {
     const chosen = options.find((option) => option.id === selected);
-    if (kind === 'url' && !/^https?:\/\//i.test(url.trim())) { setMessage('Enter a link starting with https://'); return; }
+    const href = kind === 'url' ? externalHref(url, true) : null;
+    if (kind === 'url' && !href) { setMessage('Enter a valid HTTPS link.'); return; }
     if (kind !== 'url' && !chosen) { setMessage('Choose an item.'); return; }
-    const { error: insertError } = await supabase.from('entity_links').insert({
-      entity_type: entityType, entity_id: entityId, link_type: kind,
-      target_id: chosen?.id ?? null, label: kind === 'url' ? (label.trim() || url.trim()) : (chosen?.label || ''), url: kind === 'url' ? url.trim() : null,
-    });
-    if (insertError) { setMessage(insertError.message); return; }
-    setMessage(''); setUrl(''); setLabel(''); setSelected('');
-    void logActivity(entityType, entityId, 'linked', kind === 'url' ? (label || url) : chosen?.label);
-    await load();
+    setBusy(true);
+    try {
+      const { error: insertError } = await supabase.from('entity_links').insert({
+        entity_type: entityType, entity_id: entityId, link_type: kind,
+        target_id: chosen?.id ?? null, label: kind === 'url' ? (label.trim() || href || '') : (chosen?.label || ''), url: href,
+      });
+      if (insertError) { setMessage(userFacingError(insertError)); return; }
+      setMessage(''); setUrl(''); setLabel(''); setSelected('');
+      if (entityType === 'project' || entityType === 'task' || entityType === 'grant') {
+        void logActivity(entityType, entityId, 'linked', kind === 'url' ? (label || href || undefined) : chosen?.label);
+      }
+      await load();
+    } catch (cause) {
+      setMessage(userFacingError(cause, 'The link could not be saved.'));
+    } finally {
+      setBusy(false);
+    }
   };
   const open = async (row: LinkRow) => {
     setMessage('');
-    if (row.url) { window.open(row.url, '_blank', 'noopener,noreferrer'); return; }
+    if (row.url) {
+      const href = externalHref(row.url);
+      if (!href) { setMessage('This link is invalid and cannot be opened.'); return; }
+      window.open(href, '_blank', 'noopener,noreferrer');
+      return;
+    }
     if (row.link_type === 'drive') {
       const { data: item, error: lookupError } = await supabase.from('drive_items').select('name,storage_path,content').eq('id', row.target_id).single();
       if (lookupError) { setMessage(`Archived attachment could not be loaded: ${lookupError.message}`); return; }
@@ -285,22 +314,30 @@ export const LinksPanel: React.FC<Props> = ({ entityType, entityId }) => {
     window.history.pushState({}, '', '/calendar');
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
+  const remove = async (id: string) => {
+    const { error: removeError } = await supabase.from('entity_links').delete().eq('id', id);
+    if (removeError) { setMessage(userFacingError(removeError, 'The link could not be removed.')); return; }
+    await load();
+  };
   return (
     <section className={card}>
-      <Title icon={Link2}>Linked items</Title>
+      <Title icon={Link2}>{supportsCalendar ? 'Linked items' : 'Google Drive links'}</Title>
       {(error || message) && <p role="alert" className="mb-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{error || message}</p>}
-      <div className="flex flex-wrap gap-2">
-        <CustomSelect value={kind} onChange={(event) => setKind(event.target.value as typeof kind)} className={`${field} w-36`} aria-label="Link type"><option value="calendar">Calendar event</option><option value="url">External document or web link</option></CustomSelect>
-        {kind === 'url' ? (<><input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://…" className={`${field} min-w-0 flex-1`} /><input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Label (optional)" className={`${field} w-40`} /></>) : (
-          <CustomSelect value={selected} onChange={(event) => setSelected(event.target.value)} className={`${field} min-w-0 flex-1`} aria-label="Item"><option value="">Choose…</option>{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</CustomSelect>
-        )}
-        <button type="button" onClick={() => void add()} className={button}><Plus className="h-3.5 w-3.5" />Link</button>
-      </div>
+      {canEdit && <>
+        <div className="flex flex-wrap gap-2">
+          {supportsCalendar && <CustomSelect value={kind} onChange={(event) => setKind(event.target.value as typeof kind)} className={`${field} w-36`} aria-label="Link type"><option value="calendar">Calendar event</option><option value="url">External document or web link</option></CustomSelect>}
+          {kind === 'url' ? (<><input type="url" aria-label="Google Drive or document URL" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://drive.google.com/…" className={`${field} min-w-0 flex-1`} /><input aria-label="Link label" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Label (optional)" className={`${field} w-40`} /></>) : (
+            <CustomSelect value={selected} onChange={(event) => setSelected(event.target.value)} className={`${field} min-w-0 flex-1`} aria-label="Item"><option value="">Choose…</option>{options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</CustomSelect>
+          )}
+          <button type="button" disabled={busy} onClick={() => void add()} className={button}><Plus className="h-3.5 w-3.5" />{busy ? 'Linking…' : 'Link'}</button>
+        </div>
+        {kind === 'url' && <p className="mt-2 text-xs text-slate-500">External links open in a new tab; files are not copied into Flown Ops.</p>}
+      </>}
       <ul className="mt-3 space-y-1">
         {rows.map((row) => (
-          <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"><button type="button" onClick={() => void open(row)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-slate-700 hover:text-brand-600"><ExternalLink className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{row.label}</span><span className="text-slate-400">{row.link_type === 'drive' ? 'Download archived source' : row.link_type}</span></button><button type="button" aria-label="Remove link" onClick={() => void supabase.from('entity_links').delete().eq('id', row.id).then(() => load())} className="text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button></li>
+          <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs"><button type="button" onClick={() => void open(row)} className="flex min-w-0 items-center gap-2 text-left font-semibold text-slate-700 hover:text-brand-600"><ExternalLink className="h-3.5 w-3.5 shrink-0" /><span className="truncate">{row.label}</span><span className="text-slate-400">{row.link_type === 'drive' ? 'Download archived source' : row.link_type}</span></button>{canEdit && <button type="button" aria-label="Remove link" onClick={() => void remove(row.id)} className="text-slate-400 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>}</li>
         ))}
-        {!rows.length && <li className="text-xs text-slate-400">Nothing linked yet.</li>}
+        {!rows.length && <li className="text-xs text-slate-500">{canEdit ? 'No links yet. Add a Drive link to keep the source with this record.' : 'No links attached.'}</li>}
       </ul>
     </section>
   );

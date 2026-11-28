@@ -9,7 +9,7 @@ vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ curren
 vi.mock('../../lib/useAppAccess', () => ({ useAppAccess: () => ({ canView: false }) }));
 vi.mock('../../lib/supabase', () => ({
   supabase: { from: () => {
-    const query = { select: () => query, eq: () => query, order: () => query, then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }) };
+    const query = { select: () => query, eq: () => query, order: () => query, limit: () => query, then: (resolve: (value: unknown) => void) => resolve({ data: [], error: null }) };
     return query;
   } },
 }));
@@ -68,5 +68,12 @@ describe('company CRM', () => {
     await render(null, 'orphan');
     expect(container.textContent).toContain('Unlinked person');
     expect(container.querySelector('article.ring-2')?.textContent).toContain('Unlinked person');
+  });
+  it('shows Drive links on the company linked-records view', async () => {
+    await render('customer');
+    await click('Linked records');
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('input[aria-label="Google Drive or document URL"]')).not.toBeNull();
+    expect(container.textContent).toContain('files are not copied into Flown Ops');
   });
 });
