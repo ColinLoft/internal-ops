@@ -158,4 +158,20 @@ describe('shared tasks', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(container.textContent).toContain('Enter a valid date');
   });
+
+  it('rejects task dates outside 2020–2100 and invalid stored dates', async () => {
+    const onChange = vi.fn();
+    await act(async () => { root.render(<TaskDateField value={null} onChange={onChange} />); });
+    const input = container.querySelector('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, '12/30/23131');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(container.textContent).toContain('2020 to 2100');
+    expect(formatTaskDate('23131-12-30')).toBe('No due date');
+    expect(formatTaskDate('2026-02-30')).toBe('No due date');
+    expect(formatTaskDate('2101-01-01')).toBe('No due date');
+  });
 });

@@ -8,9 +8,15 @@ export const assignedIds = (task: { assigned_ids?: string[]; assignee_id: string
 // Accepts date-only values ("2026-11-12") and full timestamps; returns null for anything unparseable.
 export const parseTaskDate = (value: string | null | undefined): Date | null => {
   if (!value) return null;
-  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  const date = dateOnly ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 12) : new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(value);
+  if (!dateOnly) return null;
+  const [, yearText, monthText, dayText] = dateOnly;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  if (year < 2020 || year > 2100) return null;
+  const date = new Date(year, month - 1, day, 12);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
 };
 
 export const formatTaskDate = (value: string | null | undefined) => {
@@ -54,13 +60,13 @@ export const TaskDateField: React.FC<{ value: string | null; onChange: (value: s
     if (match) {
       const [, month, day, year] = match;
       const date = new Date(Number(year), Number(month) - 1, Number(day), 12);
-      if (date.getFullYear() === Number(year) && date.getMonth() === Number(month) - 1 && date.getDate() === Number(day)) {
+      if (Number(year) >= 2020 && Number(year) <= 2100 && date.getFullYear() === Number(year) && date.getMonth() === Number(month) - 1 && date.getDate() === Number(day)) {
         setError(''); setDraft(null);
         onChange(`${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
         return;
       }
     }
-    setError('Enter a valid date as MM/DD/YYYY.');
+    setError('Enter a valid date from 2020 to 2100 as MM/DD/YYYY.');
   };
   const formatted = value ? `${value.slice(5, 7)}/${value.slice(8, 10)}/${value.slice(0, 4)}` : '';
   return <label className="block text-xs font-semibold text-slate-500">{label}

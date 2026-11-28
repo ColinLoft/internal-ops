@@ -1,12 +1,12 @@
 import type { CalendarEvent } from '../../types';
 import type { TaskRow } from '../programs/TasksViews';
-import { assignedIds, plainTaskNotes } from '../programs/taskFields';
+import { assignedIds, parseTaskDate, plainTaskNotes } from '../programs/taskFields';
 
 export type CalendarEntry = CalendarEvent & { taskId?: string };
 export type TaskDeadline = Pick<TaskRow, 'id' | 'title' | 'due_date' | 'notes' | 'assigned_ids' | 'assignee_id'>;
 
 export function taskCalendarEntries(tasks: TaskDeadline[]): CalendarEntry[] {
-  return tasks.filter((task) => task.due_date).map((task) => ({
+  return tasks.filter((task) => parseTaskDate(task.due_date)).map((task) => ({
     id: `task:${task.id}`,
     taskId: task.id,
     title: task.title,

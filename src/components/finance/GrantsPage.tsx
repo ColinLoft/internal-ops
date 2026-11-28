@@ -76,9 +76,9 @@ export const GrantsPage: React.FC = () => {
         <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>
         {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : shown.length ? (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="hidden grid-cols-[minmax(0,2fr)_140px_100px_110px_minmax(0,1.5fr)] gap-4 px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Amount</span><span>Next date</span><span>Next action</span></div>
+            <div className="hidden grid-cols-[minmax(0,2fr)_140px_100px_minmax(0,1.3fr)_110px_minmax(0,1.3fr)] gap-4 px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Amount</span><span>Product / in-kind</span><span>Next date</span><span>Next action</span></div>
             <ul className="divide-y divide-slate-100">{shown.map((grant) => (
-              <li key={grant.id} className="grid grid-cols-[minmax(124px,1fr)_minmax(0,2fr)] items-center gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_140px_100px_110px_minmax(0,1.5fr)] lg:gap-4">
+              <li key={grant.id} className="grid grid-cols-[minmax(124px,1fr)_minmax(0,2fr)] items-center gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_140px_100px_minmax(0,1.3fr)_110px_minmax(0,1.3fr)] lg:gap-4">
                 <a href={`/company/grants/${grant.id}`} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); goTo(`/company/grants/${grant.id}`); } }} className="col-span-2 min-w-0 rounded text-sm text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2 lg:col-span-1">
                   <span className="block font-semibold">{grant.name}</span><span className="mt-1 block text-sm text-slate-500">{grant.funder_name || 'No funder'}</span>
                 </a>
@@ -86,7 +86,8 @@ export const GrantsPage: React.FC = () => {
                   {!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}
                   {GRANT_STAGES.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
                 </CustomSelect>
-                <p className="text-right text-sm tabular-nums text-slate-900">{grant.grant_type === 'product' ? (grant.in_kind_awarded || grant.in_kind_requested || '—') : money(grant.amount_awarded ?? grant.amount_requested)}</p>
+                <p data-column="amount" className="text-right text-sm tabular-nums text-slate-900"><span className="sr-only lg:hidden">Amount </span>{grant.grant_type === 'product' ? '—' : money(grant.amount_awarded ?? grant.amount_requested)}</p>
+                <p data-column="product" className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Product / in-kind </span>{grant.grant_type === 'money' ? '—' : grant.in_kind_awarded || grant.in_kind_requested || '—'}</p>
                 <p className={`text-sm ${dueTone(nextGrantDate(grant))}`}><span className="sr-only lg:hidden">Next date </span>{nextGrantDate(grant) ? new Date(`${nextGrantDate(grant)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}</p>
                 <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Next action </span>{grant.next_action || '—'}</p>
               </li>
