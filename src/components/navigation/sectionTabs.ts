@@ -48,6 +48,7 @@ export const getSectionTabs = (activeTab: string, _routePath: string): SectionTa
         tab('Forms', 'Forms', ClipboardList, '/company/forms', ['/company', '/company/ideas']),
         tab('Grants', 'Grants', Landmark, '/company/grants', undefined, 'finance'),
         tab('Donors', 'Donors', UsersRound, '/company/donors', undefined, 'finance'),
+        tab('Decision log', 'Decisions', BookOpen, '/company/decisions', undefined, 'programs'),
         tab('Find Grants', 'Find', Target, '/company/find-grants', ['/company/prospects'], 'finance'),
         tab('Grant Resources', 'Library', BookOpen, '/company/resources', undefined, 'finance'),
         tab('Marketing', 'Marketing', CalendarIcon, '/company/marketing', ['/company/calendar'], 'gtm'),

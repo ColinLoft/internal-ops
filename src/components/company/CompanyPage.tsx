@@ -4,6 +4,7 @@ import { FinancePage } from '../finance/FinancePage';
 import { ContentCalendar } from './ContentCalendar';
 import { WebsitePage } from './WebsitePage';
 import { FormsPage } from '../forms/FormsPage';
+import { DecisionLog } from './DecisionLog';
 
 const segmentOf = (pathname: string) => pathname.split('/')[2] || 'forms';
 
@@ -28,6 +29,7 @@ export const CompanyPage: React.FC = () => {
 
   switch (segment) {
     case 'forms': return <FormsPage />;
+    case 'decisions': return <AccessGate app="programs" name="Decision log"><DecisionLog /></AccessGate>;
     case 'website':
     case 'policies': return <AccessGate app="legal" name="Website"><WebsitePage /></AccessGate>;
     case 'marketing':
