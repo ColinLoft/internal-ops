@@ -11,6 +11,7 @@ const sources = [
   '20261116100000_outlook_support.sql',
   '20261117100000_security_access_boundaries.sql',
   '20261127100000_phase_zero_task_dates.sql',
+  '20261128100000_pipeline_home_and_nine_grant_stages.sql',
 ];
 const header = `-- Flown Ops workspace update: run this entire file against an existing workspace.
 -- Existing CRM, contracts and support foundation migrations are required.

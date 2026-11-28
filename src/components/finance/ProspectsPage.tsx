@@ -13,7 +13,12 @@ type Prospect = {
   focus_areas: string | null; eligibility: string | null; fit_score: number | null; fit_notes: string | null; status: string; source: string | null; notes: string | null; owner_id: string | null; grant_id: string | null; grant_type: string;
 };
 const STATUSES = [['new', 'New'], ['reviewing', 'Reviewing'], ['pursuing', 'Pursuing'], ['passed', 'Passed'], ['converted', 'Applied / converted']] as const;
-const scoreTone = (score: number | null) => (score == null ? 'bg-slate-100 text-slate-500' : score >= 70 ? 'bg-emerald-50 text-emerald-700' : score >= 40 ? 'bg-amber-50 text-amber-700' : 'bg-rose-50 text-rose-700');
+const scoreTone = (score: number | null) => {
+  if (score == null) return 'bg-slate-100 text-slate-700';
+  if (score >= 70) return 'bg-emerald-50 text-emerald-700';
+  if (score >= 40) return 'bg-amber-50 text-amber-700';
+  return 'bg-rose-50 text-rose-700';
+};
 const l = 'text-xs font-semibold text-slate-500';
 
 export const ProspectsPage: React.FC = () => {
@@ -36,7 +41,7 @@ export const ProspectsPage: React.FC = () => {
   const shown = useMemo(() => rows.filter((row) => (status === 'all' || (status === 'open' ? ['new', 'reviewing', 'pursuing'].includes(row.status) : row.status === status)) && `${row.name} ${row.funder_name || ''} ${row.focus_areas || ''}`.toLowerCase().includes(query.toLowerCase())), [rows, status, query]);
 
   const convert = async (row: Prospect) => {
-    const { data, error: insertError } = await supabase.from('grants').insert({ name: row.name, funder_name: row.funder_name, funder_org_id: row.funder_org_id, website_url: row.url, application_url: row.application_url || row.url, grant_type: row.grant_type || 'money', amount_requested: row.grant_type === 'product' ? null : row.amount_max, in_kind_requested: row.grant_type === 'money' ? null : row.focus_areas ? row.focus_areas.slice(0, 200) : null, decision_due_at: null, source: row.source, source_detail: row.source_url ? `${row.source_title || 'Research source'}: ${row.source_url}\n${row.notes || ''}` : row.notes, owner_id: row.owner_id || currentUser.id, created_by: currentUser.id, stage: 'prospect', notes: row.fit_notes ? `<p>${row.fit_notes.replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>` : null }).select('id').single();
+    const { data, error: insertError } = await supabase.from('grants').insert({ name: row.name, funder_name: row.funder_name, funder_org_id: row.funder_org_id, website_url: row.url, application_url: row.application_url || row.url, grant_type: row.grant_type || 'money', amount_requested: row.grant_type === 'product' ? null : row.amount_max, in_kind_requested: row.grant_type === 'money' ? null : row.focus_areas ? row.focus_areas.slice(0, 200) : null, decision_due_at: null, source: row.source, source_detail: row.source_url ? `${row.source_title || 'Research source'}: ${row.source_url}\n${row.notes || ''}` : row.notes, owner_id: row.owner_id || currentUser.id, created_by: currentUser.id, stage: 'researching', notes: row.fit_notes ? `<p>${row.fit_notes.replace(/</g, '&lt;').replace(/\n/g, '<br>')}</p>` : null }).select('id').single();
     if (insertError || !data) { setError(insertError?.message || 'Could not create the grant.'); return; }
     await supabase.from('grant_prospects').update({ status: 'converted', grant_id: data.id }).eq('id', row.id);
     goTo(`/company/grants/${data.id}`);

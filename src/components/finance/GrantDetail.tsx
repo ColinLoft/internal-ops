@@ -113,7 +113,7 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
           </div>
             <div className="flex items-center gap-2">
               <label className="sr-only" htmlFor="grant-stage">Grant stage</label>
-              <CustomSelect id="grant-stage" value={grant.stage} onChange={(event) => void patch({ stage: event.target.value }, `moved stage to ${stageLabel(event.target.value)}`)} aria-label="Stage" className={`rounded-lg border border-slate-200 px-2 py-1.5 text-base font-semibold md:text-xs ${stageTone(grant.stage)}`}>{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect>
+              <CustomSelect id="grant-stage" value={grant.stage} onChange={(event) => void patch({ stage: event.target.value }, `moved stage to ${stageLabel(event.target.value)}`)} aria-label="Stage" className={`rounded-lg border border-slate-200 px-2 py-1.5 text-base font-semibold md:text-xs ${stageTone(grant.stage)}`}>{!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect>
               <button type="button" onClick={async () => { if (!await confirm({ title: `Delete “${grant.name}”?`, message: 'This will also remove its timeline and related records.', confirmLabel: 'Delete' })) return; const { error: deleteError } = await supabase.from('grants').delete().eq('id', grantId); if (deleteError) setError(deleteError.message); else goTo('/company/grants'); }} className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600"><Trash2 className="h-3.5 w-3.5" />Delete</button>
           </div>
         </div>

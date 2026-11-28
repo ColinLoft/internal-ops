@@ -12,19 +12,34 @@ export type Grant = {
 
 export const nextGrantDate = (grant: Pick<Grant, 'stage' | 'next_follow_up_at' | 'decision_due_at' | 'term_end'>) => {
   if (['closed', 'declined'].includes(grant.stage)) return null;
-  const dates = [grant.next_follow_up_at, grant.stage === 'applied' ? grant.decision_due_at : null, grant.stage === 'reporting' ? grant.term_end : null].filter((date): date is string => Boolean(date));
+  const dates = [grant.next_follow_up_at, grant.stage === 'applied' ? grant.decision_due_at : null, ['active', 'reporting'].includes(grant.stage) ? grant.term_end : null].filter((date): date is string => Boolean(date));
   return dates.sort()[0] || null;
 };
 
 export const GRANT_TYPES = [['money', 'Money (cash)'], ['product', 'Product / in-kind'], ['both', 'Money + product']] as const;
 export const typeLabel = (type: string) => (type === 'product' ? 'Product' : type === 'both' ? 'Money + product' : 'Money');
-export const typeTone = (type: string) => (type === 'product' ? 'bg-violet-50 text-violet-700' : type === 'both' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-600');
+export const typeTone = (_type: string) => 'bg-slate-100 text-slate-700';
 
 export const GRANT_STAGES = [
-  ['prospect', 'Prospect'], ['applied', 'Applied'], ['awarded', 'Awarded'], ['reporting', 'Reporting'], ['closed', 'Closed / declined'],
+  ['not_started', 'Not started'],
+  ['researching', 'Research / eligibility'],
+  ['contacted', 'Contacted'],
+  ['in_motion', 'In motion'],
+  ['applied', 'Applied'],
+  ['awarded', 'Awarded / granted'],
+  ['active', 'Active / obligations'],
+  ['reporting', 'Reporting'],
+  ['declined', 'Declined / archived'],
 ] as const;
-export const stageLabel = (stage: string) => GRANT_STAGES.find(([value]) => value === stage)?.[1] || (stage === 'declined' ? 'Closed / declined' : stage);
-export const stageTone = (stage: string) => (['awarded', 'reporting'].includes(stage) ? 'bg-emerald-50 text-emerald-700' : stage === 'declined' ? 'bg-rose-50 text-rose-700' : stage === 'closed' ? 'bg-slate-100 text-slate-600' : ['applied', 'under_review'].includes(stage) ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700');
+export const stageLabel = (stage: string) => GRANT_STAGES.find(([value]) => value === stage)?.[1] || stage;
+export const stageTone = (stage: string) => {
+  if (stage === 'not_started') return 'bg-slate-100 text-slate-700';
+  if (['researching', 'contacted', 'in_motion'].includes(stage)) return 'bg-blue-50 text-blue-700';
+  if (stage === 'applied') return 'bg-amber-50 text-amber-700';
+  if (['awarded', 'active', 'reporting'].includes(stage)) return 'bg-emerald-50 text-emerald-700';
+  if (['declined', 'closed'].includes(stage)) return 'bg-rose-50 text-rose-700';
+  return 'bg-slate-100 text-slate-700';
+};
 export const SOURCES = ['Research / search', 'Referral', 'Board member', 'Staff connection', 'Funder outreach', 'Event / conference', 'Newsletter / listing', 'Previous funder', 'Other'];
 export const money = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(value)));
 export const csvEscape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;

@@ -5,6 +5,9 @@ import { supabase } from '../../lib/supabase';
 import { EmptyState, ProvenanceBadge, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
+import { useAppAccess } from '../../lib/useAppAccess';
+import { userFacingError } from '../../lib/userFacingError';
+import { pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type PipelineGrant } from './homePipelineModel';
 
 type MyTask = { id: string; title: string; status: string; priority: string; due_date: string | null; source: 'program' | 'operations' };
 type Activity = { id: string; entity_type: string; entity_id: string; action: string; detail: string | null; created_by: string | null; created_at: string; name?: string; path?: string };
@@ -27,16 +30,24 @@ const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
 type Deadline = { id: string; title: string; date: string; kind: string; tab: 'programs' | 'company' };
 
 const WIDGETS = [
-  ['next', 'Suggested next actions'], ['tasks', 'My tasks'], ['deadlines', 'Deadlines'], ['events', 'Upcoming events'],
+  ['next', 'Suggested next actions'], ['events', 'Upcoming events'],
   ['attention', 'Needs attention'], ['mentions', 'Mentions & messages'], ['activity', 'Recent activity'],
 ] as const;
 type WidgetId = typeof WIDGETS[number][0];
+type FixedWidgetId = 'tasks' | 'deadlines';
 const DEFAULT_ORDER: WidgetId[] = WIDGETS.map((item) => item[0]);
 const WIDE: WidgetId[] = ['next', 'mentions'];
 const STORAGE = 'flown-home-widgets-v2';
 const DEFAULT_HIDDEN: WidgetId[] = ['activity', 'mentions'];
 
-const statusPill: Record<string, string> = { not_started: 'bg-slate-100 text-slate-700', in_progress: 'bg-brand-50 text-brand-700', blocked: 'bg-rose-50 text-rose-700', completed: 'bg-emerald-50 text-emerald-700', planned: 'bg-slate-100 text-slate-700', in_review: 'bg-amber-50 text-amber-700' };
+const statusPill: Record<string, string> = {
+  not_started: 'bg-slate-100 text-slate-700',
+  in_progress: 'bg-brand-50 text-brand-700',
+  blocked: 'bg-rose-50 text-rose-700',
+  completed: 'bg-emerald-50 text-emerald-700',
+  planned: 'bg-slate-100 text-slate-700',
+  in_review: 'bg-amber-50 text-amber-700',
+};
 const priorityBar: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', low: 'bg-slate-200', urgent: 'bg-rose-500' };
 const severity: Record<string, { rank: number; dot: string; label: string }> = {
   call: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' }, mention: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' },
@@ -72,11 +83,23 @@ export const HomePage: React.FC = () => {
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
-  const { count: openSupport, error: ticketCountError } = useActiveTicketCount();
+  const [deadlineError, setDeadlineError] = useState('');
+  const [pipelineGrants, setPipelineGrants] = useState<PipelineGrant[]>([]);
+  const [companyFollowUps, setCompanyFollowUps] = useState<CompanyFollowUp[]>([]);
+  const [pipelineLoading, setPipelineLoading] = useState(true);
+  const [pipelineErrors, setPipelineErrors] = useState<string[]>([]);
+  const financeAccess = useAppAccess('finance');
+  const companyAccess = useAppAccess('customers');
+  const { count: openSupport } = useActiveTicketCount();
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState(loadConfig);
   const [editing, setEditing] = useState(false);
   const [dragId, setDragId] = useState<WidgetId | null>(null);
+  const today = iso(new Date());
+  const weekEndDate = new Date();
+  weekEndDate.setDate(weekEndDate.getDate() + 7);
+  const weekEnd = iso(weekEndDate);
+  const weekEndCutoff = new Date(`${weekEnd}T23:59:59`).toISOString();
 
   const goTasks = useCallback(() => {
     window.history.pushState({}, '', '/programs/tasks');
@@ -93,7 +116,7 @@ export const HomePage: React.FC = () => {
         currentUser.id ? supabase.from('program_tasks').select('id,title,status,priority,due_date').contains('assigned_ids', [currentUser.id]).neq('status', 'completed') : Promise.resolve({ data: [] }),
         currentUser.id ? supabase.from('operation_tasks').select('id,title,status,priority,due_date').eq('assignee_id', currentUser.id).not('status', 'in', '(completed,cancelled)') : Promise.resolve({ data: [] }),
         supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').order('created_at', { ascending: false }).limit(8),
-        supabase.from('grant_reports').select('id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true }).limit(5),
+        supabase.from('grant_reports').select('id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true }),
       ]);
       if (!active) return;
       setMyTasks([
@@ -103,6 +126,7 @@ export const HomePage: React.FC = () => {
       setActivity(await withActivityNames((feed.data || []) as Activity[]));
       if (!active) return;
       setDeadlines(((reports.data || []) as { id: string; title: string; due_date: string }[]).map((report) => ({ id: report.id, title: report.title, date: report.due_date, kind: 'Grants · Report', tab: 'company' as const })));
+      setDeadlineError(reports.error ? userFacingError(reports.error, 'Grant report deadlines could not be loaded.') : '');
       setLoading(false);
     };
     void load();
@@ -114,17 +138,104 @@ export const HomePage: React.FC = () => {
     };
   }, [currentUser.id]);
 
-  const today = iso(new Date());
-  const weekEnd = iso(new Date(Date.now() + 7 * 86400000));
+  useEffect(() => {
+    let active = true;
+    if (!financeAccess.loaded || !companyAccess.loaded) {
+      if (financeAccess.error || companyAccess.error) {
+        setPipelineErrors([financeAccess.error, companyAccess.error].filter(Boolean));
+        setPipelineLoading(false);
+      }
+      return () => { active = false; };
+    }
+
+    setPipelineLoading(true);
+    setPipelineErrors([]);
+    void (async () => {
+      try {
+        const [grantsResult, companiesResult, notificationResult] = await Promise.all([
+          financeAccess.canView
+            ? supabase.from('grants').select('id,name,funder_name,stage,amount_awarded,grant_type,in_kind_awarded,in_kind_requested,next_follow_up_at,next_action')
+            : Promise.resolve({ data: [], error: null }),
+          companyAccess.canView
+            ? supabase.from('crm_interactions')
+              .select('id,organization_id,subject,follow_up_at,organization:crm_organizations!inner(id,name)')
+              .eq('follow_up_done', false)
+              .not('follow_up_at', 'is', null)
+              .lte('follow_up_at', weekEndCutoff)
+            : Promise.resolve({ data: [], error: null }),
+          financeAccess.canView || companyAccess.canView
+            ? supabase.rpc('notify_overdue_pipeline_followups')
+            : Promise.resolve({ error: null }),
+        ]);
+        if (!active) return;
+        const errors = [
+          grantsResult.error && `Grant pipeline: ${userFacingError(grantsResult.error, 'Could not load grants.')}`,
+          companiesResult.error && `Company follow-ups: ${userFacingError(companiesResult.error, 'Could not load company follow-ups.')}`,
+          notificationResult.error && `Follow-up notifications: ${userFacingError(notificationResult.error, 'Could not create overdue notifications.')}`,
+        ].filter((message): message is string => Boolean(message));
+        setPipelineErrors(errors);
+        setPipelineGrants((grantsResult.data || []) as PipelineGrant[]);
+        setCompanyFollowUps(((companiesResult.data || []) as {
+          id: string;
+          organization_id: string;
+          subject: string;
+          follow_up_at: string;
+          organization: { id: string; name: string };
+        }[]).map((item) => ({
+          id: item.id,
+          organization_id: item.organization_id,
+          organization_name: item.organization.name,
+          subject: item.subject,
+          follow_up_at: item.follow_up_at,
+        })));
+      } catch (cause) {
+        if (active) setPipelineErrors([userFacingError(cause, 'Pipeline data could not be loaded.')]);
+      } finally {
+        if (active) setPipelineLoading(false);
+      }
+    })();
+
+    return () => { active = false; };
+  }, [currentUser.id, financeAccess.loaded, financeAccess.canView, financeAccess.error, companyAccess.loaded, companyAccess.canView, companyAccess.error, weekEndCutoff]);
+
   const overdueTasks = myTasks.filter((task) => task.due_date && task.due_date < today);
   const upcoming = useMemo(() => {
     const nowTime = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
     return calendarEvents.filter((event) => event.date > today || (event.date === today && (event.endTime || event.startTime) >= nowTime)).sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
   }, [calendarEvents, today]);
-  const allDeadlines = useMemo(() => [
-    ...myTasks.filter((task) => task.due_date).map((task) => ({ id: `t-${task.id}`, title: task.title, date: task.due_date as string, kind: task.source === 'program' ? 'Program task' : 'Operations task', tab: 'programs' as Deadline['tab'] })),
-    ...deadlines,
-  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6), [myTasks, deadlines]);
+  const overdueFollowUps = useMemo(() => pipelineFollowUps(pipelineGrants, companyFollowUps, today), [pipelineGrants, companyFollowUps, today]);
+  const upcomingFollowUps = useMemo(() => upcomingPipelineFollowUps(pipelineGrants, companyFollowUps, today, weekEnd), [pipelineGrants, companyFollowUps, today, weekEnd]);
+  const overdueRecords = [
+    ...overdueFollowUps.map((followUp) => ({ ...followUp, kind: followUp.kind === 'grant' ? 'Grant follow-up' : 'Company follow-up', go: () => { window.history.pushState({}, '', followUp.path); window.dispatchEvent(new PopStateEvent('popstate')); } })),
+    ...overdueTasks.map((task) => ({ id: `task-${task.id}`, title: task.title, action: 'Task is past its due date', date: task.due_date!, kind: 'Task', go: goTasks })),
+    ...deadlines.filter((item) => item.date < today).map((item) => ({ id: item.id, title: item.title, action: item.kind, date: item.date, kind: 'Grant report', go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } })),
+  ].sort((a, b) => a.date.localeCompare(b.date));
+  const upcomingDeadlines = [
+    ...upcomingFollowUps.map((followUp) => ({ ...followUp, kind: followUp.kind === 'grant' ? 'Grant follow-up' : 'Company follow-up', go: () => { window.history.pushState({}, '', followUp.path); window.dispatchEvent(new PopStateEvent('popstate')); } })),
+    ...deadlines.filter((item) => item.date >= today && item.date <= weekEnd).map((item) => ({ id: item.id, title: item.title, action: item.kind, date: item.date, kind: item.kind, go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } })),
+  ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
+  const pipelineStats = useMemo(() => pipelineHomeStats(pipelineGrants, companyFollowUps, today, weekEnd), [pipelineGrants, companyFollowUps, today, weekEnd]);
+  const grantPipelineError = pipelineErrors.some((error) => error.startsWith('Grant pipeline:'));
+  const companyPipelineError = pipelineErrors.some((error) => error.startsWith('Company follow-ups:'));
+  const dueMetricAvailable = (financeAccess.canView || companyAccess.canView)
+    && (!financeAccess.canView || !grantPipelineError)
+    && (!companyAccess.canView || !companyPipelineError);
+  const dueMetricHint = grantPipelineError || companyPipelineError
+    ? 'Could not load all follow-ups'
+    : financeAccess.canView && companyAccess.canView
+      ? 'Grant and company records'
+      : financeAccess.canView
+        ? 'Grant records only'
+        : companyAccess.canView
+          ? 'Company records only'
+          : 'Finance or company access required';
+  const goToFollowUps = () => {
+    const tab = financeAccess.canView ? 'company' : 'customers';
+    const path = financeAccess.canView ? '/company/grants' : '/customers/organizations';
+    window.history.pushState({}, '', path);
+    setActiveTab(tab);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
 
   const mentions = useMemo(() => {
     const handle = `@${currentUser.name.toLowerCase()}`;
@@ -154,15 +265,15 @@ export const HomePage: React.FC = () => {
   }, [overdueTasks.length, openSupport, notifications, upcoming, today, setActiveTab, goTasks]);
 
   const kpis: { name: string; value: number | string; hint: string; emphasis?: 'accent' | 'negative' | 'muted'; go: () => void }[] = [
-    { name: 'Open tasks', value: myTasks.length, hint: 'Assigned to you', emphasis: 'accent', go: goTasks },
-    { name: 'Overdue', value: overdueTasks.length, hint: 'Past due date', emphasis: overdueTasks.length ? 'negative' : undefined, go: goTasks },
-    { name: 'This week', value: upcoming.filter((event) => event.date <= weekEnd).length, hint: 'Meetings and events', go: () => setActiveTab('calendar') },
-    { name: 'Active tickets', value: openSupport ?? '—', hint: ticketCountError || 'Support queue', emphasis: ticketCountError ? 'muted' : undefined, go: () => { window.history.pushState({}, '', '/customers/support'); window.dispatchEvent(new PopStateEvent('popstate')); } },
+    { name: 'Active pipeline', value: financeAccess.canView && !grantPipelineError ? pipelineStats.active : '—', hint: financeAccess.canView ? 'Open grant records' : 'Finance access required', emphasis: 'accent', go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } },
+    { name: 'Awarded cash', value: financeAccess.canView && !grantPipelineError ? new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(pipelineStats.awardedCash) : '—', hint: financeAccess.canView ? 'Awarded, active and reporting' : 'Finance access required', go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } },
+    { name: 'Product / in-kind', value: financeAccess.canView && !grantPipelineError ? pipelineStats.awardedInKind : '—', hint: financeAccess.canView ? 'Awards with in-kind value' : 'Finance access required', go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } },
+    { name: 'Follow-ups due this week', value: dueMetricAvailable ? pipelineStats.dueThisWeek : '—', hint: dueMetricHint, go: goToFollowUps },
   ];
 
   const heroBtn = 'workspace-home-action inline-flex h-9 items-center gap-1.5 px-3 text-sm font-medium transition-colors';
   const row = 'workspace-home-row flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors';
-  const body = (id: WidgetId): React.ReactNode => {
+  const body = (id: WidgetId | FixedWidgetId): React.ReactNode => {
     switch (id) {
       case 'tasks': return myTasks.length ? myTasks.slice(0, 5).map((task) => (
         <button key={`${task.source}-${task.id}`} type="button" onClick={goTasks} className={row}>
@@ -178,12 +289,12 @@ export const HomePage: React.FC = () => {
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{event.title}</span><span className="block truncate text-[11px] text-slate-500"><Clock3 className="mr-1 inline h-3 w-3" />{formatTime(event.startTime)} · {event.location || 'Calendar meeting'}</span></span>
         </button>
       )) : <EmptyState compact icon={CalendarDays} text="No upcoming meetings." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
-      case 'deadlines': return allDeadlines.length ? allDeadlines.map((item) => {
+      case 'deadlines': return upcomingDeadlines.length ? upcomingDeadlines.map((item) => {
         const late = item.date < today;
         const soon = !late && item.date <= weekEnd;
         const date = parseTaskDate(item.date) || new Date();
         return (
-          <button key={item.id} type="button" onClick={() => setActiveTab(item.tab)} className={row}>
+          <button key={item.id} type="button" onClick={item.go} className={row}>
             <span className={`workspace-home-date w-10 shrink-0 text-center tabular-nums ${late ? 'text-rose-400' : soon ? 'text-amber-300' : ''}`}><span className="block text-base font-semibold leading-none">{date.getDate()}</span><span className="block text-xs">{date.toLocaleDateString(undefined, { month: 'short' })}</span></span>
             <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{item.title}</span><span className="block truncate text-[11px] text-slate-500">{item.kind}</span></span>
             {late && <span className="shrink-0 rounded bg-rose-50 px-1.5 py-px text-[10px] font-semibold text-rose-600">Overdue</span>}
@@ -229,9 +340,7 @@ export const HomePage: React.FC = () => {
   };
 
   const viewAll: Partial<Record<WidgetId, { label: string; go: () => void }>> = {
-    tasks: { label: 'View all', go: goTasks },
     events: { label: 'Add event', go: () => { setActiveTab('calendar'); setIsAddEventOpen(true); } },
-    deadlines: { label: 'View all', go: goTasks },
   };
   const visible = config.order.filter((id) => !config.hidden.includes(id));
   const move = (id: WidgetId, delta: number) => {
@@ -262,11 +371,47 @@ export const HomePage: React.FC = () => {
           </div>
         </section>
 
-        <section aria-label="Key metrics" className="workspace-home-kpis grid grid-cols-2 gap-4">
+        {pipelineErrors.length > 0 && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800">{pipelineErrors.join(' ')}</p>}
+
+        <section aria-labelledby="needs-attention-heading" className="workspace-home-widget ops-card">
+          <header className="mb-3 flex items-center gap-2"><h2 id="needs-attention-heading" className="flex-1 text-sm font-semibold">Overdue tasks and follow-ups</h2><span className="text-xs text-slate-500">{overdueRecords.length}</span></header>
+          {loading || pipelineLoading
+            ? <div className="space-y-1.5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-7 w-full" />)}</div>
+            : overdueRecords.length
+              ? <div className="space-y-1">{overdueRecords.map((item) => (
+                <button key={`${item.kind}-${item.id}`} type="button" onClick={item.go} className={row}>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{item.title}</span><span className="block truncate text-[11px] text-slate-600">{item.action}</span></span>
+                  <span className="shrink-0 text-right"><span className="block text-[11px] font-semibold text-rose-700">{parseTaskDate(item.date)?.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) || '—'}</span><span className="block text-[10px] text-slate-600">{item.kind}</span></span>
+                </button>
+              ))}</div>
+              : <p className="text-sm text-slate-600">No overdue tasks or follow-ups.</p>}
+        </section>
+
+        <section aria-labelledby="deadlines-heading" className="workspace-home-widget ops-card">
+          <header className="mb-3 flex items-center gap-2"><h2 id="deadlines-heading" className="flex-1 text-sm font-semibold">Upcoming deadlines</h2><span className="text-xs text-slate-500">Next 7 days</span></header>
+          {deadlineError && <p role="alert" className="mb-2 text-sm text-rose-700">{deadlineError}</p>}
+          {pipelineLoading || loading
+            ? <div className="space-y-1.5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-7 w-full" />)}</div>
+            : upcomingDeadlines.length
+              ? <div className="space-y-1">{upcomingDeadlines.map((item) => (
+                <button key={`${item.kind}-${item.id}`} type="button" onClick={item.go} className={row}>
+                  <span className="w-12 shrink-0 text-right text-xs font-semibold tabular-nums text-slate-600">{parseTaskDate(item.date)?.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) || '—'}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{item.title}</span><span className="block truncate text-[11px] text-slate-600">{item.kind}</span></span>
+                </button>
+              ))}</div>
+              : <p className="text-sm text-slate-600">No deadlines or follow-ups due this week.</p>}
+        </section>
+
+        <section aria-labelledby="my-tasks-heading" className="workspace-home-widget ops-card">
+          <header className="mb-3 flex items-center gap-2"><h2 id="my-tasks-heading" className="flex-1 text-sm font-semibold">My tasks</h2><button type="button" onClick={goTasks} className="workspace-home-link rounded-md px-1.5 py-0.5 text-xs font-medium">View all</button></header>
+          {loading ? <div className="space-y-1.5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-6 w-full" />)}</div> : <div className="space-y-1">{body('tasks')}</div>}
+        </section>
+
+        <section aria-label="Grant pipeline metrics" className="workspace-home-kpis grid grid-cols-2 gap-4">
           {kpis.map((kpi) => (
             <button key={kpi.name} type="button" onClick={kpi.go} className="workspace-home-kpi ops-card flex flex-col justify-between text-left transition-colors">
               <span className="text-sm font-medium">{kpi.name}</span>
-              {loading ? <Skeleton className="mt-3 h-8 w-12" /> : <span className={`mt-3 block text-3xl font-medium leading-none tabular-nums ${kpi.emphasis === 'accent' ? 'text-brand-400' : kpi.emphasis === 'negative' ? 'text-rose-400' : kpi.emphasis === 'muted' ? 'text-slate-400' : ''}`}>{kpi.value}</span>}
+              {pipelineLoading ? <Skeleton className="mt-3 h-8 w-12" /> : <span className={`mt-3 block text-3xl font-medium leading-none tabular-nums ${kpi.emphasis === 'accent' ? 'text-brand-400' : kpi.emphasis === 'negative' ? 'text-rose-700' : kpi.emphasis === 'muted' ? 'text-slate-600' : ''}`}>{kpi.value}</span>}
               <span className="mt-2 text-xs">{kpi.hint}</span>
             </button>
           ))}
@@ -300,7 +445,7 @@ export const HomePage: React.FC = () => {
             );
           })}
         </div>
-        {visible.length === 0 && <EmptyState icon={Headset} text="All widgets are hidden." action="Customize" onClick={() => setEditing(true)} />}
+        {visible.length === 0 && <EmptyState icon={Headset} text="All optional widgets are hidden." action="Customize" onClick={() => setEditing(true)} />}
       </div>
     </main>
   );

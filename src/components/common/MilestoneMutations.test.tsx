@@ -59,7 +59,7 @@ describe('persisted grant and project milestones', () => {
     const control = kind === 'grant' ? container.querySelector<HTMLButtonElement>('[aria-label=Stage]')! : [...container.querySelectorAll('button[aria-haspopup=listbox]')][0] as HTMLButtonElement;
     await act(async () => control.click());
     const option = container.querySelector<HTMLButtonElement>(`[role=option][data-value="${final}"]`)
-      || [...container.querySelectorAll<HTMLButtonElement>('[role=option]')].find(button => button.textContent === (kind === 'grant' ? 'Awarded' : 'Completed'))!;
+      || [...container.querySelectorAll<HTMLButtonElement>('[role=option]')].find(button => button.textContent?.startsWith(kind === 'grant' ? 'Awarded' : 'Completed'))!;
     expect(option).toBeDefined();
     await act(async () => option.click());
     expect(mock.celebrate).not.toHaveBeenCalled();

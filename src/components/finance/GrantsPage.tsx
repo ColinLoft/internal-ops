@@ -16,7 +16,7 @@ export const GrantsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [stage, setStage] = useState('active');
+  const [stage, setStage] = useState('open');
   const [updating, setUpdating] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -34,7 +34,7 @@ export const GrantsPage: React.FC = () => {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const shown = useMemo(() => grants.filter((grant) => (stage === 'all' || (stage === 'active' ? !['closed', 'declined'].includes(grant.stage) : stage === 'closed' ? ['closed', 'declined'].includes(grant.stage) : grant.stage === stage)) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
+  const shown = useMemo(() => grants.filter((grant) => (stage === 'all' || (stage === 'open' ? !['closed', 'declined'].includes(grant.stage) : grant.stage === stage)) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query]);
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Unassigned';
   const exportCsv = () => downloadCsv('grants.csv', [['Name', 'Funder', 'Stage', 'Requested', 'Awarded', 'Type', 'Product', 'Source', 'Secured by', 'Submitted', 'Decision', 'Next date', 'Next action'], ...shown.map((g) => [g.name, g.funder_name, stageLabel(g.stage), g.amount_requested, g.amount_awarded, typeLabel(g.grant_type), g.in_kind_awarded || g.in_kind_requested, g.source, userName(g.secured_by_id), g.application_submitted_at, g.decision_at, nextGrantDate(g), g.next_action])]);
@@ -71,7 +71,7 @@ export const GrantsPage: React.FC = () => {
         {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</p>}
         <div className="workspace-toolbar flex flex-wrap items-center gap-3">
           <div className="relative min-w-[180px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input aria-label="Search grants" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search grants" className={`${field} workspace-control pl-9`} /></div>
-          <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="active">Active grants</option><option value="all">All grants</option>{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
+          <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="open">Open grants</option><option value="all">All grants</option>{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
         </div>
         <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>
         {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : shown.length ? (
@@ -96,7 +96,7 @@ export const GrantsPage: React.FC = () => {
         ) : <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">{grants.length ? 'No grants match your filters.' : 'No grants yet. Add the first funder you are pursuing.'}</div>}
       </div>
       {creating && <NewGrantModal userId={currentUser.id} onClose={() => setCreating(false)} onCreated={(id) => goTo(`/company/grants/${id}`)} />}
-      {importing && <GrantImport userId={currentUser.id} existing={grants} onClose={() => setImporting(false)} onDone={() => void load()} />}
+      {importing && <GrantImport userId={currentUser.id} users={users} existing={grants} onClose={() => setImporting(false)} onDone={() => void load()} />}
       {settings && <TemplatesModal onClose={() => setSettings(false)} />}
     </main>
   );
@@ -118,7 +118,7 @@ const NewGrantModal: React.FC<{ userId: string; onClose: () => void; onCreated: 
   const submit = async () => {
     if (!form.name.trim()) { setError('A grant name is required.'); return; }
     setSaving(true);
-    const { data, error: insertError } = await supabase.from('grants').insert({ name: form.name.trim(), funder_name: form.funder_name.trim() || null, grant_type: form.grant_type, amount_requested: form.grant_type !== 'product' && form.amount_requested ? Number(form.amount_requested) : null, in_kind_requested: form.grant_type !== 'money' ? form.in_kind_requested.trim() || null : null, source: form.source || null, contact_email: form.contact_email.trim().toLowerCase() || null, next_action: form.next_action.trim() || null, next_follow_up_at: form.next_follow_up_at || null, owner_id: userId, created_by: userId }).select('id').single();
+    const { data, error: insertError } = await supabase.from('grants').insert({ name: form.name.trim(), funder_name: form.funder_name.trim() || null, stage: 'not_started', grant_type: form.grant_type, amount_requested: form.grant_type !== 'product' && form.amount_requested ? Number(form.amount_requested) : null, in_kind_requested: form.grant_type !== 'money' ? form.in_kind_requested.trim() || null : null, source: form.source || null, contact_email: form.contact_email.trim().toLowerCase() || null, next_action: form.next_action.trim() || null, next_follow_up_at: form.next_follow_up_at || null, owner_id: userId, created_by: userId }).select('id').single();
     setSaving(false);
     if (insertError || !data) setError(insertError?.message || 'Could not create the grant.'); else onCreated(data.id);
   };

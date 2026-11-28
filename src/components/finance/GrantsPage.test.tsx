@@ -51,6 +51,7 @@ describe('simple grant tracker', () => {
   it('uses the earliest relevant date and does not show obsolete decision dates', () => {
     expect(nextGrantDate({ stage: 'applied', next_follow_up_at: '2026-12-01', decision_due_at: '2026-11-15', term_end: null })).toBe('2026-11-15');
     expect(nextGrantDate({ stage: 'awarded', next_follow_up_at: null, decision_due_at: '2026-11-15', term_end: null })).toBeNull();
+    expect(nextGrantDate({ stage: 'active', next_follow_up_at: null, decision_due_at: null, term_end: '2027-01-15' })).toBe('2027-01-15');
     expect(nextGrantDate({ stage: 'closed', next_follow_up_at: '2026-11-15', decision_due_at: null, term_end: '2026-12-01' })).toBeNull();
   });
 });
