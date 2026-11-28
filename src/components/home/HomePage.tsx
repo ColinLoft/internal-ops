@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, Headset, History, MessageSquare, Settings2, Sparkles, Target, Users, Flag, Mail, AlertTriangle, ListChecks } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, Headset, History, MessageSquare, Settings2, Sparkles, Target, Users, Flag } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { EmptyState, ProvenanceBadge, Skeleton } from '../common/Feedback';
@@ -27,16 +27,16 @@ const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
 type Deadline = { id: string; title: string; date: string; kind: string; tab: 'programs' | 'company' };
 
 const WIDGETS = [
-  ['tasks', 'My tasks'], ['events', 'Upcoming events'], ['deadlines', 'Deadlines'], ['attention', 'Needs attention'],
-  ['activity', 'Recent activity'], ['next', 'Suggested next actions'], ['mentions', 'Mentions & messages'],
+  ['next', 'Suggested next actions'], ['tasks', 'My tasks'], ['deadlines', 'Deadlines'], ['events', 'Upcoming events'],
+  ['attention', 'Needs attention'], ['mentions', 'Mentions & messages'], ['activity', 'Recent activity'],
 ] as const;
 type WidgetId = typeof WIDGETS[number][0];
 const DEFAULT_ORDER: WidgetId[] = WIDGETS.map((item) => item[0]);
-const WIDE: WidgetId[] = ['mentions'];
+const WIDE: WidgetId[] = ['next', 'mentions'];
 const STORAGE = 'flown-home-widgets-v2';
-const DEFAULT_HIDDEN: WidgetId[] = ['activity', 'mentions', 'next'];
+const DEFAULT_HIDDEN: WidgetId[] = ['activity', 'mentions'];
 
-const statusPill: Record<string, string> = { not_started: 'bg-slate-100 text-slate-600', in_progress: 'bg-brand-50 text-brand-700', blocked: 'bg-rose-50 text-rose-700', completed: 'bg-emerald-50 text-emerald-700', planned: 'bg-slate-100 text-slate-600', in_review: 'bg-amber-50 text-amber-700' };
+const statusPill: Record<string, string> = { not_started: 'bg-slate-100 text-slate-700', in_progress: 'bg-brand-50 text-brand-700', blocked: 'bg-rose-50 text-rose-700', completed: 'bg-emerald-50 text-emerald-700', planned: 'bg-slate-100 text-slate-700', in_review: 'bg-amber-50 text-amber-700' };
 const priorityBar: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', low: 'bg-slate-200', urgent: 'bg-rose-500' };
 const severity: Record<string, { rank: number; dot: string; label: string }> = {
   call: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' }, mention: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' },
@@ -153,17 +153,15 @@ export const HomePage: React.FC = () => {
     return list;
   }, [overdueTasks.length, openSupport, notifications, upcoming, today, setActiveTab, goTasks]);
 
-  const unreadCount = notifications.filter((notification) => !notification.isRead).length;
-  const kpis: { name: string; value: number | string; hint: string; icon: React.ElementType; text: string; tint: string; go: () => void }[] = [
-    { name: 'Open tasks', value: myTasks.length, hint: 'Assigned to you', icon: ListChecks, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: goTasks },
-    { name: 'Overdue', value: overdueTasks.length, hint: 'Past due date', icon: AlertTriangle, text: overdueTasks.length ? 'text-rose-600' : 'text-brand-600', tint: overdueTasks.length ? 'bg-rose-50 text-rose-600' : 'bg-brand-50 text-brand-600', go: goTasks },
-    { name: 'This week', value: upcoming.filter((event) => event.date <= weekEnd).length, hint: 'Meetings and events', icon: CalendarDays, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: () => setActiveTab('calendar') },
-    { name: 'Unread', value: unreadCount, hint: 'Notifications', icon: Mail, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: () => setActiveTab('messages') },
-    { name: 'Active tickets', value: openSupport ?? '—', hint: ticketCountError || 'All active tickets you can access', icon: Headset, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: () => { window.history.pushState({}, '', '/customers/support'); window.dispatchEvent(new PopStateEvent('popstate')); } },
+  const kpis: { name: string; value: number | string; hint: string; emphasis?: 'accent' | 'negative' | 'muted'; go: () => void }[] = [
+    { name: 'Open tasks', value: myTasks.length, hint: 'Assigned to you', emphasis: 'accent', go: goTasks },
+    { name: 'Overdue', value: overdueTasks.length, hint: 'Past due date', emphasis: overdueTasks.length ? 'negative' : undefined, go: goTasks },
+    { name: 'This week', value: upcoming.filter((event) => event.date <= weekEnd).length, hint: 'Meetings and events', go: () => setActiveTab('calendar') },
+    { name: 'Active tickets', value: openSupport ?? '—', hint: ticketCountError || 'Support queue', emphasis: ticketCountError ? 'muted' : undefined, go: () => { window.history.pushState({}, '', '/customers/support'); window.dispatchEvent(new PopStateEvent('popstate')); } },
   ];
 
-  const heroBtn = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100';
-  const row = 'flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors duration-150 hover:bg-slate-50';
+  const heroBtn = 'workspace-home-action inline-flex h-9 items-center gap-1.5 px-3 text-sm font-medium transition-colors';
+  const row = 'workspace-home-row flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors';
   const body = (id: WidgetId): React.ReactNode => {
     switch (id) {
       case 'tasks': return myTasks.length ? myTasks.slice(0, 5).map((task) => (
@@ -176,7 +174,7 @@ export const HomePage: React.FC = () => {
       )) : <EmptyState icon={Target} text="No tasks are assigned to you." action="Open tasks" onClick={goTasks} />;
       case 'events': return upcoming.length ? upcoming.slice(0, 4).map((event) => (
         <button key={event.id} type="button" onClick={() => setActiveTab('calendar')} className={row}>
-          <span className="w-10 shrink-0 rounded-md bg-brand-100 py-0.5 text-center text-[10px] font-bold uppercase leading-tight text-brand-700"><span className="block text-sm">{new Date(`${event.date}T12:00:00`).getDate()}</span>{new Date(`${event.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</span>
+          <span className="workspace-home-date w-10 shrink-0 text-center tabular-nums"><span className="block text-base font-semibold">{new Date(`${event.date}T12:00:00`).getDate()}</span><span className="block text-xs">{new Date(`${event.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</span></span>
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{event.title}</span><span className="block truncate text-[11px] text-slate-500"><Clock3 className="mr-1 inline h-3 w-3" />{formatTime(event.startTime)} · {event.location || 'Calendar meeting'}</span></span>
         </button>
       )) : <EmptyState compact icon={CalendarDays} text="No upcoming meetings." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
@@ -186,7 +184,7 @@ export const HomePage: React.FC = () => {
         const date = parseTaskDate(item.date) || new Date();
         return (
           <button key={item.id} type="button" onClick={() => setActiveTab(item.tab)} className={row}>
-            <span className={`flex w-10 shrink-0 flex-col items-center rounded-md py-0.5 text-[9px] font-bold uppercase leading-tight ${late ? 'bg-rose-50 text-rose-600' : soon ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}`}><span className="text-sm leading-none">{date.getDate()}</span>{date.toLocaleDateString(undefined, { month: 'short' })}</span>
+            <span className={`workspace-home-date w-10 shrink-0 text-center tabular-nums ${late ? 'text-rose-400' : soon ? 'text-amber-300' : ''}`}><span className="block text-base font-semibold leading-none">{date.getDate()}</span><span className="block text-xs">{date.toLocaleDateString(undefined, { month: 'short' })}</span></span>
             <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{item.title}</span><span className="block truncate text-[11px] text-slate-500">{item.kind}</span></span>
             {late && <span className="shrink-0 rounded bg-rose-50 px-1.5 py-px text-[10px] font-semibold text-rose-600">Overdue</span>}
           </button>
@@ -208,7 +206,7 @@ export const HomePage: React.FC = () => {
       case 'next': return nextActions.length ? nextActions.map((item) => (
         <div key={item.id} className="flex items-center gap-2 rounded-lg border border-slate-100 px-2 py-1.5">
           <span className="min-w-0 flex-1 text-xs text-slate-700">{item.text}</span>
-          <button type="button" onClick={item.go} className="shrink-0 rounded-md bg-brand-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-brand-700">{item.action}</button>
+          <button type="button" onClick={item.go} className="workspace-home-next-action shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold">{item.action}</button>
         </div>
       )) : <EmptyState icon={Sparkles} text="Nothing urgent. Enjoy the quiet." />;
       case 'mentions': return (
@@ -235,7 +233,6 @@ export const HomePage: React.FC = () => {
     events: { label: 'Add event', go: () => { setActiveTab('calendar'); setIsAddEventOpen(true); } },
     deadlines: { label: 'View all', go: goTasks },
   };
-  const icons: Record<WidgetId, React.ElementType> = { tasks: Target, events: CalendarDays, deadlines: Flag, attention: CheckCircle2, activity: History, next: Sparkles, mentions: MessageSquare };
   const visible = config.order.filter((id) => !config.hidden.includes(id));
   const move = (id: WidgetId, delta: number) => {
     const index = config.order.indexOf(id);
@@ -255,57 +252,50 @@ export const HomePage: React.FC = () => {
   const toggleHidden = (id: WidgetId) => save({ ...config, hidden: config.hidden.includes(id) ? config.hidden.filter((item) => item !== id) : [...config.hidden, id] });
 
   return (
-    <main data-onboarding-target="home-overview" className="min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
-      <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white px-4 py-3">
-          <div className="min-w-0"><h1 className="text-lg font-bold tracking-tight text-slate-900">{greeting}, {firstName}</h1><p className="text-xs text-slate-500">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {overdueTasks.length ? `${overdueTasks.length} overdue task${overdueTasks.length === 1 ? '' : 's'} need attention` : 'Nothing overdue'}</p></div>
+    <main data-onboarding-target="home-overview" className="workspace-home min-w-0 flex-1 overflow-y-auto">
+      <div className="workspace-page-body mx-auto max-w-6xl space-y-5">
+        <section className="workspace-home-header flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0"><h1 className="text-2xl font-semibold tracking-tight">{greeting}, {firstName}</h1><p className="mt-1 text-sm">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {overdueTasks.length ? `${overdueTasks.length} overdue task${overdueTasks.length === 1 ? '' : 's'} need attention` : 'Nothing overdue'}</p></div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setActiveTab('calendar')} className={heroBtn}><CalendarDays className="h-3.5 w-3.5" />Calendar</button>
             <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className={heroBtn}><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
           </div>
         </section>
 
-        <section aria-label="Key metrics" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {kpis.map((kpi) => {
-            const Icon = kpi.icon;
-            return (
-              <button key={kpi.name} type="button" onClick={kpi.go} className="flex items-center gap-3 rounded-2xl border border-slate-200/70 bg-white px-3.5 py-3 text-left transition-all duration-150 hover:-translate-y-px hover:border-brand-200 hover:shadow-sm">
-                <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${kpi.tint}`}><Icon className="h-[18px] w-[18px]" /></span>
-                <span className="min-w-0">
-                  <span className="block text-[11px] font-medium text-slate-500">{kpi.name}</span>
-                  {loading ? <Skeleton className="mt-1 h-7 w-10" /> : <span className={`block text-2xl font-bold leading-tight tabular-nums ${kpi.text}`}>{kpi.value}</span>}
-                </span>
-              </button>
-            );
-          })}
+        <section aria-label="Key metrics" className="workspace-home-kpis grid grid-cols-2 gap-4">
+          {kpis.map((kpi) => (
+            <button key={kpi.name} type="button" onClick={kpi.go} className="workspace-home-kpi ops-card flex flex-col justify-between text-left transition-colors">
+              <span className="text-sm font-medium">{kpi.name}</span>
+              {loading ? <Skeleton className="mt-3 h-8 w-12" /> : <span className={`mt-3 block text-3xl font-medium leading-none tabular-nums ${kpi.emphasis === 'accent' ? 'text-brand-400' : kpi.emphasis === 'negative' ? 'text-rose-400' : kpi.emphasis === 'muted' ? 'text-slate-400' : ''}`}>{kpi.value}</span>}
+              <span className="mt-2 text-xs">{kpi.hint}</span>
+            </button>
+          ))}
         </section>
 
         {editing && config.hidden.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-3 py-2 text-xs text-slate-500">
+          <div className="workspace-home-widget ops-card flex flex-wrap items-center gap-2 border-dashed px-3 py-2 text-sm">
             Hidden widgets:
             {config.hidden.map((id) => <button key={id} type="button" onClick={() => toggleHidden(id)} className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600 hover:bg-brand-50 hover:text-brand-700"><Eye className="h-3 w-3" />{WIDGETS.find((item) => item[0] === id)?.[1]}</button>)}
           </div>
         )}
 
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="workspace-home-widgets grid gap-4 lg:grid-cols-2">
           {visible.map((id) => {
-            const Icon = icons[id];
             const title = WIDGETS.find((item) => item[0] === id)?.[1];
             return (
-              <article key={id} draggable={editing} onDragStart={() => setDragId(id)} onDragOver={(event) => { if (editing) event.preventDefault(); }} onDrop={() => dropOn(id)} className={`rounded-2xl border bg-white p-4 ${WIDE.includes(id) ? 'lg:col-span-2' : ''} ${editing ? 'border-dashed border-brand-300' : 'border-slate-200/70'}`}>
-                <header className="mb-2 flex items-center gap-2">
+              <article key={id} draggable={editing} onDragStart={() => setDragId(id)} onDragOver={(event) => { if (editing) event.preventDefault(); }} onDrop={() => dropOn(id)} className={`workspace-home-widget ops-card ${WIDE.includes(id) ? 'lg:col-span-2' : ''} ${editing ? 'is-editing border-dashed' : ''}`}>
+                <header className="workspace-home-widget-heading mb-3 flex items-center gap-2">
                   {editing && <GripVertical className="h-4 w-4 cursor-grab text-slate-300" aria-hidden />}
-                  <Icon className="h-4 w-4 text-brand-600" />
-                  <h2 className="flex-1 text-xs font-bold text-slate-900">{title}</h2>
+                  <h2 className="flex-1 text-sm font-semibold">{title}</h2>
                   {id === 'next' && <ProvenanceBadge kind="automated" />}
-                  {!editing && viewAll[id] && <button type="button" onClick={viewAll[id]?.go} className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-brand-600 transition-colors hover:bg-brand-50">{viewAll[id]?.label}</button>}
+                  {!editing && viewAll[id] && <button type="button" onClick={viewAll[id]?.go} className="workspace-home-link rounded-md px-1.5 py-0.5 text-xs font-medium transition-colors">{viewAll[id]?.label}</button>}
                   {editing && <>
-                    <button type="button" onClick={() => move(id, -1)} aria-label={`Move ${title} earlier`} className="rounded p-1 text-slate-400 hover:bg-slate-100"><ArrowUp className="h-3.5 w-3.5" /></button>
-                    <button type="button" onClick={() => move(id, 1)} aria-label={`Move ${title} later`} className="rounded p-1 text-slate-400 hover:bg-slate-100"><ArrowDown className="h-3.5 w-3.5" /></button>
-                    <button type="button" onClick={() => toggleHidden(id)} aria-label={`Hide ${title}`} className="rounded p-1 text-slate-400 hover:bg-slate-100"><EyeOff className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => move(id, -1)} aria-label={`Move ${title} earlier`} className="workspace-home-edit-button rounded p-1"><ArrowUp className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => move(id, 1)} aria-label={`Move ${title} later`} className="workspace-home-edit-button rounded p-1"><ArrowDown className="h-3.5 w-3.5" /></button>
+                    <button type="button" onClick={() => toggleHidden(id)} aria-label={`Hide ${title}`} className="workspace-home-edit-button rounded p-1"><EyeOff className="h-3.5 w-3.5" /></button>
                   </>}
                 </header>
-                {loading && ['tasks', 'activity', 'files', 'deadlines'].includes(id) ? <div className="space-y-1.5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-6 w-full" />)}</div> : <div className="space-y-0.5">{body(id)}</div>}
+                {loading && ['tasks', 'activity', 'files', 'deadlines'].includes(id) ? <div className="space-y-1.5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-6 w-full" />)}</div> : <div className="space-y-1">{body(id)}</div>}
               </article>
             );
           })}

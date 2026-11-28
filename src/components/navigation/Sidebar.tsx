@@ -123,15 +123,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
   const isActive = (id: Tab) => activeTab === id || (id === 'messages' && activeTab === 'channels');
 
   const statusColor = currentUser.status === 'online' ? 'bg-emerald-400' : 'bg-slate-400';
-  const row = (active: boolean) => `group relative flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-all duration-150 ${active ? 'bg-white/20 text-white shadow-xs font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white'}`;
+  const row = (active: boolean) => `workspace-nav-item group flex w-full items-center gap-3 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
 
   return (
     <aside
       id="workspace-navigation"
       aria-label="Primary navigation"
-      className={`fixed inset-y-0 left-0 z-50 flex shrink-0 select-none flex-col bg-slate-950 text-white border-r border-slate-200 transition-transform duration-200 motion-reduce:transition-none md:static md:z-30 md:w-56 md:translate-x-0 md:visible w-72 ${isMobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}
+      className={`workspace-sidebar fixed inset-y-0 left-0 z-50 flex w-72 shrink-0 select-none flex-col border-r transition-transform duration-200 motion-reduce:transition-none md:static md:z-30 md:w-56 md:translate-x-0 md:visible ${isMobileOpen ? 'translate-x-0 visible' : '-translate-x-full invisible'}`}
     >
-      <div className="flex items-center gap-2 p-3 pb-2.5">
+      <div className="workspace-sidebar-brand flex items-center gap-2 p-3 pb-2.5">
         <button
           type="button"
           onClick={() => { setActiveTab('home'); goTo('/home'); }}
@@ -146,8 +146,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
 
       <nav className="flex-1 overflow-y-auto px-2.5 py-1 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
         {(() => {
-          const rowClass = (active: boolean) => `group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 ${active ? 'bg-white/20 font-semibold text-white shadow-xs' : 'font-medium text-white/85 hover:bg-white/10 hover:text-white'}`;
-          const bar = <span className="rail-active-bar absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />;
+          const rowClass = (active: boolean) => `workspace-nav-item group flex w-full items-center gap-2.5 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
           const section = (id: string, title: string, forceOpen: boolean, children: React.ReactNode) => {
             const open = forceOpen || openGroups[id] === true || (openGroups[id] === undefined && id === 'overview');
             return (
@@ -156,7 +155,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
                   setOpenGroups((current) => ({ ...current, [id]: !open }));
                   // Bring a newly opened group's pages into view so they are not hidden below the fold.
                   if (!open) window.requestAnimationFrame(() => document.getElementById(`rail-group-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-                }} className="flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-white/70 hover:text-white transition-colors">
+                }} className="workspace-nav-group flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-xs font-medium transition-colors">
                   {title}
                   <ChevronsUpDown className="h-3 w-3 opacity-75" />
                 </button>
@@ -171,8 +170,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
             return (
               <li key={item.id}>
                 <button type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(item.id)} className={rowClass(active)}>
-                  {active && bar}
-                  <Icon className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-white/75 group-hover:text-white'} transition-colors`} />
+                  <Icon className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-[#949494] group-hover:text-white'} transition-colors`} />
                   <span className="flex-1 truncate">{item.label}</span>
                   {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><span className="sr-only">{badge} unread, </span>{badge > 99 ? '99+' : badge}</span>}
                 </button>
@@ -192,8 +190,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
                   return (
                     <li key={child.path}>
                       <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={rowClass(selected)}>
-                        {selected && bar}
-                        <ChildIcon className={`h-[17px] w-[17px] shrink-0 ${selected ? 'text-white' : 'text-white/75 group-hover:text-white'} transition-colors`} />
+                        <ChildIcon className={`h-[17px] w-[17px] shrink-0 ${selected ? 'text-white' : 'text-[#949494] group-hover:text-white'} transition-colors`} />
                         <span className="flex-1 truncate">{child.label}</span>
                         {child.path === '/customers/support' && unread('customers') > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{unread('customers')}</span>}
                       </button>
@@ -215,15 +212,15 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
           </button>
           {notificationsOpen && <div className="absolute bottom-full left-0 pb-2 md:bottom-0 md:left-full md:pb-0 md:pl-2"><NotificationCenter onClose={() => setNotificationsOpen(false)} /></div>}
         </div>
-        <button type="button" title="Settings" onClick={() => setActiveTab('settings')} className={row(activeTab === 'settings')}>
+        <button type="button" title="Settings" aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => setActiveTab('settings')} className={row(activeTab === 'settings')}>
           <Settings className="h-[17px] w-[17px] shrink-0 text-white/80" />
           Settings
         </button>
         <div className="pt-1">
-          <div data-onboarding-target="profile-summary" className="flex items-center gap-2.5 rounded-xl border border-white/20 bg-white/10 p-2 transition-colors">
+          <div data-onboarding-target="profile-summary" className="workspace-sidebar-account flex items-center gap-2.5 p-2 transition-colors">
             <span title={`${currentUser.name} (${currentUser.role})`} className="relative block shrink-0 rounded-full">
               {currentUser.avatar ? <img src={currentUser.avatar} alt={currentUser.name} className="h-8 w-8 rounded-full border border-white/40 object-cover" /> : <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/10 text-xs font-semibold text-white" aria-label={currentUser.name}>{currentUser.name.slice(0, 2).toUpperCase()}</span>}
-              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#2569F5] ${statusColor}`} />
+              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-black ${statusColor}`} />
             </span>
                 <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-white">{currentUser.name}</span><span className="block truncate text-[11px] text-white/75">{currentUser.role}</span></span>
                 <button type="button" onClick={() => void logout()} aria-label="Sign out" title="Sign out" className="rounded-lg p-1 text-white/80 hover:bg-white/20 hover:text-white transition-colors"><LogOut className="h-4 w-4" /></button>
