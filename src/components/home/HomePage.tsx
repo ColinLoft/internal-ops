@@ -8,6 +8,7 @@ import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { userFacingError } from '../../lib/userFacingError';
 import { pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type PipelineGrant } from './homePipelineModel';
+import { StatusPill } from '../common/StatusPill';
 
 type MyTask = { id: string; title: string; status: string; priority: string; due_date: string | null; source: 'program' | 'operations' };
 type Activity = { id: string; entity_type: string; entity_id: string; action: string; detail: string | null; created_by: string | null; created_at: string; name?: string; path?: string };
@@ -40,14 +41,6 @@ const WIDE: WidgetId[] = ['next', 'mentions'];
 const STORAGE = 'flown-home-widgets-v2';
 const DEFAULT_HIDDEN: WidgetId[] = ['activity', 'mentions'];
 
-const statusPill: Record<string, string> = {
-  not_started: 'bg-slate-100 text-slate-700',
-  in_progress: 'bg-brand-50 text-brand-700',
-  blocked: 'bg-rose-50 text-rose-700',
-  completed: 'bg-emerald-50 text-emerald-700',
-  planned: 'bg-slate-100 text-slate-700',
-  in_review: 'bg-amber-50 text-amber-700',
-};
 const priorityBar: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', low: 'bg-slate-200', urgent: 'bg-rose-500' };
 const severity: Record<string, { rank: number; dot: string; label: string }> = {
   call: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' }, mention: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' },
@@ -279,7 +272,7 @@ export const HomePage: React.FC = () => {
         <button key={`${task.source}-${task.id}`} type="button" onClick={goTasks} className={row}>
           <span className={`h-4 w-[3px] shrink-0 rounded-full ${priorityBar[task.priority] || 'bg-slate-200'}`} title={`${task.priority} priority`} />
           <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800">{task.title}</span>
-          <span className={`shrink-0 rounded px-1.5 py-px text-[10px] font-semibold capitalize ${statusPill[task.status] || statusPill.not_started}`}>{task.status.replace(/_/g, ' ')}</span>
+          <StatusPill status={task.status} label={task.status.replace(/_/g, ' ')} />
           <span className={`w-12 shrink-0 text-right text-[11px] tabular-nums ${task.due_date && task.due_date < today ? 'font-semibold text-rose-600' : 'text-slate-500'}`}>{parseTaskDate(task.due_date)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) || '—'}</span>
         </button>
       )) : <EmptyState icon={Target} text="No tasks are assigned to you." action="Open tasks" onClick={goTasks} />;

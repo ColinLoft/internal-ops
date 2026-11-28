@@ -6,6 +6,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { userFacingError } from '../../lib/userFacingError';
 import { navigate } from '../../lib/navigate';
 import { StatusPill } from '../common/StatusPill';
+import { DataTable, type DataTableColumn } from '../common/DataTable';
 
 export type CrmOrg = { id: string; name: string; category: string; website: string | null; notes: string | null; owner_id: string | null; created_at: string; stage?: string; industry?: string | null; address?: string | null; phone?: string | null };
 export type CrmContact = { id: string; organization_id: string | null; name: string; role_title: string | null; email: string | null; phone: string | null; notes?: string | null; owner_id?: string | null };
@@ -69,6 +70,13 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
       && (!needle || `${row.name} ${row.website || ''} ${(contactsByOrganization.get(row.id) || []).map((contact) => `${contact.name} ${contact.email || ''}`).join(' ')}`.toLowerCase().includes(needle)));
   }, [orgs, contactsByOrganization, category, query]);
   const orphanContacts = contacts.filter((contact) => !contact.organization_id);
+  const companyColumns: DataTableColumn<CrmOrg>[] = [
+    { id: 'company', label: 'Company', sortValue: (row) => row.name, cell: (row) => <div><button type="button" onClick={() => selectCompany(row.id)} className="text-left font-semibold text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2">{row.name}</button><p className="mt-0.5 truncate text-xs text-slate-500">{row.website || 'No website'}</p></div> },
+    { id: 'type', label: 'Type', sortValue: (row) => row.category, cell: (row) => <StatusPill status={row.category} label={row.category === 'funder' ? 'Funder' : 'Customer'} /> },
+    { id: 'contacts', label: 'Contacts', align: 'right', sortValue: (row) => contactsByOrganization.get(row.id)?.length || 0, cell: (row) => <span className="tabular-nums text-slate-700">{contactsByOrganization.get(row.id)?.length || 0}</span> },
+    { id: 'owner', label: 'Owner', sortValue: (row) => person(row.owner_id), cell: (row) => <span className="text-slate-700">{person(row.owner_id)}</span> },
+    { id: 'industry', label: 'Industry', sortValue: (row) => row.industry || null, cell: (row) => <span className="text-slate-700">{row.industry || '—'}</span> },
+  ];
 
   useEffect(() => { setNote(''); setLinked([]); setLinkedError(''); }, [selectedId]);
   useEffect(() => {
@@ -164,26 +172,7 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
             </div>
             <p className="mt-4 text-xs text-slate-500">{visible.length} {visible.length === 1 ? 'company' : 'companies'}</p>
             {visible.length ? <>
-              <div className="mt-2 hidden overflow-x-auto sm:block">
-                <table aria-label="Companies" className="w-full min-w-[640px] text-left text-sm">
-                  <thead className="text-xs text-slate-500"><tr>
-                    <th scope="col" className="px-3 py-2 font-medium">Company</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Type</th>
-                    <th scope="col" className="px-3 py-2 text-right font-medium">Contacts</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Owner</th>
-                    <th scope="col" className="px-3 py-2 font-medium">Industry</th>
-                  </tr></thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {visible.map((row) => <tr key={row.id} className="hover:bg-slate-50">
-                      <td className="px-3 py-3"><button type="button" onClick={() => selectCompany(row.id)} className="text-left font-semibold text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2">{row.name}</button><p className="mt-0.5 truncate text-xs text-slate-500">{row.website || 'No website'}</p></td>
-                      <td className="px-3 py-3 text-slate-700">{row.category === 'funder' ? 'Funder' : 'Customer'}</td>
-                      <td className="px-3 py-3 text-right tabular-nums text-slate-700">{contactsByOrganization.get(row.id)?.length || 0}</td>
-                      <td className="px-3 py-3 text-slate-700">{person(row.owner_id)}</td>
-                      <td className="px-3 py-3 text-slate-700">{row.industry || '—'}</td>
-                    </tr>)}
-                  </tbody>
-                </table>
-              </div>
+              <div className="mt-2 hidden sm:block"><DataTable rows={visible} columns={companyColumns} getRowId={(row) => row.id} ariaLabel="Companies" initialSort={{ id: 'company', direction: 'asc' }} /></div>
               <ul className="mt-2 space-y-2 sm:hidden">{visible.map((row) => <li key={row.id} className="rounded-lg bg-white p-3">
                 <button type="button" onClick={() => selectCompany(row.id)} className="w-full text-left focus-visible:outline focus-visible:outline-2">
                   <span className="block font-semibold text-slate-900">{row.name}</span>
@@ -195,15 +184,49 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
             {orphanContacts.length > 0 && <button type="button" className="mt-4 text-sm text-slate-600 hover:text-brand-600" onClick={() => { onSelect(null); setUnlinked(true); }}>Unlinked contacts ({orphanContacts.length})</button>}
           </div>
             : <div className="workspace-page-body mx-auto max-w-6xl space-y-5">
-              <button type="button" className={`${button} lg:hidden`} onClick={() => onSelect(null)}><ArrowLeft className="h-4 w-4" />Companies</button>
-              <div className="flex flex-wrap justify-between gap-3"><div><h2 className="text-xl font-semibold text-slate-900">{org.name}</h2><p className="mt-1 text-sm text-slate-500">{org.category === 'funder' ? 'Funder' : 'Customer'} · {person(org.owner_id)}{org.industry ? ` · ${org.industry}` : ''}</p></div>{actions('org', org)}</div>
-              <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-600">{org.website && (websiteUrl(org.website) ? <a href={websiteUrl(org.website)!} target="_blank" rel="noreferrer" className="break-all hover:underline">{org.website}</a> : <span>{org.website}</span>)}{org.phone && <a href={`tel:${org.phone}`}>{org.phone}</a>}{org.address && <p className="whitespace-pre-wrap">{org.address}</p>}</div>
-              {org.notes && <p className="whitespace-pre-wrap text-sm text-slate-600">{org.notes}</p>}
-              {openFollowUps.length > 0 && <section className={`${panel} space-y-3`}><h3 className="font-semibold text-slate-900">Upcoming follow-ups</h3>{openFollowUps.map((item) => {
-                const overdue = new Date(item.follow_up_at!) < new Date();
-                return <div key={item.id} className="flex items-start justify-between gap-3"><div><p className="text-sm font-medium text-slate-800">{item.subject}</p><p className={`text-xs ${overdue ? 'text-rose-600' : 'text-slate-500'}`}>{fmt(item.follow_up_at!)} · {person(item.owner_id)}{overdue && <StatusPill status="overdue" className="ml-1 align-middle" />}</p></div>{canEdit && <button type="button" title="Complete follow-up" aria-label={`Complete ${item.subject}`} className={button} onClick={() => void onMutate(supabase.from('crm_interactions').update({ follow_up_done: true }).eq('id', item.id).select('id').single())}><CheckCircle2 className="h-4 w-4" /></button>}</div>;
-              })}</section>}
-              <nav className="flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Company details">{([['contacts', 'Company contacts'], ['activity', 'Activity'], ['opportunities', org.category === 'funder' ? 'Funding opportunities' : 'Deals'], ['records', 'Linked records']] as const).map(([key, title]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)} className={`min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium ${section === key ? 'border-brand-500 text-brand-600' : 'border-transparent text-slate-500'}`}>{title}</button>)}</nav>
+              <header className="sticky top-0 z-20 -mx-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6">
+                <div className="flex min-w-0 items-center gap-3">
+                  <button type="button" aria-label="Back to companies" className={`${button} lg:hidden`} onClick={() => onSelect(null)}><ArrowLeft className="h-4 w-4" />Companies</button>
+                  <div className="min-w-0"><h2 className="truncate text-xl font-semibold text-slate-900">{org.name}</h2><div className="mt-1 flex flex-wrap items-center gap-2"><StatusPill status={org.stage || org.category} label={label(org.stage || org.category).replace(/^./, (char) => char.toUpperCase())} /><span className="text-xs text-slate-500">{person(org.owner_id)}{org.industry ? ` · ${org.industry}` : ''}</span></div></div>
+                </div>
+                <div className="flex items-center gap-2">{actions('org', org)}{canEdit && <button type="button" className="workspace-control inline-flex min-h-10 items-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700" onClick={() => { setSection('activity'); onAdd('interaction', org.id); }}><Plus className="h-4 w-4" />Log update</button>}</div>
+              </header>
+              <div className="grid gap-4 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+                <div className="space-y-4">
+                  <section className={`${panel} space-y-3`}>
+                    <h3 className="font-semibold text-slate-900">Next step</h3>
+                    {openFollowUps.length ? openFollowUps.slice(0, 3).map((item) => {
+                      const overdue = new Date(item.follow_up_at!) < new Date();
+                      return <div key={item.id} className="flex items-start justify-between gap-3"><div><p className="text-sm font-medium text-slate-800">{item.subject}</p><p className={`mt-1 text-xs ${overdue ? 'text-rose-600' : 'text-slate-500'}`}>{fmt(item.follow_up_at!)} · {person(item.owner_id)}{overdue && <StatusPill status="overdue" className="ml-1 align-middle" />}</p></div>{canEdit && <button type="button" title="Complete follow-up" aria-label={`Complete ${item.subject}`} className={button} onClick={() => void onMutate(supabase.from('crm_interactions').update({ follow_up_done: true }).eq('id', item.id).select('id').single())}><CheckCircle2 className="h-4 w-4" /></button>}</div>;
+                    }) : <p className="text-sm text-slate-500">No next step is scheduled.</p>}
+                  </section>
+                  <section className={`${panel} space-y-3`}>
+                    <h3 className="font-semibold text-slate-900">Company details</h3>
+                    <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                      <div><dt className="text-xs text-slate-500">Relationship</dt><dd className="mt-1 text-slate-800">{org.category === 'funder' ? 'Funder' : 'Customer'}</dd></div>
+                      <div><dt className="text-xs text-slate-500">Owner</dt><dd className="mt-1 text-slate-800">{person(org.owner_id)}</dd></div>
+                      {org.industry && <div><dt className="text-xs text-slate-500">Industry</dt><dd className="mt-1 text-slate-800">{org.industry}</dd></div>}
+                      {org.website && <div><dt className="text-xs text-slate-500">Website</dt><dd className="mt-1 break-all text-slate-800">{websiteUrl(org.website) ? <a href={websiteUrl(org.website)!} target="_blank" rel="noreferrer" className="hover:underline">{org.website}</a> : org.website}</dd></div>}
+                      {org.phone && <div><dt className="text-xs text-slate-500">Phone</dt><dd className="mt-1 text-slate-800"><a href={`tel:${org.phone}`} className="hover:underline">{org.phone}</a></dd></div>}
+                      {org.address && <div className="sm:col-span-2"><dt className="text-xs text-slate-500">Address</dt><dd className="mt-1 whitespace-pre-wrap text-slate-800">{org.address}</dd></div>}
+                    </dl>
+                  </section>
+                  {org.notes && <section className={`${panel} space-y-2`}><h3 className="font-semibold text-slate-900">Notes</h3><p className="whitespace-pre-wrap text-sm text-slate-700">{org.notes}</p></section>}
+                </div>
+                <section className={`${panel} space-y-3`}>
+                  <div className="flex items-center justify-between gap-2"><h3 className="font-semibold text-slate-900">Activity timeline</h3><button type="button" onClick={() => setSection('activity')} className="text-xs font-semibold text-brand-600 hover:underline">All activity</button></div>
+                  {history.slice(0, 8).map((item) => <article key={item.id} className="border-l-2 border-slate-200 pl-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-medium text-slate-900">{item.subject}</h4>{actions('interaction', item)}</div>
+                    <p className="mt-1 text-xs text-slate-500"><StatusPill status={item.kind} label={label(item.kind)} className="mr-1 align-middle" />{fmt(item.occurred_at)} · {person(item.owner_id)}{item.contact_id ? ` · ${contacts.find((contact) => contact.id === item.contact_id)?.name || 'Contact'}` : ''}</p>
+                    {item.body && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{item.body}</p>}
+                  </article>)}
+                  {linked.filter((record) => record.at).slice(0, 4).map((record) => <button key={record.id} type="button" className="block w-full border-l-2 border-slate-200 pl-3 text-left" onClick={() => navigate(record.path)}><span className="block text-sm font-medium text-slate-900">{record.title}</span><span className="mt-1 block text-xs text-slate-500">Support · {fmt(record.at!)} · <StatusPill status={record.status} className="align-middle" /></span>{record.preview && <span className="mt-1 block text-sm text-slate-600">{record.preview}</span>}</button>)}
+                  {!history.length && !linked.some((record) => record.at) && <p className="text-sm text-slate-500">No activity recorded yet.</p>}
+                  {linkedLoading && <p className="text-xs text-slate-500">Checking linked activity…</p>}
+                  {section === 'records' && linkedError && <p role="alert" className="text-sm text-rose-600">{linkedError}</p>}
+                </section>
+              </div>
+              <nav className="flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Company details">{([['contacts', 'Company contacts'], ['activity', 'All activity'], ['opportunities', org.category === 'funder' ? 'Funding opportunities' : 'Deals'], ['records', 'Linked records']] as const).map(([key, title]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)} className={`min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium ${section === key ? 'border-brand-500 text-brand-600' : 'border-transparent text-slate-500'}`}>{title}</button>)}</nav>
               {section === 'contacts' && <section className="space-y-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Company contacts</h3>{canEdit && <button type="button" className={button} onClick={() => onAdd('contact', org.id)}><Plus className="h-4 w-4" />Add contact</button>}</div><div className="grid gap-4 xl:grid-cols-2">{orgContacts.map(contactCard)}</div>{!orgContacts.length && <p className="text-sm text-slate-500">No company contacts yet.</p>}</section>}
               {section === 'opportunities' && <section className="space-y-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{org.category === 'funder' ? 'Funding opportunities' : 'Deals'}</h3>{canEdit && <button type="button" className={button} onClick={() => onAdd('deal', org.id)}><Plus className="h-4 w-4" />Add opportunity</button>}</div>{companyDeals.map((deal) => <article key={deal.id} className={`${panel} space-y-2`}><div className="flex flex-wrap justify-between gap-3"><h4 className="font-semibold">{deal.name}</h4>{actions('deal', deal)}</div><p className="text-sm text-slate-700">{deal.amount == null ? 'Amount not set' : `${deal.currency} ${Number(deal.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} · {label(deal.stage)}{deal.expected_close ? ` · ${fmt(`${deal.expected_close}T12:00:00`)}` : ''}</p><p className="text-xs text-slate-500">Owner: {person(deal.owner_id)}</p>{deal.notes && <p className="whitespace-pre-wrap text-sm text-slate-500">{deal.notes}</p>}</article>)}{!companyDeals.length && <p className="text-sm text-slate-500">No opportunities tracked yet.</p>}</section>}
               {section === 'activity' && <section className="space-y-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Activity</h3>{canEdit && <button type="button" className={button} onClick={() => onAdd('interaction', org.id)}><Plus className="h-4 w-4" />Log activity</button>}</div>

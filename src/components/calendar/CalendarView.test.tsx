@@ -48,7 +48,7 @@ async function click(text: string) {
 describe('task deadlines in Calendar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mock.tasks = [{ id: 'task-1', title: 'Review release', due_date: today(), notes: null, assigned_ids: ['me'], assignee_id: null }];
+    mock.tasks = [{ id: 'task-1', title: 'Review release', status: 'in_progress', due_date: today(), notes: null, assigned_ids: ['me'], assignee_id: null }];
     mock.error = null;
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     container = document.createElement('div'); document.body.append(container); root = createRoot(container);

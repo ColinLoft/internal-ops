@@ -37,6 +37,7 @@ vi.mock('../../lib/supabase', () => ({
   },
 }));
 import { Sidebar } from './Sidebar';
+import { getSectionTabs } from './sectionTabs';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -91,6 +92,29 @@ describe('permanent desktop navigation rail', () => {
       window.dispatchEvent(new Event('flown-onboarding-tour-finished'));
     });
     expect(rail().className).toBe(classes);
+  });
+
+  it('puts the daily work areas first and routes Pipeline directly to grants', async () => {
+    const navigation = rail().querySelector('nav')!;
+    const daily = navigation.querySelector('ul')!;
+    expect(daily.textContent).toContain('Pipeline');
+    expect(daily.textContent).toContain('Companies');
+    expect(daily.textContent).toContain('Tasks');
+    expect(daily.textContent).toContain('Calendar');
+    expect(daily.textContent).toContain('Inventory');
+    expect(daily.textContent).not.toContain('Messages');
+
+    await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Pipeline'))?.click());
+    expect(window.location.pathname).toBe('/company/grants');
+  });
+
+  it('distinguishes systems monitoring from systems engineering in More', async () => {
+    const more = [...rail().querySelectorAll('button')].find((button) => button.textContent?.trim() === 'More')!;
+    await act(async () => more.click());
+    expect(rail().textContent).toContain('Systems monitoring');
+    await act(async () => [...rail().querySelectorAll('button')].find((button) => button.textContent?.includes('Engineering'))?.click());
+    expect(mock.setActiveTab).toHaveBeenCalledWith('engineering');
+    expect(getSectionTabs('engineering', '')?.some((page) => page.label === 'Systems engineering')).toBe(true);
   });
 
   it('keeps notification actions and dismisses the popover after navigation', async () => {

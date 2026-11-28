@@ -3,6 +3,7 @@ import React, { useCallback, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { StatusPill } from '../common/StatusPill';
+import { DataTable, type DataTableColumn } from '../common/DataTable';
 import { control, money, primary, secondary, surface, type Product } from './model';
 export function Catalog({ products, accessLevel, onRefresh }: { products: Product[]; accessLevel: number; onRefresh: () => Promise<void> }) {
   const { currentUser } = useWorkspace();
@@ -21,6 +22,14 @@ export function Catalog({ products, accessLevel, onRefresh }: { products: Produc
     setCosts(Object.fromEntries((data ?? []).map(row => [row.product_id, Number(row.unit_cost)])));
   }, [accessLevel]);
   React.useEffect(() => { void loadCosts(); }, [loadCosts]);
+  const columns: DataTableColumn<Product>[] = [
+    { id: 'product', label: 'Product', sortValue: (item) => item.name, cell: (item) => <div className="max-w-md"><p className="font-semibold text-slate-900">{item.name}</p><p className="text-xs text-slate-500">{item.sku}</p>{item.description && <p title={item.description} className="mt-1 truncate text-xs text-slate-600">{item.description}</p>}</div> },
+    { id: 'category', label: 'Category', sortValue: (item) => item.category, cell: (item) => <span className="capitalize text-slate-700">{item.category}</span> },
+    { id: 'status', label: 'Status', sortValue: (item) => item.status, cell: (item) => <StatusPill status={item.status} /> },
+    { id: 'price', label: 'List price', align: 'right', sortValue: (item) => Number(item.list_price), cell: (item) => <span className="tabular-nums text-slate-900">{money(Number(item.list_price))}</span> },
+    ...(accessLevel >= 3 ? [{ id: 'cost', label: 'Unit cost', align: 'right' as const, sortValue: (item: Product) => item.id in costs ? costs[item.id] : null, cell: (item: Product) => <span className="tabular-nums text-slate-700">{item.id in costs ? money(costs[item.id]) : '—'}</span> }] : []),
+    ...(accessLevel >= 2 ? [{ id: 'actions', label: 'Actions', cell: (item: Product) => <button type="button" className={secondary} onClick={() => open(item)}>Edit</button> }] : []),
+  ];
   const open = (product?: Product) => {
     setDraft(product ?? { id: '', sku: '', name: '', category: 'detection', description: '', list_price: 0, status: 'active', warranty: '', installation_requirements: '', specifications: {} });
     setSpecifications(JSON.stringify(product?.specifications ?? {}, null, 2));
@@ -47,29 +56,9 @@ export function Catalog({ products, accessLevel, onRefresh }: { products: Produc
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold text-slate-900">Product catalog</h2>{accessLevel >= 2 && <button type="button" className={primary} onClick={() => open()}>Add product</button>}</div>
     <input aria-label="Search catalog" className={`${control} mt-4`} value={query} onChange={event => setQuery(event.target.value)} placeholder="Search products or SKU" />
     {error && !draft && <p role="alert" className="mt-3 text-sm text-rose-700">{userFacingError(error)}</p>}
+    {filteredProducts.length > 0 && <p className="mt-3 text-xs text-slate-500">{filteredProducts.length} {filteredProducts.length === 1 ? 'product' : 'products'}</p>}
     {filteredProducts.length ? <>
-      <div className="mt-4 hidden overflow-x-auto sm:block">
-        <table className="w-full min-w-[680px] text-left text-sm">
-          <thead className="text-xs text-slate-500"><tr>
-            <th scope="col" className="px-3 py-2 font-medium">Product</th>
-            <th scope="col" className="px-3 py-2 font-medium">Category</th>
-            <th scope="col" className="px-3 py-2 font-medium">Status</th>
-            <th scope="col" className="px-3 py-2 text-right font-medium">List price</th>
-            {accessLevel >= 3 && <th scope="col" className="px-3 py-2 text-right font-medium">Unit cost</th>}
-            {accessLevel >= 2 && <th scope="col" className="px-3 py-2"><span className="sr-only">Actions</span></th>}
-          </tr></thead>
-          <tbody className="divide-y divide-slate-100">
-            {filteredProducts.map(item => <tr key={item.id} className="align-top hover:bg-slate-50">
-              <td className="max-w-md px-3 py-3"><p className="font-semibold text-slate-900">{item.name}</p><p className="text-xs text-slate-500">{item.sku}</p>{item.description && <p title={item.description} className="mt-1 truncate text-xs text-slate-600">{item.description}</p>}</td>
-              <td className="px-3 py-3 capitalize text-slate-700">{item.category}</td>
-              <td className="px-3 py-3"><StatusPill status={item.status} /></td>
-              <td className="px-3 py-3 text-right tabular-nums text-slate-900">{money(Number(item.list_price))}</td>
-              {accessLevel >= 3 && <td className="px-3 py-3 text-right tabular-nums text-slate-700">{item.id in costs ? money(costs[item.id]) : '—'}</td>}
-              {accessLevel >= 2 && <td className="px-3 py-3 text-right"><button type="button" className={secondary} onClick={() => open(item)}>Edit</button></td>}
-            </tr>)}
-          </tbody>
-        </table>
-      </div>
+      <div className="mt-4 hidden sm:block"><DataTable rows={filteredProducts} columns={columns} getRowId={(item) => item.id} ariaLabel="Product catalog" initialSort={{ id: 'product', direction: 'asc' }} /></div>
       <ul className="mt-4 space-y-2 sm:hidden">{filteredProducts.map(item => <li key={item.id} className="flex items-start justify-between gap-3 rounded-lg bg-slate-50 p-3">
         <div className="min-w-0"><h3 className="font-semibold text-slate-900">{item.name}</h3><p className="truncate text-xs text-slate-500">{item.sku} · <span className="capitalize">{item.category}</span></p><div className="mt-2 flex flex-wrap items-center gap-2"><StatusPill status={item.status} /><span className="text-sm font-medium tabular-nums text-slate-900">{money(Number(item.list_price))}</span>{accessLevel >= 3 && item.id in costs && <span className="text-xs tabular-nums text-slate-600">Cost {money(costs[item.id])}</span>}</div></div>
         {accessLevel >= 2 && <button type="button" className={secondary} onClick={() => open(item)}>Edit</button>}

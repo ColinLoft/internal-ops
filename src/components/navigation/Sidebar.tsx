@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronDown, LogOut, Flame, Network, Bell, X,
+  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronDown, LogOut, Flame, Network, Bell, X, Landmark, Package,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAllAppAccess } from '../../lib/useAppAccess';
@@ -10,24 +10,27 @@ import { getSectionTabs, isSectionSelected } from './sectionTabs';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 
 type Tab = ReturnType<typeof useWorkspace>['activeTab'];
-type NavItem = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> };
+type NavItem = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }>; path?: string; access?: string };
 
 const dailyItems: NavItem[] = [
   { id: 'home', label: 'Home', icon: House },
-  { id: 'programs', label: 'Tasks', icon: FolderKanban },
-  { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
-  { id: 'messages', label: 'Messages', icon: MessageSquare },
+  { id: 'company', label: 'Pipeline', icon: Landmark, path: '/company/grants', access: 'finance' },
+  { id: 'customers', label: 'Companies', icon: Building2, path: '/customers/organizations', access: 'customers' },
+  { id: 'programs', label: 'Tasks', icon: FolderKanban, path: '/programs/tasks' },
+  { id: 'calendar', label: 'Calendar', icon: CalendarIcon, path: '/calendar' },
+  { id: 'wildfire', label: 'Inventory', icon: Package, path: '/wildfire/catalog', access: 'wildfire' },
 ];
 const moreItems: NavItem[] = [
+  { id: 'messages', label: 'Messages', icon: MessageSquare, path: '/messages' },
   { id: 'insights', label: 'Insights', icon: Lightbulb },
-  { id: 'systems', label: 'Systems', icon: Network },
-  { id: 'engineering', label: 'Products', icon: Code2 },
-  { id: 'customers', label: 'Customers', icon: UsersRound },
-  { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'wildfire', label: 'Wildfire', icon: Flame },
+  { id: 'systems', label: 'Systems monitoring', icon: Network, access: 'systems' },
+  { id: 'engineering', label: 'Engineering', icon: Code2 },
+  { id: 'customers', label: 'Customer tools', icon: UsersRound },
+  { id: 'company', label: 'Company tools', icon: Building2 },
+  { id: 'wildfire', label: 'Wildfire operations', icon: Flame, access: 'wildfire' },
 ];
 
-const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin: 'systems', wildfire: 'wildfire' };
+const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin: 'systems', systems: 'systems', wildfire: 'wildfire' };
 
 interface SidebarProps {
   isMobileOpen?: boolean;
@@ -106,10 +109,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
   }, [currentUser.id]);
 
   const hasAppAccess = (key: string) => !access || (access[key] ?? 0) >= 1;
-  const hasAccess = (id: Tab) => {
-    if (id === 'company') return true;
-    const key = accessKey[id];
-    return !key || !access || (access[key] ?? 0) >= 1 || (id === 'admin' && currentUser.systemRole === 'admin');
+  const hasAccess = (item: NavItem) => {
+    const key = item.access || accessKey[item.id];
+    return !key || !access || (access[key] ?? 0) >= 1 || (item.id === 'admin' && currentUser.systemRole === 'admin');
   };
   const unread = (id: Tab) => id === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : id === 'customers' ? supportUnread : 0;
   const goTo = (path: string) => {
@@ -117,9 +119,17 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
     window.dispatchEvent(new PopStateEvent('popstate'));
     onCloseMobile?.();
   };
-  const isActive = (id: Tab) => activeTab === id || (id === 'messages' && activeTab === 'channels');
-  const isMoreActive = !dailyItems.some((item) => isActive(item.id)) && activeTab !== 'settings';
+  const pathMatches = (path: string) => routePath === path || routePath.startsWith(`${path}/`);
+  const dailyRouteActive = (id: Tab) => dailyItems.some((item) => item.id === id && item.path && pathMatches(item.path));
+  const isActive = (item: NavItem) => item.path
+    ? (activeTab === item.id || (item.id === 'messages' && activeTab === 'channels')) && pathMatches(item.path)
+    : (activeTab === item.id || (item.id === 'messages' && activeTab === 'channels')) && !dailyRouteActive(item.id);
+  const isMoreActive = moreItems.some(isActive) || (!dailyItems.some(isActive) && activeTab !== 'settings');
   const moreOpen = openGroups.more ?? isMoreActive;
+  const visiblePages = (item: NavItem) => (getSectionTabs(item.id, routePath) ?? [])
+    .filter((page) => !dailyItems.some((daily) => daily.path === page.path))
+    .filter((page) => !page.access || hasAppAccess(page.access));
+  const visibleMoreItems = moreItems.filter(hasAccess).filter((item) => item.path || item.id === 'systems' || visiblePages(item).length > 0);
 
   const statusColor = currentUser.status === 'online' ? 'bg-emerald-400' : 'bg-slate-400';
   const row = (active: boolean) => `workspace-nav-item group flex min-h-10 w-full items-center gap-2.5 px-2.5 text-left text-sm transition-colors ${active ? 'font-semibold' : 'font-medium'}`;
@@ -148,12 +158,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
       <nav className="flex-1 overflow-y-auto px-2.5 py-1 [scrollbar-color:rgba(255,255,255,0.18)_transparent] [scrollbar-width:thin]">
         <p className="workspace-nav-group px-2.5 pb-1 pt-2.5 text-xs font-medium">Daily</p>
         <ul className="space-y-0.5">
-          {dailyItems.filter((item) => hasAccess(item.id)).map((item) => {
+          {dailyItems.filter(hasAccess).map((item) => {
             const Icon = item.icon;
-            const active = isActive(item.id);
+            const active = isActive(item);
             const badge = unread(item.id);
             return <li key={item.id}>
-              <button type="button" aria-current={active ? 'page' : undefined} onClick={() => { setActiveTab(item.id); onCloseMobile?.(); }} className={row(active)}>
+              <button type="button" aria-current={active ? 'page' : undefined} onClick={() => { if (item.path) goTo(item.path); else { setActiveTab(item.id); onCloseMobile?.(); } }} className={row(active)}>
                 <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><span className="sr-only">{badge} unread, </span>{badge > 99 ? '99+' : badge}</span>}
@@ -167,13 +177,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
             <ChevronDown className={`h-3.5 w-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
           </button>
           {moreOpen && <ul className="mt-1 space-y-0.5">
-            {moreItems.filter((item) => hasAccess(item.id)).map((item) => {
+            {visibleMoreItems.map((item) => {
               const Icon = item.icon;
-              const active = isActive(item.id);
-              const pages = (getSectionTabs(item.id, active ? routePath : '') ?? []).filter((page) => !page.access || hasAppAccess(page.access));
+              const active = isActive(item);
+              const pages = visiblePages(item);
               const badge = unread(item.id);
               return <li key={item.id}>
-                <button type="button" aria-current={active && pages.length === 0 ? 'page' : undefined} aria-expanded={pages.length > 0 ? active : undefined} onClick={() => { setActiveTab(item.id); onCloseMobile?.(); }} className={row(active && pages.length === 0)}>
+                <button type="button" aria-current={active && pages.length === 0 ? 'page' : undefined} aria-expanded={pages.length > 0 ? active : undefined} onClick={() => { if (item.path) goTo(item.path); else { setActiveTab(item.id); onCloseMobile?.(); } }} className={row(active && pages.length === 0)}>
                   <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-white/60 group-hover:text-white'} transition-colors`} />
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{badge > 99 ? '99+' : badge}</span>}

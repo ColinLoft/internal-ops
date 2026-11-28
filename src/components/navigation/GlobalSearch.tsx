@@ -36,7 +36,8 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
     { id: 'go-calendar', type: 'Go to', title: 'Calendar', detail: 'Events and deadlines', keywords: 'schedule', onSelect: () => navigate('/calendar') },
     { id: 'go-messages', type: 'Go to', title: 'Messages', detail: 'Channels and direct messages', keywords: 'chat inbox', onSelect: () => navigate('/messages') },
     { id: 'go-companies', type: 'Go to', title: 'Companies', detail: 'Customers and funders', keywords: 'customers crm organizations', onSelect: () => navigate('/customers/organizations') },
-    { id: 'go-grants', type: 'Go to', title: 'Grants', detail: 'Pipeline and follow-ups', keywords: 'funding', onSelect: () => navigate('/company/grants') },
+    { id: 'go-pipeline', type: 'Go to', title: 'Pipeline', detail: 'Grants and follow-ups', keywords: 'grants funding', onSelect: () => navigate('/company/grants') },
+    { id: 'new-grant', type: 'Create', title: 'New grant', detail: 'Add a grant to the pipeline', keywords: 'add funding', onSelect: () => navigate('/company/grants?newGrant=1') },
     { id: 'go-catalog', type: 'Go to', title: 'Product catalog', detail: 'Wildfire products and pricing', keywords: 'inventory products', onSelect: () => navigate('/wildfire/catalog') },
   ];
 

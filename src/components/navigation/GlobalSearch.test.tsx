@@ -65,4 +65,18 @@ describe('global command bar', () => {
     await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     expect(container.querySelector('[role="dialog"]')).toBeNull();
   });
+
+  it('opens the new-grant form from the command bar', async () => {
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })));
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Search records or commands"]')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'new grant');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const command = [...container.querySelectorAll<HTMLButtonElement>('button[role="option"]')].find((button) => button.textContent?.includes('New grant'))!;
+    await act(async () => command.click());
+    expect(window.location.pathname).toBe('/company/grants');
+    expect(window.location.search).toBe('?newGrant=1');
+  });
 });

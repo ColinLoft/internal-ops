@@ -18,6 +18,7 @@ import { userFacingError } from '../../lib/userFacingError';
 import { navigate } from '../../lib/navigate';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { taskCalendarEntries, type CalendarEntry, type TaskDeadline } from './taskEvents';
+import { StatusPill } from '../common/StatusPill';
 
 const toLocalDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -49,7 +50,7 @@ export const CalendarView: React.FC = () => {
       const tasks: TaskDeadline[] = [];
       for (let offset = 0; ; offset += 500) {
         const { data, error } = await supabase.from('program_tasks')
-          .select('id,title,due_date,notes,assigned_ids,assignee_id')
+          .select('id,title,status,due_date,notes,assigned_ids,assignee_id')
           .not('due_date', 'is', null).order('id').range(offset, offset + 499);
         if (error) throw error;
         tasks.push(...(data || []) as TaskDeadline[]);
@@ -81,7 +82,7 @@ export const CalendarView: React.FC = () => {
   const todayStr = toLocalDateStr(new Date());
 
   // Filter events
-  const filteredEvents = [...calendarEvents, ...taskEvents].filter((evt) => {
+  const filteredEvents: CalendarEntry[] = [...calendarEvents, ...taskEvents].filter((evt) => {
     const matchesSearch =
       evt.title.toLowerCase().includes(search.toLowerCase()) ||
       (evt.description && evt.description.toLowerCase().includes(search.toLowerCase()));
@@ -204,6 +205,7 @@ export const CalendarView: React.FC = () => {
                         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
                         <span className="truncate">{evt.title}</span>
                       </span>
+                      {evt.taskStatus && <StatusPill status={evt.taskStatus} label={evt.taskStatus.replace(/_/g, ' ')} className="text-[10px]" />}
                       <span className="text-xs font-medium opacity-70 whitespace-nowrap">{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}</span>
                     </button>
                   );
@@ -253,7 +255,7 @@ export const CalendarView: React.FC = () => {
           <div className="grid grid-cols-8 border-b border-slate-100">
             <div className="p-2 text-xs text-slate-500">All day</div>
             {weekDays.map((day) => <div key={day.date} className="space-y-1 border-r border-slate-100 p-1">
-              {filteredEvents.filter((event) => event.date === day.date && event.isAllDay).map((event) => <button type="button" key={event.id} onClick={() => setSelectedEvent(event)} className="w-full rounded-lg bg-brand-50 p-2 text-left text-xs font-semibold text-slate-800">{event.title}</button>)}
+              {filteredEvents.filter((event) => event.date === day.date && event.isAllDay).map((event) => <button type="button" key={event.id} onClick={() => setSelectedEvent(event)} className="w-full rounded-lg bg-brand-50 p-2 text-left text-xs font-semibold text-slate-800"><span className="block truncate">{event.title}</span>{event.taskStatus && <StatusPill status={event.taskStatus} label={event.taskStatus.replace(/_/g, ' ')} className="mt-1 text-[10px]" />}</button>)}
             </div>)}
           </div>
           {hours.map((hr, idx) => (
@@ -343,8 +345,9 @@ export const CalendarView: React.FC = () => {
                   className="p-4 rounded-2xl border shadow-xs flex items-center justify-between cursor-pointer hover:brightness-95"
                 >
                   <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: group.color }}>{group.label}</span>
+                      {evt.taskStatus && <StatusPill status={evt.taskStatus} label={evt.taskStatus.replace(/_/g, ' ')} />}
                       <span className="text-xs font-bold text-slate-500">{eventTime(evt)}</span>
                     </div>
                     <h4 className="text-sm font-bold text-slate-900">{evt.title}</h4>
@@ -401,6 +404,7 @@ export const CalendarView: React.FC = () => {
                       </span>
                       <span className="text-xs text-slate-400 font-medium">{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}</span>
                     </div>
+                    {evt.taskStatus && <StatusPill status={evt.taskStatus} label={evt.taskStatus.replace(/_/g, ' ')} />}
                     <h5 className="text-xs font-bold text-slate-800 truncate">{evt.title}</h5>
                     <p className="text-xs text-slate-400 truncate">{new Date(`${evt.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
                   </button>

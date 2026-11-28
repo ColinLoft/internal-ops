@@ -7,6 +7,7 @@ import { supabase } from '../../lib/supabase';
 import { field } from '../work/EntityPanels';
 import { GrantImport } from './GrantImport';
 import { StatusPill } from '../common/StatusPill';
+import { DataTable, type DataTableColumn } from '../common/DataTable';
 import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, stageLabel, typeLabel, nextGrantDate, dueTone, daysFromNow, stageTone } from './grantShared';
 
 type Template = { id: string; title: string; description: string | null; days_after_award: number; priority: string; assign_to: string; enabled: boolean; position: number };
@@ -34,12 +35,36 @@ export const GrantsPage: React.FC = () => {
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const consumeCreateCommand = () => {
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has('newGrant')) return;
+      setCreating(true);
+      url.searchParams.delete('newGrant');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    };
+    consumeCreateCommand();
+    window.addEventListener('popstate', consumeCreateCommand);
+    return () => window.removeEventListener('popstate', consumeCreateCommand);
+  }, []);
 
   const shown = useMemo(() => grants.filter((grant) => (stage === 'all' || (stage === 'open' ? !['closed', 'declined'].includes(grant.stage) : grant.stage === stage)) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query]);
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Unassigned';
   const exportCsv = () => downloadCsv('grants.csv', [['Name', 'Funder', 'Stage', 'Requested', 'Awarded', 'Type', 'Product', 'Source', 'Secured by', 'Submitted', 'Decision', 'Next date', 'Next action'], ...shown.map((g) => [g.name, g.funder_name, stageLabel(g.stage), g.amount_requested, g.amount_awarded, typeLabel(g.grant_type), g.in_kind_awarded || g.in_kind_requested, g.source, userName(g.secured_by_id), g.application_submitted_at, g.decision_at, nextGrantDate(g), g.next_action])]);
   const canConfigure = ['admin', 'coordinator'].includes(currentUser.systemRole);
+  const columns: DataTableColumn<Grant>[] = [
+    { id: 'grant', label: 'Grant / funder', sortValue: (grant) => grant.name, cell: (grant) => <a href={`/company/grants/${grant.id}`} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); goTo(`/company/grants/${grant.id}`); } }} className="rounded text-sm text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2"><span className="block font-semibold">{grant.name}</span><span className="mt-1 block text-xs text-slate-500">{grant.funder_name || 'No funder'}</span></a> },
+    { id: 'stage', label: 'Status', sortValue: (grant) => stageLabel(grant.stage), cell: (grant) => <CustomSelect aria-label={`Status for ${grant.name}`} value={grant.stage} disabled={updating === grant.id} onChange={(event) => void changeStage(grant.id, event.target.value)} className={`workspace-control w-full ${stageTone(grant.stage)}`}>{!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}{GRANT_STAGES.map(([value, title]) => <option key={value} value={value}>{title}</option>)}</CustomSelect> },
+    { id: 'amount', label: 'Amount', align: 'right', sortValue: (grant) => grant.amount_awarded ?? grant.amount_requested, cell: (grant) => <span className="tabular-nums text-slate-900">{grant.grant_type === 'product' ? '—' : money(grant.amount_awarded ?? grant.amount_requested)}</span> },
+    { id: 'product', label: 'Product / in-kind', sortValue: (grant) => grant.in_kind_awarded || grant.in_kind_requested, cell: (grant) => <span className="text-slate-700">{grant.grant_type === 'money' ? '—' : grant.in_kind_awarded || grant.in_kind_requested || '—'}</span> },
+    { id: 'nextDate', label: 'Next date', sortValue: nextGrantDate, cell: (grant) => {
+      const dueDate = nextGrantDate(grant);
+      const overdue = (daysFromNow(dueDate) ?? 0) < 0;
+      return <span className={dueTone(dueDate)}>{dueDate ? new Date(`${dueDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}{overdue && <StatusPill status="overdue" className="ml-1 align-middle" />}</span>;
+    } },
+    { id: 'nextAction', label: 'Next action', sortValue: (grant) => grant.next_action, cell: (grant) => <span className="text-slate-700">{grant.next_action || '—'}</span> },
+  ];
   const changeStage = async (id: string, value: string) => {
     setUpdating(id); setError('');
     const { error: saveError } = await supabase.from('grants').update({ stage: value }).eq('id', id).select('id').single();
@@ -76,27 +101,20 @@ export const GrantsPage: React.FC = () => {
         </div>
         <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>
         {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : shown.length ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="hidden grid-cols-[minmax(0,2fr)_140px_100px_minmax(0,1.3fr)_110px_minmax(0,1.3fr)] gap-4 px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Amount</span><span>Product / in-kind</span><span>Next date</span><span>Next action</span></div>
-            <ul className="divide-y divide-slate-100">{shown.map((grant) => {
+          <>
+            <div className="hidden lg:block"><DataTable rows={shown} columns={columns} getRowId={(grant) => grant.id} ariaLabel="Grant pipeline" initialSort={{ id: 'nextDate', direction: 'asc' }} rowClassName={(grant) => (daysFromNow(nextGrantDate(grant)) ?? 0) < 0 ? 'bg-rose-50' : ''} /></div>
+            <ul className="space-y-2 lg:hidden">{shown.map((grant) => {
               const dueDate = nextGrantDate(grant);
               const overdue = (daysFromNow(dueDate) ?? 0) < 0;
-              return (
-              <li key={grant.id} data-overdue={overdue || undefined} className={`grid grid-cols-[minmax(124px,1fr)_minmax(0,2fr)] items-center gap-3 border-l-2 border-transparent p-4 lg:grid-cols-[minmax(0,2fr)_140px_100px_minmax(0,1.3fr)_110px_minmax(0,1.3fr)] lg:gap-4 ${overdue ? 'border-l-rose-500 bg-rose-50' : ''}`}>
-                <a href={`/company/grants/${grant.id}`} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); goTo(`/company/grants/${grant.id}`); } }} className="col-span-2 min-w-0 rounded text-sm text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2 lg:col-span-1">
-                  <span className="block font-semibold">{grant.name}</span><span className="mt-1 block text-sm text-slate-500">{grant.funder_name || 'No funder'}</span>
-                </a>
-                <CustomSelect aria-label={`Status for ${grant.name}`} value={grant.stage} disabled={updating === grant.id} onChange={(event) => void changeStage(grant.id, event.target.value)} className={`workspace-control w-full ${stageTone(grant.stage)}`}>
-                  {!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}
-                  {GRANT_STAGES.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
-                </CustomSelect>
-                <p data-column="amount" className="text-right text-sm tabular-nums text-slate-900"><span className="sr-only lg:hidden">Amount </span>{grant.grant_type === 'product' ? '—' : money(grant.amount_awarded ?? grant.amount_requested)}</p>
-                <p data-column="product" className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Product / in-kind </span>{grant.grant_type === 'money' ? '—' : grant.in_kind_awarded || grant.in_kind_requested || '—'}</p>
-                <p className={`text-sm ${dueTone(dueDate)}`}><span className="sr-only lg:hidden">Next date </span>{dueDate ? new Date(`${dueDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}{overdue && <StatusPill status="overdue" className="ml-1 align-middle" />}</p>
-                <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Next action </span>{grant.next_action || '—'}</p>
-              </li>
-            );})}</ul>
-          </div>
+              return <li key={grant.id} data-overdue={overdue || undefined} className={`rounded-lg border border-slate-100 bg-white p-3 ${overdue ? 'border-rose-100 bg-rose-50' : ''}`}>
+                <a href={`/company/grants/${grant.id}`} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); goTo(`/company/grants/${grant.id}`); } }} className="block rounded text-sm font-semibold text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2">{grant.name}<span className="mt-0.5 block text-xs font-normal text-slate-500">{grant.funder_name || 'No funder'}</span></a>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2"><StatusPill status={grant.stage} label={stageLabel(grant.stage)} /><span data-column="amount" className="text-sm tabular-nums text-slate-900">{grant.grant_type === 'product' ? '—' : money(grant.amount_awarded ?? grant.amount_requested)}</span></div>
+                {grant.grant_type !== 'money' && <p data-column="product" className="mt-2 text-xs text-slate-700">Product / in-kind: {grant.in_kind_awarded || grant.in_kind_requested || '—'}</p>}
+                <p className={`mt-2 text-xs ${dueTone(dueDate)}`}>Next date: {dueDate ? new Date(`${dueDate}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}{overdue && <StatusPill status="overdue" className="ml-1 align-middle" />}</p>
+                {grant.next_action && <p className="mt-1 text-xs text-slate-700">{grant.next_action}</p>}
+              </li>;
+            })}</ul>
+          </>
         ) : <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">{grants.length ? 'No grants match your filters.' : 'No grants yet. Add the first funder you are pursuing.'}</div>}
       </div>
       {creating && <NewGrantModal userId={currentUser.id} onClose={() => setCreating(false)} onCreated={(id) => goTo(`/company/grants/${id}`)} />}

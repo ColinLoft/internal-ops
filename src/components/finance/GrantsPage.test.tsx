@@ -22,6 +22,7 @@ describe('simple grant tracker', () => {
   let host: HTMLDivElement; let root: Root;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    window.history.replaceState({}, '', '/company/grants');
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -41,6 +42,12 @@ describe('simple grant tracker', () => {
     expect(dialog.textContent).toContain('Next date');
     expect(dialog.querySelector('input[type="date"]')?.closest('details')).toBeNull();
     expect(dialog.querySelector('input[type="email"]')?.closest('details')?.open).toBe(false);
+  });
+  it('opens the creation form from the command-bar route and clears its query flag', async () => {
+    window.history.replaceState({}, '', '/company/grants?newGrant=1');
+    await act(async () => root.render(<GrantsPage />));
+    expect(host.querySelector('[role="dialog"]')?.textContent).toContain('New grant');
+    expect(window.location.search).toBe('');
   });
   it('keeps in-kind descriptions out of the numeric amount column', async () => {
     await act(async () => root.render(<GrantsPage />));
