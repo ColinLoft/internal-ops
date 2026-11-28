@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronDown, LogOut, Flame, Network, Bell, X, Landmark, Package,
+  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronDown, LogOut, Flame, Network, Bell, X, Landmark, Package, Plane,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAllAppAccess } from '../../lib/useAppAccess';
@@ -18,7 +18,8 @@ const dailyItems: NavItem[] = [
   { id: 'customers', label: 'Companies', icon: Building2, path: '/customers/organizations', access: 'customers' },
   { id: 'programs', label: 'Tasks', icon: FolderKanban, path: '/programs/tasks' },
   { id: 'calendar', label: 'Calendar', icon: CalendarIcon, path: '/calendar' },
-  { id: 'wildfire', label: 'Inventory', icon: Package, path: '/wildfire/catalog', access: 'wildfire' },
+  { id: 'engineering', label: 'Inventory', icon: Package, path: '/engineering/hardware/inventory', access: 'engineering' },
+  { id: 'engineering', label: 'Hardware', icon: Plane, path: '/engineering/hardware/flights', access: 'engineering' },
 ];
 const moreItems: NavItem[] = [
   { id: 'messages', label: 'Messages', icon: MessageSquare, path: '/messages' },
@@ -30,7 +31,7 @@ const moreItems: NavItem[] = [
   { id: 'wildfire', label: 'Wildfire operations', icon: Flame, access: 'wildfire' },
 ];
 
-const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin: 'systems', systems: 'systems', wildfire: 'wildfire' };
+const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin: 'systems', systems: 'systems', wildfire: 'wildfire', engineering: 'engineering' };
 
 interface SidebarProps {
   isMobileOpen?: boolean;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { useAppAccess } from '../../lib/useAppAccess';
 import { useRecordSearch } from '../../lib/useRecordSearch';
 
 type SearchAction = {
@@ -24,6 +25,7 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
   } = useWorkspace();
   const query = searchQuery.trim().toLowerCase();
   const recordHits = useRecordSearch(searchQuery);
+  const { level: engineeringAccess, loaded: engineeringAccessLoaded } = useAppAccess('engineering');
   const [open, setOpen] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -38,6 +40,7 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
     { id: 'go-companies', type: 'Go to', title: 'Companies', detail: 'Customers and funders', keywords: 'customers crm organizations', onSelect: () => navigate('/customers/organizations') },
     { id: 'go-pipeline', type: 'Go to', title: 'Pipeline', detail: 'Grants and follow-ups', keywords: 'grants funding', onSelect: () => navigate('/company/grants') },
     { id: 'new-grant', type: 'Create', title: 'New grant', detail: 'Add a grant to the pipeline', keywords: 'add funding', onSelect: () => navigate('/company/grants?newGrant=1') },
+    { id: 'log-flight', type: 'Create', title: 'Log flight', detail: 'Record a flight or test against an airframe', keywords: 'aircraft hardware test', onSelect: () => navigate('/engineering/hardware/flights?newFlight=1') },
     { id: 'go-catalog', type: 'Go to', title: 'Product catalog', detail: 'Wildfire products and pricing', keywords: 'inventory products', onSelect: () => navigate('/wildfire/catalog') },
   ];
 
@@ -103,11 +106,12 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
   ] : [];
 
   const filteredCommands = commands.filter((command) =>
-    `${command.title} ${command.detail} ${command.keywords || ''}`.toLowerCase().includes(query)
+    (command.id !== 'log-flight' || (engineeringAccessLoaded && engineeringAccess >= 2))
+    && `${command.title} ${command.detail} ${command.keywords || ''}`.toLowerCase().includes(query)
   );
   const matchingResults = [...filteredCommands, ...workspaceResults];
   const perType = new Map<string, number>();
-  const searchResults = !query ? commands : matchingResults.filter((result) => {
+  const searchResults = !query ? filteredCommands : matchingResults.filter((result) => {
     const count = perType.get(result.type) ?? 0;
     perType.set(result.type, count + 1);
     return count < 4;

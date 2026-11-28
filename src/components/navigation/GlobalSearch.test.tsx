@@ -9,6 +9,7 @@ const mock = vi.hoisted(() => ({
   setActiveConversationId: vi.fn(),
   setActiveChannelId: vi.fn(),
   openUserProfile: vi.fn(),
+  engineeringAccess: 2,
 }));
 
 vi.mock('../../context/WorkspaceContext', () => ({
@@ -24,6 +25,9 @@ vi.mock('../../context/WorkspaceContext', () => ({
 }));
 
 vi.mock('../../lib/useRecordSearch', () => ({ useRecordSearch: () => [] }));
+vi.mock('../../lib/useAppAccess', () => ({
+  useAppAccess: () => ({ level: mock.engineeringAccess, loaded: true }),
+}));
 
 import { GlobalSearch } from './GlobalSearch';
 
@@ -34,6 +38,7 @@ describe('global command bar', () => {
   beforeEach(async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.clearAllMocks();
+    mock.engineeringAccess = 2;
     window.history.replaceState({}, '', '/home');
     container = document.createElement('div');
     document.body.append(container);
@@ -78,5 +83,20 @@ describe('global command bar', () => {
     await act(async () => command.click());
     expect(window.location.pathname).toBe('/company/grants');
     expect(window.location.search).toBe('?newGrant=1');
+  });
+
+  it('opens the flight log form from the command bar', async () => {
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })));
+    const command = [...container.querySelectorAll<HTMLButtonElement>('button[role="option"]')].find((button) => button.textContent?.includes('Log flight'))!;
+    await act(async () => command.click());
+    expect(window.location.pathname).toBe('/engineering/hardware/flights');
+    expect(window.location.search).toBe('?newFlight=1');
+  });
+
+  it('does not offer flight logging to users without engineering edit access', async () => {
+    mock.engineeringAccess = 1;
+    await act(async () => root.render(<GlobalSearch />));
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })));
+    expect([...container.querySelectorAll('button[role="option"]')].some((button) => button.textContent?.includes('Log flight'))).toBe(false);
   });
 });

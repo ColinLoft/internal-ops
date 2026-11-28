@@ -102,10 +102,15 @@ describe('permanent desktop navigation rail', () => {
     expect(daily.textContent).toContain('Tasks');
     expect(daily.textContent).toContain('Calendar');
     expect(daily.textContent).toContain('Inventory');
+    expect(daily.textContent).toContain('Hardware');
     expect(daily.textContent).not.toContain('Messages');
 
     await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Pipeline'))?.click());
     expect(window.location.pathname).toBe('/company/grants');
+    await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Inventory'))?.click());
+    expect(window.location.pathname).toBe('/engineering/hardware/inventory');
+    await act(async () => [...daily.querySelectorAll('button')].find((button) => button.textContent?.includes('Hardware'))?.click());
+    expect(window.location.pathname).toBe('/engineering/hardware/flights');
   });
 
   it('distinguishes systems monitoring from systems engineering in More', async () => {
