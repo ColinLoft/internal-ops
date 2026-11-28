@@ -93,6 +93,17 @@ describe('global command bar', () => {
     expect(window.location.search).toBe('?newFlight=1');
   });
 
+  it('does not offer retired Messages navigation', async () => {
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })));
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Search records or commands"]')!;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+    await act(async () => {
+      setter?.call(input, 'messages');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect([...container.querySelectorAll('button[role="option"]')].some((button) => button.textContent?.includes('Messages'))).toBe(false);
+  });
+
   it('does not offer flight logging to users without engineering edit access', async () => {
     mock.engineeringAccess = 1;
     await act(async () => root.render(<GlobalSearch />));

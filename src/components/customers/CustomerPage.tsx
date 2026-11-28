@@ -28,7 +28,6 @@ export const CustomerPage: React.FC = () => {
   const [orgs, setOrgs] = useState<CrmOrg[]>([]);
   const [contacts, setContacts] = useState<CrmContact[]>([]);
   const [items, setItems] = useState<CrmInteraction[]>([]);
-  const [deals, setDeals] = useState<CrmDeal[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(location.search).get('company'));
   const [contactId, setContactId] = useState<string | null>(() => new URLSearchParams(location.search).get('contact'));
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -59,16 +58,16 @@ export const CustomerPage: React.FC = () => {
           if (!result.data || result.data.length < 500) return rows;
         }
       };
-      const [o, c, i, d] = await Promise.all([
+      const [o, c, i] = await Promise.all([
         read<CrmOrg>('crm_organizations', 'name'), read<CrmContact>('crm_contacts', 'name'),
-        read<CrmInteraction>('crm_interactions', 'occurred_at'), read<CrmDeal>('crm_deals', 'created_at'),
+        read<CrmInteraction>('crm_interactions', 'occurred_at'),
       ]);
-      setOrgs(o); setContacts(c); setItems(i); setDeals(d); setError('');
+      setOrgs(o); setContacts(c); setItems(i); setError('');
     } catch (cause) {
       setError(userFacingError(cause, 'Company records could not be loaded. Apply the CRM migration and retry.'));
     } finally { setLoading(false); }
   }, [view]);
-  useLiveRefresh(load, ['crm_organizations', 'crm_contacts', 'crm_interactions', 'crm_deals']);
+  useLiveRefresh(load, ['crm_organizations', 'crm_contacts', 'crm_interactions']);
 
   const contactOrganizationId = contacts.find((contact) => contact.id === contactId)?.organization_id;
   useEffect(() => {
@@ -97,7 +96,7 @@ export const CustomerPage: React.FC = () => {
       {access.error && <p role="alert" className="p-4 text-sm text-rose-600">{access.error}</p>}
       {error && <div role="alert" className="flex items-center justify-between gap-3 bg-rose-50 p-4 text-sm text-rose-700">{error}<button type="button" onClick={() => void load()} className="underline">Retry</button></div>}
       {loading ? <p className="p-6 text-sm text-slate-500">Loading companies…</p> : <CustomerWorkspace
-        orgs={orgs} contacts={contacts} items={items} deals={deals} selectedId={selectedId} focusedContactId={contactId}
+        orgs={orgs} contacts={contacts} items={items} selectedId={selectedId} focusedContactId={contactId}
         onSelect={(id) => navigate(`/customers/organizations${id ? `?company=${encodeURIComponent(id)}` : ''}`)}
         canEdit={access.canEdit} canManage={access.canManage}
         onAdd={(kind, orgId) => setDialog({ kind, orgId })}

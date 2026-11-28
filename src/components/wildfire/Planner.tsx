@@ -10,7 +10,7 @@ const emptyPoints: Coordinates[] = [];
 export function Planner({ opportunities, properties, plans, placements, products, canEdit, selectedOpportunityId, onRefresh, onQuote }: {
   opportunities: Opportunity[]; properties: Property[]; plans: SitePlan[]; placements: Placement[];
   products: Product[]; canEdit: boolean; selectedOpportunityId: string;
-  onRefresh: () => Promise<void>; onQuote: (id: string) => void;
+  onRefresh: () => Promise<void>; onQuote?: (id: string) => void;
 }) {
   const { currentUser } = useWorkspace();
   const [opportunityId, setOpportunityId] = useState(selectedOpportunityId);
@@ -114,7 +114,7 @@ export function Planner({ opportunities, properties, plans, placements, products
     {property && <section className={surface}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div><h2 className="text-lg font-semibold text-slate-900">{property.label}</h2><p className="text-sm text-slate-500">{property.address || `${property.latitude}, ${property.longitude}`}</p><p className="mt-1 text-xs text-slate-500">{linkedOpportunity ? `For ${linkedOpportunity.prospect_name || linkedOpportunity.name}` : canEdit ? 'Choose a prospect below to link this site.' : 'Not linked to a prospect. Ask a Wildfire editor to link this site.'}</p></div>
-        <div className="flex flex-wrap gap-2">{canEdit && <button type="button" disabled={busy} className={secondary} onClick={newVersion}>New design version</button>}{plan && canEdit && <button type="button" disabled={busy} className={primary} onClick={() => void mutate(async () => {
+        <div className="flex flex-wrap gap-2">{canEdit && <button type="button" disabled={busy} className={secondary} onClick={newVersion}>New design version</button>}{plan && canEdit && onQuote && <button type="button" disabled={busy} className={primary} onClick={() => void mutate(async () => {
           if (!plan.opportunity_id) {
             if (!linkOpportunityId) throw new Error('Choose a prospect in "Link this site to a prospect" before creating a quote.');
             const { error: linkError } = await supabase.rpc('wildfire_link_site_plan', { p_site_plan_id: plan.id, p_opportunity_id: linkOpportunityId });
@@ -122,7 +122,7 @@ export function Planner({ opportunities, properties, plans, placements, products
           }
           const { data, error: quoteError } = await supabase.rpc('wildfire_create_quote_from_plan', { p_site_plan_id: plan.id });
           if (quoteError) throw new Error(quoteError.message);
-          onQuote(data);
+          onQuote?.(data);
         })}>Create quote from this plan</button>}</div>
       </div>
       {canEdit && !plan?.opportunity_id && <div className="mb-4 grid gap-2 sm:flex sm:flex-wrap sm:items-end">

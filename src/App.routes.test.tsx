@@ -67,6 +67,15 @@ describe('public workspace routes', () => {
     await view.cleanup();
   });
 
+  it('redirects retired workspace modules home on direct navigation', async () => {
+    session.isAuthenticated = true;
+    session.isAuthLoading = false;
+    const view = await renderAt('/customers/contracts/contract-id');
+    expect(window.location.pathname).toBe('/home');
+    expect(view.container.textContent).toContain('Home dashboard');
+    await view.cleanup();
+  });
+
   it('opens public forms before session loading and authentication', async () => {
     const view = await renderAt('/company/forms/respond/random-public-token');
     expect(view.container.textContent).toBe('Public form: random-public-token');
@@ -84,10 +93,9 @@ describe('public workspace routes', () => {
     await view.cleanup();
   });
 
-  it('redirects legacy form IDs to private migrated forms, not public responders', async () => {
+  it('redirects retired internal forms home, not to public responders', async () => {
     const view = await renderAt('/forms/legacy-id');
-    expect(window.location.pathname).toBe('/company/forms');
-    expect(window.location.search).toBe('?form=legacy-id');
+    expect(window.location.pathname).toBe('/home');
     expect(view.container.textContent).not.toContain('Public form');
     await view.cleanup();
   });

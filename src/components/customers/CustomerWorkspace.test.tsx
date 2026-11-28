@@ -27,7 +27,7 @@ describe('company CRM', () => {
   afterEach(async () => { await act(async () => root.unmount()); container.remove(); });
   const render = async (selectedId: string | null = null, focusedContactId?: string) => act(async () => root.render(<CustomerWorkspace
     orgs={orgs} contacts={[{ id: 'contact', organization_id: 'customer', name: 'Test contact', email: 'contact@example.org', phone: '123', role_title: 'Manager' }, { id: 'orphan', organization_id: null, name: 'Unlinked person', email: null, phone: null, role_title: null }]}
-    items={[]} deals={[{ id: 'deal', organization_id: 'customer', name: 'Test opportunity', amount: 0, currency: 'USD', stage: 'open', expected_close: null, notes: null, owner_id: 'me', created_at: '2026-01-01' }]}
+    items={[]}
     selectedId={selectedId} focusedContactId={focusedContactId} onSelect={mock.onSelect} canEdit canManage onAdd={mock.onAdd} onEdit={mock.onEdit} onRemove={mock.onRemove} onMutate={mock.mutate}
   />));
   const click = async (text: string) => {
@@ -46,23 +46,22 @@ describe('company CRM', () => {
     await click('Unlinked contacts (1)');
     expect(container.textContent).toContain('Unlinked person');
   });
-  it('nests editable contacts and opportunities under their company, including zero amounts', async () => {
+  it('keeps the pilot-only opportunities pipeline hidden from company workspaces', async () => {
     await render('customer');
     expect(container.textContent).toContain('Company contacts');
     expect(container.textContent).toContain('Test contact');
     expect(container.querySelector('a[href="mailto:contact@example.org"]')).not.toBeNull();
     await click('Add contact');
     expect(mock.onAdd).toHaveBeenCalledWith('contact', 'customer');
-    await click('Deals');
-    expect(container.textContent).toContain('Test opportunity');
-    expect(container.textContent).toContain('USD 0.00');
-    await click('Add opportunity');
-    expect(mock.onAdd).toHaveBeenCalledWith('deal', 'customer');
+    expect(container.textContent).not.toContain('Deals');
+    expect(container.textContent).not.toContain('Funding opportunities');
+    expect(container.textContent).not.toContain('Test opportunity');
+    expect(container.textContent).not.toContain('Add opportunity');
   });
   it('selects the matching relationship tab when opening a funder deep link', async () => {
     await render('funder');
     expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe('Funders');
-    expect(container.textContent).toContain('Funding opportunities');
+    expect(container.textContent).not.toContain('Funding opportunities');
   });
   it('opens unlinked contacts from search without requiring a company', async () => {
     await render(null, 'orphan');

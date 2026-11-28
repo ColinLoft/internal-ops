@@ -40,7 +40,6 @@ const InsightsPage = lazy(() => import('./components/insights/InsightsPage').the
 const ProgramsPage = lazy(() => import('./components/programs/ProgramsPage').then(module => ({ default: module.ProgramsPage })));
 const EngineeringPage = lazy(() => import('./components/engineering/EngineeringPage').then(module => ({ default: module.EngineeringPage })));
 const WildfirePage = lazy(() => import('./components/wildfire/WildfirePage').then(module => ({ default: module.WildfirePage })));
-const SystemsPage = lazy(() => import('./components/systems').then(module => ({ default: module.SystemsPage })));
 
 const PublicChatPage = lazy(async () => ({
   default: (await import('./components/support/PublicChatPage')).PublicChatPage,
@@ -174,7 +173,6 @@ const WorkspaceShell: React.FC = () => {
           {activeTab === 'insights' && <InsightsPage />}
           {activeTab === 'programs' && <ProgramsPage />}
           {activeTab === 'settings' && <SettingsPage />}
-          {activeTab === 'systems' && <SystemsPage />}
           {activeTab === 'engineering' && <EngineeringPage />}
           {activeTab === 'wildfire' && <WildfirePage />}
           {(['messages', 'channels', 'calendar'].includes(activeTab)) && (workspaceLoadError ? <section className="flex-1 p-6"><p role="alert" className="text-sm text-slate-400">{workspaceLoadError}</p><button type="button" className="mt-4 text-brand-500 underline" onClick={() => window.location.reload()}>Reload messages and calendar</button></section> : isWorkspaceLoading ? <div className="flex-1 p-6"><TableSkeleton /></div> : null)}

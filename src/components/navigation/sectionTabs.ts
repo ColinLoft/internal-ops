@@ -1,8 +1,7 @@
 import {
-  CheckSquare, Headset, House, Building2, BookOpen, BarChart3, ShieldCheck, UsersRound,
+  CheckSquare, House, Building2, BookOpen, BarChart3, UsersRound,
   Landmark, Target, FolderKanban, Code2, Cog, Cable, Network,
-  FileText, MapPin, Package, ClipboardList, Truck, Siren,
-  Calendar as CalendarIcon, type LucideIcon,
+  MapPin, Package, Siren, type LucideIcon,
 } from 'lucide-react';
 
 export interface SectionTab {
@@ -40,19 +39,14 @@ export const getSectionTabs = (activeTab: string, _routePath: string): SectionTa
     case 'customers':
       return [
         tab('Companies', 'Companies', Building2, '/customers/organizations', ['/customers/companies', '/customers/contacts', '/customers']),
-        tab('Contracts', 'Contracts', FileText, '/customers/contracts'),
-        tab('Support', 'Support', Headset, '/customers/support', ['/help']),
       ];
     case 'company':
       return [
-        tab('Forms', 'Forms', ClipboardList, '/company/forms', ['/company', '/company/ideas']),
         tab('Grants', 'Grants', Landmark, '/company/grants', undefined, 'finance'),
         tab('Donors', 'Donors', UsersRound, '/company/donors', undefined, 'finance'),
         tab('Decision log', 'Decisions', BookOpen, '/company/decisions', undefined, 'programs'),
         tab('Find Grants', 'Find', Target, '/company/find-grants', ['/company/prospects'], 'finance'),
         tab('Grant Resources', 'Library', BookOpen, '/company/resources', undefined, 'finance'),
-        tab('Marketing', 'Marketing', CalendarIcon, '/company/marketing', ['/company/calendar'], 'gtm'),
-        tab('Website', 'Website', ShieldCheck, '/company/website', ['/company/policies'], 'legal'),
       ];
     case 'engineering':
       return [
@@ -60,14 +54,10 @@ export const getSectionTabs = (activeTab: string, _routePath: string): SectionTa
         tab('Mechanical', 'Mechanical', Cog, '/engineering/mechanical'),
         tab('Electrical', 'Electrical', Cable, '/engineering/electrical'),
         tab('Systems engineering', 'Sys eng', Network, '/engineering/systems'),
-        tab('Review', 'Review', ShieldCheck, '/engineering/review'),
       ];
     case 'wildfire':
       return [
-        tab('Opportunities', 'Opportunities', Target, '/wildfire/opportunities', ['/wildfire', '/wildfire/overview']),
         tab('Site planner', 'Planner', MapPin, '/wildfire/site-planner'),
-        tab('Quotes & proposals', 'Quotes', FileText, '/wildfire/quotes', ['/wildfire/proposals']),
-        tab('Deployments', 'Deployments', Truck, '/wildfire/deployments'),
         tab('Product catalog', 'Catalog', Package, '/wildfire/catalog'),
         tab('System alerts', 'Alerts', Siren, '/wildfire/alerts'),
       ];

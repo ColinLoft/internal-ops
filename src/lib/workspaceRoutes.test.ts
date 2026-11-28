@@ -9,12 +9,11 @@ describe('workspace detail routes', () => {
     expect(workspaceTabFromPath('/programs/calendar')).toBe('calendar');
     expect(workspaceTabFromPath('/products/software')).toBe('engineering');
   });
-  it('accepts project, review, large task, and grant detail links', () => {
+  it('accepts active project, task, and grant detail links', () => {
     for (const path of [
       '/engineering/software/project-id', '/engineering/mechanical/project-id',
       '/engineering/electrical/project-id', '/engineering/systems/project-id',
-      '/engineering/review/review-id', '/programs/task/task-id',
-      '/company/grants/grant-id', '/customers/contracts/contract-id', '/systems',
+      '/programs/task/task-id', '/company/grants/grant-id',
     ]) expect(isKnownWorkspacePath(path), path).toBe(true);
   });
 
@@ -31,18 +30,30 @@ describe('legacy workspace redirects', () => {
     expect(legacyWorkspaceRedirect('/programs/calendar/')).toBe('/calendar');
     expect(legacyWorkspaceRedirect('/products')).toBe('/engineering/software');
     expect(legacyWorkspaceRedirect('/products/hardware/p1', '?tab=notes')).toBe('/engineering/hardware/p1?tab=notes');
-    expect(legacyWorkspaceRedirect('/wildfire/overview')).toBe('/wildfire/opportunities');
-    expect(legacyWorkspaceRedirect('/wildfire/requests')).toBe('/customers/support');
-    expect(legacyWorkspaceRedirect('/forms/f1')).toBe('/company/forms?form=f1');
-    expect(legacyWorkspaceRedirect('/company/ideas')).toBe('/company/forms');
-    expect(legacyWorkspaceRedirect('/company')).toBe('/company/forms');
     expect(legacyWorkspaceRedirect('/customers/contacts', '?contact=c1')).toBe('/customers/organizations?contact=c1');
     expect(legacyWorkspaceRedirect('/customers/companies', '?company=o1')).toBe('/customers/organizations?company=o1');
+  });
+
+  it.each([
+    '/messages', '/channels', '/customers/support', '/customers/contracts/contract-id',
+    '/customers/opportunities', '/help', '/company', '/company/forms', '/forms/legacy-id',
+    '/company/marketing', '/company/calendar', '/company/website', '/company/contracts',
+    '/systems', '/engineering/review/review-id', '/wildfire', '/wildfire/overview',
+    '/wildfire/requests', '/wildfire/opportunities', '/wildfire/quotes/quote-id',
+    '/wildfire/proposals', '/wildfire/deployments/deployment-id',
+  ])('redirects retired or pilot-only route %s home', (path) => {
+    expect(legacyWorkspaceRedirect(path)).toBe('/home');
+  });
+
+  it('keeps public form responses available while retiring the internal Forms module', () => {
+    expect(legacyWorkspaceRedirect('/company/forms/respond/public-token')).toBeNull();
   });
 
   it('leaves current routes alone', () => {
     expect(legacyWorkspaceRedirect('/programs/tasks')).toBeNull();
     expect(legacyWorkspaceRedirect('/calendar')).toBeNull();
     expect(legacyWorkspaceRedirect('/engineering/software')).toBeNull();
+    expect(legacyWorkspaceRedirect('/company/grants')).toBeNull();
+    expect(legacyWorkspaceRedirect('/wildfire/catalog')).toBeNull();
   });
 });

@@ -23,6 +23,7 @@ describe('mobile primary navigation', () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     mock.activeTab = 'company';
     mock.setActiveTab.mockClear();
+    window.history.replaceState({}, '', '/company/grants');
     container = document.createElement('div');
     document.body.append(container);
     root = createRoot(container);
@@ -32,20 +33,20 @@ describe('mobile primary navigation', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    window.history.replaceState({}, '', '/');
   });
 
   it('keeps global destinations stable and marks the More menu for secondary sections', async () => {
     const nav = container.querySelector('[aria-label="Main"]')!;
     const buttons = [...nav.querySelectorAll('button')];
     expect(buttons.map((button) => button.textContent?.trim().replace(/\s*\d+$/, ''))).toEqual([
-      'Home', 'Messages', 'Tasks', 'Calendar', 'More',
+      'Home', 'Pipeline', 'Tasks', 'Calendar', 'More',
     ]);
-    expect(buttons[buttons.length - 1]?.classList.contains('is-current-section')).toBe(true);
+    expect(buttons[1]?.getAttribute('aria-current')).toBe('page');
+    expect(buttons[buttons.length - 1]?.classList.contains('is-current-section')).toBe(false);
 
-    mock.activeTab = 'messages';
-    await act(async () => root.render(<MobileTabBar isMenuOpen={false} onToggleMenu={vi.fn()} />));
-    const messages = [...nav.querySelectorAll('button')].find((button) => button.textContent?.includes('Messages'))!;
-    expect(messages.getAttribute('aria-current')).toBe('page');
-    expect(nav.querySelector('.is-current-section')).toBeNull();
+    await act(async () => buttons[2]?.click());
+    expect(window.location.pathname).toBe('/programs/tasks');
+    expect(mock.setActiveTab).not.toHaveBeenCalled();
   });
 });

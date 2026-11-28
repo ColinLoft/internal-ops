@@ -113,13 +113,24 @@ describe('permanent desktop navigation rail', () => {
     expect(window.location.pathname).toBe('/engineering/hardware/flights');
   });
 
-  it('distinguishes systems monitoring from systems engineering in More', async () => {
+  it('hides retired modules while keeping active engineering destinations in More', async () => {
     const more = [...rail().querySelectorAll('button')].find((button) => button.textContent?.trim() === 'More')!;
     await act(async () => more.click());
-    expect(rail().textContent).toContain('Systems monitoring');
+    expect(rail().textContent).not.toContain('Messages');
+    expect(rail().textContent).not.toContain('Systems monitoring');
+    expect(rail().textContent).not.toContain('Contracts');
+    expect(rail().textContent).not.toContain('Support');
+    expect(rail().textContent).not.toContain('Forms');
+    expect(rail().textContent).not.toContain('Marketing');
+    expect(rail().textContent).not.toContain('Website');
+    expect(rail().textContent).not.toContain('Review');
+    expect(rail().textContent).not.toContain('Quotes');
+    expect(rail().textContent).not.toContain('Deployments');
     await act(async () => [...rail().querySelectorAll('button')].find((button) => button.textContent?.includes('Engineering'))?.click());
     expect(mock.setActiveTab).toHaveBeenCalledWith('engineering');
     expect(getSectionTabs('engineering', '')?.some((page) => page.label === 'Systems engineering')).toBe(true);
+    expect(getSectionTabs('wildfire', '')?.map((page) => page.label)).toEqual(['Site planner', 'Product catalog', 'System alerts']);
+    expect(getSectionTabs('company', '')?.some((page) => page.label === 'Grants')).toBe(true);
   });
 
   it('keeps notification actions and dismisses the popover after navigation', async () => {

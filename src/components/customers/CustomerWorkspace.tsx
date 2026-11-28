@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Mail, Plus, Search } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Plus, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -15,7 +15,7 @@ export type CrmInteraction = { id: string; organization_id: string | null; conta
 export type CrmDeal = { id: string; organization_id: string; name: string; amount: number | null; currency: string; stage: string; expected_close: string | null; notes: string | null; owner_id: string | null; created_at: string };
 type Kind = 'org' | 'contact' | 'interaction' | 'deal';
 type RecordRow = CrmOrg | CrmContact | CrmInteraction | CrmDeal;
-type LinkedRecord = { id: string; title: string; status: string; path: string; at?: string; preview?: string | null };
+type LinkedRecord = { id: string; title: string; status: string; path: string };
 const fmt = (date: string) => new Date(date).toLocaleDateString();
 const button = 'workspace-control inline-flex items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 const panel = 'workspace-panel rounded-xl border border-slate-200 bg-white';
@@ -26,21 +26,19 @@ const websiteUrl = (value: string) => {
 };
 
 interface Props {
-  orgs: CrmOrg[]; contacts: CrmContact[]; items: CrmInteraction[]; deals: CrmDeal[];
+  orgs: CrmOrg[]; contacts: CrmContact[]; items: CrmInteraction[];
   selectedId: string | null; focusedContactId?: string | null; onSelect: (id: string | null) => void; canEdit: boolean; canManage: boolean;
   onAdd: (kind: Kind, orgId?: string) => void; onEdit: (kind: Kind, row: RecordRow) => void;
   onRemove: (kind: Kind, row: { id: string; name?: string }) => void;
   onMutate: (operation: PromiseLike<{ error: { message: string } | null }>) => Promise<boolean>;
 }
 
-export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deals, selectedId, focusedContactId, onSelect, canEdit, canManage, onAdd, onEdit, onRemove, onMutate }) => {
+export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, selectedId, focusedContactId, onSelect, canEdit, canManage, onAdd, onEdit, onRemove, onMutate }) => {
   const { currentUser, users } = useWorkspace();
-  const supportAccess = useAppAccess('support');
   const financeAccess = useAppAccess('finance');
-  const wildfireAccess = useAppAccess('wildfire');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'customer' | 'funder'>('customer');
-  const [section, setSection] = useState<'activity' | 'contacts' | 'opportunities' | 'records'>('contacts');
+  const [section, setSection] = useState<'activity' | 'contacts' | 'records'>('contacts');
   const [linked, setLinked] = useState<LinkedRecord[]>([]);
   const [linkedError, setLinkedError] = useState('');
   const [linkedLoading, setLinkedLoading] = useState(false);
@@ -63,7 +61,6 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
   const contactIds = new Set(orgContacts.map((contact) => contact.id));
   const history = items.filter((item) => item.organization_id === selectedId || !!item.contact_id && contactIds.has(item.contact_id)).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   const openFollowUps = history.filter((item) => item.follow_up_at && !item.follow_up_done).sort((a, b) => a.follow_up_at!.localeCompare(b.follow_up_at!));
-  const companyDeals = deals.filter((deal) => deal.organization_id === selectedId);
   const person = (id?: string | null) => users.find((user) => user.id === id)?.name || 'Unassigned';
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -94,30 +91,10 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
     void (async () => {
       try {
         const records: LinkedRecord[] = [];
-        const contracts = await supabase.from('customer_contracts').select('id,name,status').eq('organization_id', org.id).order('updated_at', { ascending: false });
-        if (contracts.error) throw contracts.error;
-        records.push(...(contracts.data || []).map((row) => ({ id: `contract-${row.id}`, title: row.name, status: row.status, path: `/customers/contracts?contract=${row.id}` })));
         if (financeAccess.canView) {
           const grants = await supabase.from('grants').select('id,name,stage').eq('funder_org_id', org.id);
           if (grants.error) throw grants.error;
           records.push(...(grants.data || []).map((row) => ({ id: `grant-${row.id}`, title: row.name, status: row.stage, path: `/company/grants/${row.id}` })));
-        }
-        if (supportAccess.canView) {
-          const contactResult = orgContacts.length ? await supabase.from('support_customers').select('id').in('crm_contact_id', orgContacts.map((row) => row.id)) : { data: [], error: null };
-          if (contactResult.error) throw contactResult.error;
-          const byOrg = await supabase.from('support_customers').select('id').ilike('organization', org.name.replace(/[\\%_]/g, (char) => `\\${char}`));
-          if (byOrg.error) throw byOrg.error;
-          const ids = [...new Set([...(contactResult.data || []), ...(byOrg.data || [])].map((row) => row.id))];
-          if (ids.length) {
-            const conversations = await supabase.from('support_conversations').select('id,subject,status,last_message_at,last_message_preview').in('customer_id', ids).order('last_message_at', { ascending: false });
-            if (conversations.error) throw conversations.error;
-            records.push(...(conversations.data || []).map((row) => ({ id: `support-${row.id}`, title: row.subject, status: row.status, path: `/customers/support?conversation=${row.id}`, at: row.last_message_at, preview: row.last_message_preview })));
-          }
-        }
-        if (wildfireAccess.canView) {
-          const opportunities = await supabase.from('wildfire_opportunities').select('id,name,stage').eq('organization_id', org.id);
-          if (opportunities.error) throw opportunities.error;
-          records.push(...(opportunities.data || []).map((row) => ({ id: `wildfire-${row.id}`, title: row.name, status: row.stage, path: '/wildfire/opportunities' })));
         }
         if (active) setLinked(records);
       } catch (cause) {
@@ -125,7 +102,7 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
       } finally { if (active) setLinkedLoading(false); }
     })();
     return () => { active = false; };
-  }, [org, contacts, financeAccess.canView, supportAccess.canView, wildfireAccess.canView]);
+  }, [org, financeAccess.canView]);
 
   const selectCompany = (id: string) => {
     onSelect(id); setUnlinked(false);
@@ -221,24 +198,20 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
                     <p className="mt-1 text-xs text-slate-500"><StatusPill status={item.kind} label={label(item.kind)} className="mr-1 align-middle" />{fmt(item.occurred_at)} · {person(item.owner_id)}{item.contact_id ? ` · ${contacts.find((contact) => contact.id === item.contact_id)?.name || 'Contact'}` : ''}</p>
                     {item.body && <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{item.body}</p>}
                   </article>)}
-                  {linked.filter((record) => record.at).slice(0, 4).map((record) => <button key={record.id} type="button" className="block w-full border-l-2 border-slate-200 pl-3 text-left" onClick={() => navigate(record.path)}><span className="block text-sm font-medium text-slate-900">{record.title}</span><span className="mt-1 block text-xs text-slate-500">Support · {fmt(record.at!)} · <StatusPill status={record.status} className="align-middle" /></span>{record.preview && <span className="mt-1 block text-sm text-slate-600">{record.preview}</span>}</button>)}
-                  {!history.length && !linked.some((record) => record.at) && <p className="text-sm text-slate-500">No activity recorded yet.</p>}
-                  {linkedLoading && <p className="text-xs text-slate-500">Checking linked activity…</p>}
+                  {!history.length && <p className="text-sm text-slate-500">No activity recorded yet.</p>}
                   {section === 'records' && linkedError && <p role="alert" className="text-sm text-rose-600">{linkedError}</p>}
                 </section>
               </div>
-              <nav className="flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Company details">{([['contacts', 'Company contacts'], ['activity', 'All activity'], ['opportunities', org.category === 'funder' ? 'Funding opportunities' : 'Deals'], ['records', 'Linked records']] as const).map(([key, title]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)} className={`min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium ${section === key ? 'border-brand-500 text-brand-600' : 'border-transparent text-slate-500'}`}>{title}</button>)}</nav>
+              <nav className="flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Company details">{([['contacts', 'Company contacts'], ['activity', 'All activity'], ['records', 'Linked records']] as const).map(([key, title]) => <button key={key} type="button" aria-pressed={section === key} onClick={() => setSection(key)} className={`min-h-11 shrink-0 border-b-2 px-3 text-sm font-medium ${section === key ? 'border-brand-500 text-brand-600' : 'border-transparent text-slate-500'}`}>{title}</button>)}</nav>
               {section === 'contacts' && <section className="space-y-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Company contacts</h3>{canEdit && <button type="button" className={button} onClick={() => onAdd('contact', org.id)}><Plus className="h-4 w-4" />Add contact</button>}</div><div className="grid gap-4 xl:grid-cols-2">{orgContacts.map(contactCard)}</div>{!orgContacts.length && <p className="text-sm text-slate-500">No company contacts yet.</p>}</section>}
-              {section === 'opportunities' && <section className="space-y-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{org.category === 'funder' ? 'Funding opportunities' : 'Deals'}</h3>{canEdit && <button type="button" className={button} onClick={() => onAdd('deal', org.id)}><Plus className="h-4 w-4" />Add opportunity</button>}</div>{companyDeals.map((deal) => <article key={deal.id} className={`${panel} space-y-2`}><div className="flex flex-wrap justify-between gap-3"><h4 className="font-semibold">{deal.name}</h4>{actions('deal', deal)}</div><p className="text-sm text-slate-700">{deal.amount == null ? 'Amount not set' : `${deal.currency} ${Number(deal.amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`} · {label(deal.stage)}{deal.expected_close ? ` · ${fmt(`${deal.expected_close}T12:00:00`)}` : ''}</p><p className="text-xs text-slate-500">Owner: {person(deal.owner_id)}</p>{deal.notes && <p className="whitespace-pre-wrap text-sm text-slate-500">{deal.notes}</p>}</article>)}{!companyDeals.length && <p className="text-sm text-slate-500">No opportunities tracked yet.</p>}</section>}
               {section === 'activity' && <section className="space-y-4"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">Activity</h3>{canEdit && <button type="button" className={button} onClick={() => onAdd('interaction', org.id)}><Plus className="h-4 w-4" />Log activity</button>}</div>
                 {canEdit && <form className={`${panel} flex flex-wrap gap-3`} onSubmit={async (event) => { event.preventDefault(); if (!note.trim() || savingNote) return; setSavingNote(true); try { if (await onMutate(supabase.from('crm_interactions').insert({ organization_id: org.id, kind: 'note', subject: note.trim().split('\n')[0].slice(0, 80), body: note.trim(), owner_id: currentUser.id }).select('id').single())) setNote(''); } finally { setSavingNote(false); } }}><textarea aria-label="Internal note" required rows={2} value={note} onChange={(event) => setNote(event.target.value)} placeholder="Add a note…" className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white p-3 text-sm" /><button type="submit" disabled={!note.trim() || savingNote} className={`${button} self-end`}>{savingNote ? 'Saving…' : 'Add note'}</button></form>}
                 {history.map((item) => <article key={item.id} className={`${panel} space-y-2`}><div className="flex flex-wrap justify-between gap-2"><h4 className="font-medium text-slate-900">{item.subject}</h4>{actions('interaction', item)}</div><p className="text-xs capitalize text-slate-500">{label(item.kind)} · {fmt(item.occurred_at)} · {person(item.owner_id)}{item.contact_id ? ` · ${contacts.find((contact) => contact.id === item.contact_id)?.name || 'Contact'}` : ''}</p>{item.body && <p className="whitespace-pre-wrap text-sm text-slate-700">{item.body}</p>}</article>)}
-                {linked.filter((record) => record.at).map((record) => <button key={record.id} type="button" className={`${panel} block w-full space-y-2 text-left hover:bg-slate-50`} onClick={() => navigate(record.path)}><span className="flex items-center gap-2 font-medium"><Mail className="h-4 w-4" />{record.title}</span><span className="block text-xs text-slate-500">Support · {fmt(record.at!)} · {record.status}</span>{record.preview && <span className="block text-sm text-slate-600">{record.preview}</span>}</button>)}
-                {!history.length && !linked.some((record) => record.at) && <p className="text-sm text-slate-500">No activity yet.</p>}
+                {!history.length && <p className="text-sm text-slate-500">No activity yet.</p>}
               </section>}
               {(section === 'records' || section === 'activity') && linkedError && <p role="alert" className="text-sm text-rose-600">{linkedError}</p>}
               {section === 'records' && <>
-                <section className="space-y-3"><h3 className="font-semibold">Contracts, support, and grants</h3>{linkedLoading ? <p className="text-sm text-slate-500">Loading linked records…</p> : linked.map((record) => <button key={record.id} type="button" onClick={() => navigate(record.path)} className={`${panel} flex w-full flex-wrap justify-between gap-2 text-left hover:bg-slate-50`}><span className="text-sm font-medium">{record.title}</span><span className="text-sm capitalize text-slate-500">{label(record.status)}</span></button>)}{!linkedLoading && !linkedError && !linked.length && <p className="text-sm text-slate-500">No linked records.</p>}</section>
+                <section className="space-y-3"><h3 className="font-semibold">Linked pipeline records</h3>{linkedLoading ? <p className="text-sm text-slate-500">Loading linked records…</p> : linked.map((record) => <button key={record.id} type="button" onClick={() => navigate(record.path)} className={`${panel} flex w-full flex-wrap justify-between gap-2 text-left hover:bg-slate-50`}><span className="text-sm font-medium">{record.title}</span><span className="text-sm capitalize text-slate-500">{label(record.status)}</span></button>)}{!linkedLoading && !linkedError && !linked.length && <p className="text-sm text-slate-500">No linked records.</p>}</section>
                 <LinksPanel entityType="company" entityId={org.id} canEdit={canEdit} />
               </>}
             </div>}

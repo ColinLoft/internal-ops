@@ -20,8 +20,7 @@ const navigate = (path: string) => {
 
 export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' }) => {
   const {
-    channels, conversations, messages, users, calendarEvents, searchQuery, setSearchQuery,
-    setActiveTab, setActiveConversationId, setActiveChannelId, openUserProfile,
+    users, calendarEvents, searchQuery, setSearchQuery, openUserProfile,
   } = useWorkspace();
   const query = searchQuery.trim().toLowerCase();
   const recordHits = useRecordSearch(searchQuery);
@@ -36,7 +35,6 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
     { id: 'go-tasks', type: 'Go to', title: 'Tasks', detail: 'Work in progress and due dates', keywords: 'programs work', onSelect: () => navigate('/programs/tasks') },
     { id: 'new-task', type: 'Create', title: 'New task', detail: 'Create a task', keywords: 'add task', onSelect: () => navigate('/programs/tasks?newTask=') },
     { id: 'go-calendar', type: 'Go to', title: 'Calendar', detail: 'Events and deadlines', keywords: 'schedule', onSelect: () => navigate('/calendar') },
-    { id: 'go-messages', type: 'Go to', title: 'Messages', detail: 'Channels and direct messages', keywords: 'chat inbox', onSelect: () => navigate('/messages') },
     { id: 'go-companies', type: 'Go to', title: 'Companies', detail: 'Customers and funders', keywords: 'customers crm organizations', onSelect: () => navigate('/customers/organizations') },
     { id: 'go-pipeline', type: 'Go to', title: 'Pipeline', detail: 'Grants and follow-ups', keywords: 'grants funding', onSelect: () => navigate('/company/grants') },
     { id: 'new-grant', type: 'Create', title: 'New grant', detail: 'Add a grant to the pipeline', keywords: 'add funding', onSelect: () => navigate('/company/grants?newGrant=1') },
@@ -45,33 +43,6 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
   ];
 
   const workspaceResults: SearchAction[] = query ? [
-    ...channels
-      .filter((channel) => `${channel.name} ${channel.description}`.toLowerCase().includes(query))
-      .map((channel) => ({
-        id: `channel-${channel.id}`, type: 'Channel', title: `#${channel.name}`, detail: channel.description,
-        onSelect: () => { setActiveTab('channels'); setActiveChannelId(channel.id); },
-      })),
-    ...conversations
-      .filter((conversation) => `${conversation.name} ${conversation.lastMessage?.text || ''}`.toLowerCase().includes(query))
-      .map((conversation) => ({
-        id: `conversation-${conversation.id}`, type: 'Direct message', title: conversation.name,
-        detail: conversation.lastMessage?.text || 'Open conversation',
-        onSelect: () => { setActiveTab('messages'); setActiveConversationId(conversation.id); },
-      })),
-    ...Object.entries(messages).flatMap(([targetId, targetMessages]) => {
-      const isChannel = channels.some((channel) => channel.id === targetId);
-      const conversation = conversations.find((item) => item.id === targetId);
-      if (!isChannel && !conversation) return [];
-      return targetMessages
-        .filter((message) => message.text.toLowerCase().includes(query))
-        .map((message) => ({
-          id: `message-${message.id}`, type: 'Message', title: message.senderName, detail: message.text,
-          onSelect: () => {
-            if (isChannel) { setActiveTab('channels'); setActiveChannelId(targetId); }
-            else { setActiveTab('messages'); setActiveConversationId(targetId); }
-          },
-        }));
-    }),
     ...users
       .filter((user) => `${user.name} ${user.role} ${user.email}`.toLowerCase().includes(query))
       .map((user) => ({
@@ -86,22 +57,9 @@ export const GlobalSearch: React.FC<{ className?: string }> = ({ className = '' 
         onSelect: () => navigate('/calendar'),
       })),
     ...recordHits
-      .filter((hit) => !(hit.type === 'Message' && Object.values(messages).some((list) => list.some((message) => message.id === hit.recordId))))
       .map((hit) => ({
         id: hit.id, type: hit.type, title: hit.title, detail: hit.detail,
-        onSelect: () => {
-          if (hit.conversationId) {
-            if (channels.some((channel) => channel.id === hit.conversationId)) {
-              setActiveTab('channels');
-              setActiveChannelId(hit.conversationId);
-            } else {
-              setActiveTab('messages');
-              setActiveConversationId(hit.conversationId);
-            }
-            return;
-          }
-          navigate(hit.path);
-        },
+        onSelect: () => navigate(hit.path),
       })),
   ] : [];
 

@@ -1,10 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, Headset, History, MessageSquare, Settings2, Sparkles, Target, Users, Flag } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, History, Settings2, Sparkles, Target, Flag } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { EmptyState, ProvenanceBadge, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
-import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { userFacingError } from '../../lib/userFacingError';
 import { complianceDeadlineWindows, pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type ComplianceDeadline as ComplianceDeadlineRecord, type PipelineGrant } from './homePipelineModel';
@@ -16,7 +15,6 @@ const ACTIVITY_SOURCES: Record<string, { table: string; column: string; label: (
   task: { table: 'program_tasks', column: 'id,title', label: (row) => String(row.title || 'Task'), path: (id) => `/programs/task/${id}` },
   grant: { table: 'grants', column: 'id,name', label: (row) => String(row.name || 'Grant'), path: (id) => `/company/grants/${id}` },
   project: { table: 'eng_projects', column: 'id,name,discipline', label: (row) => String(row.name || 'Project'), path: (id, row) => `/engineering/${String(row.discipline || 'software')}/${id}` },
-  ticket: { table: 'support_tickets', column: 'id,subject,ticket_number', label: (row) => `FL-${row.ticket_number ?? '?'} ${String(row.subject || 'Ticket')}`, path: (id) => `/help?ticket=${id}` },
 };
 const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
   const names = new Map<string, { name: string; path: string }>();
@@ -38,20 +36,19 @@ const complianceKind = (type: string) => ({
 
 const WIDGETS = [
   ['next', 'Suggested next actions'], ['events', 'Upcoming events'],
-  ['attention', 'Needs attention'], ['mentions', 'Mentions & messages'], ['activity', 'Recent activity'],
+  ['attention', 'Needs attention'], ['activity', 'Recent activity'],
 ] as const;
 type WidgetId = typeof WIDGETS[number][0];
 type FixedWidgetId = 'tasks' | 'deadlines';
 const DEFAULT_ORDER: WidgetId[] = WIDGETS.map((item) => item[0]);
-const WIDE: WidgetId[] = ['next', 'mentions'];
+const WIDE: WidgetId[] = ['next'];
 const STORAGE = 'flown-home-widgets-v2';
-const DEFAULT_HIDDEN: WidgetId[] = ['activity', 'mentions'];
+const DEFAULT_HIDDEN: WidgetId[] = ['activity'];
 
 const priorityBar: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', low: 'bg-slate-200', urgent: 'bg-rose-500' };
 const severity: Record<string, { rank: number; dot: string; label: string }> = {
   call: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' }, mention: { rank: 0, dot: 'bg-rose-500', label: 'Urgent' },
   announcement: { rank: 1, dot: 'bg-amber-400', label: 'Important' }, calendar: { rank: 1, dot: 'bg-amber-400', label: 'Important' },
-  message: { rank: 2, dot: 'bg-brand-400', label: 'New' },
 };
 
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -78,7 +75,7 @@ const loadConfig = (): { order: WidgetId[]; hidden: WidgetId[] } => {
 };
 
 export const HomePage: React.FC = () => {
-  const { currentUser, users, calendarEvents, conversations, channels, messages, notifications, setActiveTab, setActiveConversationId, setActiveChannelId, setIsAddEventOpen } = useWorkspace();
+  const { currentUser, users, calendarEvents, notifications, setActiveTab, setIsAddEventOpen } = useWorkspace();
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
@@ -90,7 +87,6 @@ export const HomePage: React.FC = () => {
   const [pipelineErrors, setPipelineErrors] = useState<string[]>([]);
   const financeAccess = useAppAccess('finance');
   const companyAccess = useAppAccess('customers');
-  const { count: openSupport } = useActiveTicketCount();
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState(loadConfig);
   const [editing, setEditing] = useState(false);
@@ -128,7 +124,7 @@ export const HomePage: React.FC = () => {
         ...((programs.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'program' as const })),
         ...((operations.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'operations' as const })),
       ].sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')));
-      setActivity(await withActivityNames((feed.data || []) as Activity[]));
+      setActivity(await withActivityNames(((feed.data || []) as Activity[]).filter((item) => item.entity_type !== 'ticket')));
       if (!active) return;
       setDeadlines(((reports.data || []) as { id: string; title: string; due_date: string }[]).map((report) => ({ id: report.id, title: report.title, date: report.due_date, kind: 'Grants · Report', tab: 'company' as const })));
       setComplianceDeadlines((complianceResult.data || []) as ComplianceDeadlineRecord[]);
@@ -268,18 +264,7 @@ export const HomePage: React.FC = () => {
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
 
-  const mentions = useMemo(() => {
-    const handle = `@${currentUser.name.toLowerCase()}`;
-    const firstHandle = `@${currentUser.name.split(' ')[0]?.toLowerCase()}`;
-    return Object.entries(messages).flatMap(([conversationId, list]) => list.slice().reverse().slice(0, 20).map((message) => ({ ...message, conversationId })))
-      .filter((message) => {
-        if (message.senderId === currentUser.id || message.parentId) return false;
-        const text = message.text.toLowerCase();
-        return text.includes('@everyone') || text.includes('@channel') || text.includes(handle) || text.includes(firstHandle);
-      }).slice(0, 6);
-  }, [messages, currentUser.id, currentUser.name]);
-  const attention = notifications.filter((notification) => !notification.isRead).sort((a, b) => (severity[a.type]?.rank ?? 3) - (severity[b.type]?.rank ?? 3)).slice(0, 5);
-  const latestConversation = conversations.filter((conversation) => conversation.lastMessage).slice(0, 4);
+  const attention = notifications.filter((notification) => !notification.isRead && !['messages', 'channels'].includes(notification.linkTab)).sort((a, b) => (severity[a.type]?.rank ?? 3) - (severity[b.type]?.rank ?? 3)).slice(0, 5);
   const firstName = currentUser.name?.split(' ')[0] || 'there';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -288,12 +273,9 @@ export const HomePage: React.FC = () => {
   const nextActions = useMemo(() => {
     const list: { id: string; text: string; action: string; go: () => void }[] = [];
     if (overdueTasks.length) list.push({ id: 'overdue', text: `${overdueTasks.length} of your tasks ${overdueTasks.length === 1 ? 'is' : 'are'} overdue.`, action: 'Review tasks', go: goTasks });
-    if (openSupport) list.push({ id: 'support', text: `${openSupport} active support ticket${openSupport === 1 ? '' : 's'}.`, action: 'Open support', go: () => { window.history.pushState({}, '', '/customers/support'); window.dispatchEvent(new PopStateEvent('popstate')); } });
-    const unread = notifications.filter((notification) => !notification.isRead).length;
-    if (unread > 3) list.push({ id: 'unread', text: `${unread} unread notifications.`, action: 'Catch up', go: () => setActiveTab('messages') });
     if (upcoming[0]?.date === today) list.push({ id: 'meeting', text: `Next meeting today: ${upcoming[0].title} at ${formatTime(upcoming[0].startTime)}.`, action: 'View calendar', go: () => setActiveTab('calendar') });
     return list;
-  }, [overdueTasks.length, openSupport, notifications, upcoming, today, setActiveTab, goTasks]);
+  }, [overdueTasks.length, upcoming, today, setActiveTab, goTasks]);
 
   const kpis: { name: string; value: number | string; hint: string; emphasis?: 'accent' | 'negative' | 'muted'; go: () => void }[] = [
     { name: 'Active pipeline', value: financeAccess.canView && !grantPipelineError ? pipelineStats.active : '—', hint: financeAccess.canView ? 'Open grant records' : 'Finance access required', emphasis: 'accent', go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } },
@@ -333,7 +315,7 @@ export const HomePage: React.FC = () => {
         );
       }) : <EmptyState compact icon={Flag} text="No deadlines coming up." />;
       case 'attention': return attention.length ? attention.map((notification) => (
-        <button key={notification.id} type="button" onClick={() => { if (notification.linkTab === 'messages' && notification.targetId) setActiveConversationId(notification.targetId); if (notification.linkTab === 'channels' && notification.targetId) setActiveChannelId(notification.targetId); setActiveTab(notification.linkTab); }} className={`${row} items-start`}>
+        <button key={notification.id} type="button" onClick={() => setActiveTab(notification.linkTab)} className={`${row} items-start`}>
           <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${severity[notification.type]?.dot || 'bg-brand-400'}`} title={severity[notification.type]?.label} />
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{notification.title}</span><span className="block truncate text-[11px] text-slate-500">{notification.description}</span></span>
         </button>
@@ -344,29 +326,13 @@ export const HomePage: React.FC = () => {
           <span className="min-w-0 flex-1 text-xs text-slate-600"><b className="font-semibold text-slate-800">{userName(item.created_by)}</b> {item.action.toLowerCase()} <span className="font-semibold text-slate-800">{item.name || `a ${item.entity_type}`}</span>{item.detail ? <span className="block truncate text-[11px] text-slate-400">{item.detail}</span> : null}</span>
           <span className="shrink-0 text-[11px] text-slate-400">{relative(item.created_at)}</span>
         </button>
-      )) : <EmptyState icon={History} text="Activity from projects, tasks, grants and tickets shows up here." />;
+      )) : <EmptyState icon={History} text="Activity from projects, tasks and grants shows up here." />;
       case 'next': return nextActions.length ? nextActions.map((item) => (
         <div key={item.id} className="flex items-center gap-2 rounded-lg border border-slate-100 px-2 py-1.5">
           <span className="min-w-0 flex-1 text-xs text-slate-700">{item.text}</span>
           <button type="button" onClick={item.go} className="workspace-home-next-action shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold">{item.action}</button>
         </div>
       )) : <EmptyState icon={Sparkles} text="Nothing urgent. Enjoy the quiet." />;
-      case 'mentions': return (
-        <div className="grid gap-1 md:grid-cols-2">
-          {mentions.map((message) => { const channel = channels.find((item) => item.id === message.conversationId); return (
-            <button key={message.id} type="button" onClick={() => { if (channel) { setActiveChannelId(channel.id); setActiveTab('channels'); } else { setActiveConversationId(message.conversationId); setActiveTab('messages'); } }} className={row}>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-100 text-xs font-bold text-brand-700">@</span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{message.senderName} · {channel ? `#${channel.name}` : 'Conversation'}</span><span className="block truncate text-[11px] text-slate-500">{message.text}</span></span>
-            </button>); })}
-          {!mentions.length && latestConversation.map((conversation) => (
-            <button key={conversation.id} type="button" onClick={() => { setActiveConversationId(conversation.id); setActiveTab('messages'); }} className={row}>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500"><Users className="h-3.5 w-3.5" /></span>
-              <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{conversation.name}</span><span className="block truncate text-[11px] text-slate-500">{conversation.lastMessage?.text || 'Open conversation'}</span></span>
-            </button>
-          ))}
-          {!mentions.length && !latestConversation.length && <div className="md:col-span-2"><EmptyState icon={MessageSquare} text="Mentions and recent conversations will appear here." action="Open messages" onClick={() => setActiveTab('messages')} /></div>}
-        </div>
-      );
     }
   };
 
@@ -476,7 +442,7 @@ export const HomePage: React.FC = () => {
             );
           })}
         </div>
-        {visible.length === 0 && <EmptyState icon={Headset} text="All optional widgets are hidden." action="Customize" onClick={() => setEditing(true)} />}
+        {visible.length === 0 && <EmptyState icon={Settings2} text="All optional widgets are hidden." action="Customize" onClick={() => setEditing(true)} />}
       </div>
     </main>
   );
