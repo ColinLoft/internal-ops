@@ -7,6 +7,11 @@ import type { TaskDeadline } from './taskEvents';
 const mock = vi.hoisted(() => ({
   tasks: [] as TaskDeadline[],
   error: null as null | { message: string },
+  calendarError: null as null | { message: string },
+  deadlines: [] as Record<string, unknown>[],
+  reports: [] as Record<string, unknown>[],
+  writes: [] as { table: string; action: string; payload: Record<string, unknown>; id?: string }[],
+  access: { level: 2, loaded: true, error: '', canView: true, canEdit: true },
   refresh: undefined as undefined | (() => Promise<void>),
   navigate: vi.fn(),
   deleteEvent: vi.fn(),
@@ -21,14 +26,47 @@ vi.mock('../../context/WorkspaceContext', () => ({
 vi.mock('../../lib/navigate', () => ({ navigate: mock.navigate }));
 vi.mock('../../hooks/useLiveRefresh', () => ({
   useLiveRefresh(load: () => Promise<void>) {
-    mock.refresh = load;
+    if (!mock.refresh) mock.refresh = load;
     useEffect(() => { void load(); }, [load]);
   },
 }));
+vi.mock('../../lib/useAppAccess', () => ({
+  useAppAccess: () => mock.access,
+}));
 vi.mock('../../lib/supabase', () => ({
-  supabase: { from: () => {
-    const query = { select: () => query, not: () => query, order: () => query,
-      range: async (start: number, end: number) => ({ data: mock.tasks.slice(start, end + 1), error: mock.error }) };
+  supabase: { from: (table: string) => {
+    let action = 'select';
+    let payload: Record<string, unknown> | null = null;
+    let id: string | undefined;
+    const rows = table === 'compliance_deadlines' ? mock.deadlines : table === 'grant_reports' ? mock.reports : [];
+    const query = {
+      select: () => query,
+      not: () => query,
+      in: () => query,
+      eq: (_field: string, value: string) => { id = value; return query; },
+      order: () => query,
+      range: async (start: number, end: number) => ({ data: mock.tasks.slice(start, end + 1), error: mock.error }),
+      insert: (values: Record<string, unknown>) => {
+        action = 'insert';
+        payload = values;
+        mock.writes.push({ table, action, payload: values });
+        mock.deadlines.push({ id: `new-${mock.deadlines.length + 1}`, ...values });
+        return query;
+      },
+      update: (values: Record<string, unknown>) => {
+        action = 'update';
+        payload = values;
+        return query;
+      },
+      then: (resolve: (value: { data: Record<string, unknown>[]; error: null | { message: string } }) => unknown, reject?: (reason: unknown) => unknown) => {
+        if (action === 'update' && payload) {
+          mock.writes.push({ table, action, payload, id });
+          const target = rows.find((row) => row.id === id);
+          if (target) Object.assign(target, payload);
+        }
+        return Promise.resolve({ data: rows, error: mock.calendarError }).then(resolve, reject);
+      },
+    };
     return query;
   } },
 }));
@@ -48,8 +86,15 @@ async function click(text: string) {
 describe('task deadlines in Calendar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState({}, '', '/');
     mock.tasks = [{ id: 'task-1', title: 'Review release', status: 'in_progress', due_date: today(), notes: null, assigned_ids: ['me'], assignee_id: null }];
     mock.error = null;
+    mock.calendarError = null;
+    mock.deadlines = [];
+    mock.reports = [];
+    mock.writes = [];
+    mock.access = { level: 2, loaded: true, error: '', canView: true, canEdit: true };
+    mock.refresh = undefined;
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     container = document.createElement('div'); document.body.append(container); root = createRoot(container);
   });
@@ -94,5 +139,45 @@ describe('task deadlines in Calendar', () => {
     mock.error = { message: 'Permission denied' };
     await act(async () => mock.refresh!());
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Task deadlines could not be loaded');
+  });
+
+  it('shows grant reports and compliance deadlines on Calendar and can complete or create a deadline', async () => {
+    window.history.replaceState({}, '', '/calendar?deadline=renewal-1');
+    mock.deadlines = [{
+      id: 'renewal-1', title: 'Insurance renewal', deadline_type: 'renewal',
+      due_date: today(), notes: 'Send updated certificate.', status: 'open',
+    }];
+    mock.reports = [{
+      id: 'report-1', grant_id: 'grant-1', title: 'Quarterly report',
+      due_date: today(), status: 'overdue',
+    }];
+    await act(async () => root.render(<CalendarView />));
+    expect(container.textContent).toContain('Insurance renewal');
+    expect(container.textContent).toContain('Quarterly report');
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain('Send updated certificate.');
+    await click('Mark complete');
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(mock.writes).toContainEqual(expect.objectContaining({
+      table: 'compliance_deadlines',
+      action: 'update',
+      payload: { status: 'completed' },
+      id: 'renewal-1',
+    }));
+
+    await click('Add deadline');
+    const form = container.querySelector<HTMLFormElement>('form[aria-label="Add compliance deadline"]')!;
+    const title = form.elements.namedItem('deadline_title') as HTMLInputElement;
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      setter.call(title, 'Sponsor closeout');
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('Save deadline');
+    expect(mock.writes).toContainEqual(expect.objectContaining({
+      table: 'compliance_deadlines',
+      action: 'insert',
+      payload: expect.objectContaining({ title: 'Sponsor closeout', deadline_type: 'sponsor_report' }),
+    }));
+    expect(container.textContent).toContain('Sponsor closeout');
   });
 });

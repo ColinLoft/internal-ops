@@ -19,14 +19,31 @@ import { navigate } from '../../lib/navigate';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { taskCalendarEntries, type CalendarEntry, type TaskDeadline } from './taskEvents';
 import { StatusPill } from '../common/StatusPill';
+import { useAppAccess } from '../../lib/useAppAccess';
+import { complianceCalendarEntries, type ComplianceDeadlineRecord, type GrantReportDeadlineRecord } from './complianceEvents';
 
 const toLocalDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-const EVERYONE_COLOR = '#2563EB';
-const PERSONAL_COLOR = '#8B5CF6';
-const eventGroup = (evt: CalendarEntry) => evt.taskId ? { key: 'task', label: 'Task due', color: EVERYONE_COLOR } : evt.scope === 'personal'
-  ? { key: 'personal', label: 'Only me', color: PERSONAL_COLOR }
-  : { key: 'everyone', label: 'Everyone', color: EVERYONE_COLOR };
+const EVERYONE_COLOR = '#2569F5';
+const PERSONAL_COLOR = '#52525B';
+const deadlineLabels: Record<string, string> = {
+  event: 'Compliance event',
+  grant_report: 'Grant report',
+  renewal: 'Renewal',
+  sponsor_report: 'Sponsor report',
+};
+const deadlineStatusLabel = (status: NonNullable<CalendarEntry['deadlineStatus']>) => status === 'open' ? 'Open' : status === 'overdue' ? 'Overdue' : 'Complete';
+const eventGroup = (evt: CalendarEntry) => evt.taskId
+  ? { key: 'task', label: 'Task due', color: EVERYONE_COLOR }
+  : evt.deadlineId || evt.grantReportId
+    ? {
+      key: 'deadline',
+      label: deadlineLabels[evt.deadlineType ?? ''] ?? 'Compliance deadline',
+      color: evt.deadlineStatus === 'overdue' ? '#be123c' : evt.deadlineStatus === 'completed' ? '#15803d' : '#b45309',
+    }
+    : evt.scope === 'personal'
+      ? { key: 'personal', label: 'Only me', color: PERSONAL_COLOR }
+      : { key: 'everyone', label: 'Everyone', color: EVERYONE_COLOR };
 
 export const CalendarView: React.FC = () => {
   const {
@@ -37,13 +54,25 @@ export const CalendarView: React.FC = () => {
     currentUser,
     users,
   } = useWorkspace();
+  const financeAccess = useAppAccess('finance');
 
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [viewMode, setViewMode] = useState<'month' | 'week' | 'day'>('month');
   const [selectedEvent, setSelectedEvent] = useState<CalendarEntry | null>(null);
   const [taskEvents, setTaskEvents] = useState<CalendarEntry[]>([]);
+  const [deadlineEvents, setDeadlineEvents] = useState<CalendarEntry[]>([]);
   const [taskError, setTaskError] = useState('');
+  const [complianceError, setComplianceError] = useState('');
+  const [deadlineDraft, setDeadlineDraft] = useState<{
+    title: string;
+    deadline_type: ComplianceDeadlineRecord['deadline_type'];
+    due_date: string;
+    notes: string;
+  } | null>(null);
+  const [deadlineBusy, setDeadlineBusy] = useState(false);
   const generation = useRef(0);
+  const deadlineGeneration = useRef(0);
+  const deepLinkedDeadline = useRef<string | null>(null);
   const loadTasks = useCallback(async () => {
     const run = ++generation.current;
     try {
@@ -64,10 +93,60 @@ export const CalendarView: React.FC = () => {
     }
   }, []);
   useLiveRefresh(loadTasks, ['program_tasks']);
-  useEffect(() => () => { generation.current++; }, []);
+  const loadCompliance = useCallback(async () => {
+    const run = ++deadlineGeneration.current;
+    if (financeAccess.error) {
+      setDeadlineEvents([]);
+      setComplianceError(financeAccess.error);
+      return;
+    }
+    if (!financeAccess.loaded) {
+      setDeadlineEvents([]);
+      return;
+    }
+    if (!financeAccess.canView) {
+      setDeadlineEvents([]);
+      setComplianceError('');
+      return;
+    }
+    try {
+      const [deadlinesResult, reportsResult] = await Promise.all([
+        supabase.from('compliance_deadlines').select('id,title,deadline_type,due_date,notes,status').order('due_date'),
+        supabase.from('grant_reports').select('id,grant_id,title,due_date,status')
+          .in('status', ['upcoming', 'overdue']).not('due_date', 'is', null).order('due_date'),
+      ]);
+      if (deadlinesResult.error) throw deadlinesResult.error;
+      if (reportsResult.error) throw reportsResult.error;
+      if (run !== deadlineGeneration.current) return;
+      setDeadlineEvents(complianceCalendarEntries(
+        (deadlinesResult.data ?? []) as ComplianceDeadlineRecord[],
+        (reportsResult.data ?? []) as GrantReportDeadlineRecord[],
+        toLocalDateStr(new Date()),
+      ));
+      setComplianceError('');
+    } catch (error) {
+      if (run === deadlineGeneration.current) setComplianceError(`Compliance deadlines could not be loaded. ${userFacingError(error)}`);
+    }
+  }, [financeAccess.canView, financeAccess.error, financeAccess.loaded]);
+  useLiveRefresh(loadCompliance, ['compliance_deadlines', 'grant_reports']);
+  useEffect(() => () => { generation.current++; deadlineGeneration.current++; }, []);
   useEffect(() => {
-    setSelectedEvent((event) => event?.taskId ? taskEvents.find((task) => task.id === event.id) || null : event);
-  }, [taskEvents]);
+    setSelectedEvent((event) => {
+      if (event?.taskId) return taskEvents.find((task) => task.id === event.id) || null;
+      if (event?.deadlineId || event?.grantReportId) return deadlineEvents.find((deadline) => deadline.id === event.id) || null;
+      return event;
+    });
+  }, [deadlineEvents, taskEvents]);
+  useEffect(() => {
+    const deadlineId = new URLSearchParams(window.location.search).get('deadline');
+    if (!deadlineId || deadlineId === deepLinkedDeadline.current) return;
+    const event = deadlineEvents.find((entry) => entry.deadlineId === deadlineId);
+    if (!event) return;
+    deepLinkedDeadline.current = deadlineId;
+    setCurrentDate(new Date(`${event.date}T12:00:00`));
+    setViewMode('day');
+    setSelectedEvent(event);
+  }, [deadlineEvents]);
   const [search] = useState('');
 
   const formatTime = (time: string) => {
@@ -82,7 +161,7 @@ export const CalendarView: React.FC = () => {
   const todayStr = toLocalDateStr(new Date());
 
   // Filter events
-  const filteredEvents: CalendarEntry[] = [...calendarEvents, ...taskEvents].filter((evt) => {
+  const filteredEvents: CalendarEntry[] = [...calendarEvents, ...taskEvents, ...deadlineEvents].filter((evt) => {
     const matchesSearch =
       evt.title.toLowerCase().includes(search.toLowerCase()) ||
       (evt.description && evt.description.toLowerCase().includes(search.toLowerCase()));
@@ -123,6 +202,46 @@ export const CalendarView: React.FC = () => {
 
   const eventTime = (event: CalendarEntry) => event.isAllDay ? 'All day' : `${formatTime(event.startTime)} – ${formatTime(event.endTime)}`;
 
+  const saveDeadline = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!deadlineDraft) return;
+    setDeadlineBusy(true);
+    setComplianceError('');
+    try {
+      const { error } = await supabase.from('compliance_deadlines').insert({
+        title: deadlineDraft.title.trim(),
+        deadline_type: deadlineDraft.deadline_type,
+        due_date: deadlineDraft.due_date,
+        notes: deadlineDraft.notes.trim(),
+        created_by: currentUser.id,
+      });
+      if (error) throw error;
+      setDeadlineDraft(null);
+      await loadCompliance();
+    } catch (cause) {
+      setComplianceError(`Deadline could not be saved. ${userFacingError(cause)}`);
+    } finally {
+      setDeadlineBusy(false);
+    }
+  };
+
+  const completeDeadline = async (event: CalendarEntry) => {
+    if (!event.deadlineId || !financeAccess.canEdit) return;
+    setDeadlineBusy(true);
+    setComplianceError('');
+    try {
+      const { error } = await supabase.from('compliance_deadlines')
+        .update({ status: 'completed' }).eq('id', event.deadlineId);
+      if (error) throw error;
+      setSelectedEvent(null);
+      await loadCompliance();
+    } catch (cause) {
+      setComplianceError(`Deadline could not be completed. ${userFacingError(cause)}`);
+    } finally {
+      setDeadlineBusy(false);
+    }
+  };
+
   // Month Grid
   const renderMonthGrid = () => {
     const year = currentDate.getFullYear();
@@ -162,7 +281,7 @@ export const CalendarView: React.FC = () => {
     }
 
     return (
-      <div className="flex-1 grid grid-cols-7 min-h-[480px] md:min-h-0 border-t border-l border-slate-200/80 bg-white/70 backdrop-blur-md rounded-2xl overflow-hidden shadow-xs">
+      <div className="flex-1 grid grid-cols-7 min-h-[480px] md:min-h-0 border-t border-l border-slate-200/80 bg-white rounded-2xl overflow-hidden">
         {cells.map((cell, idx) => {
           const dayEvents = filteredEvents.filter((e) => e.date === cell.dateStr);
           const isToday = cell.dateStr === todayStr;
@@ -206,6 +325,7 @@ export const CalendarView: React.FC = () => {
                         <span className="truncate">{evt.title}</span>
                       </span>
                       {evt.taskStatus && <StatusPill status={evt.taskStatus} label={evt.taskStatus.replace(/_/g, ' ')} className="text-[10px]" />}
+                      {evt.deadlineStatus && <StatusPill status={evt.deadlineStatus} label={deadlineStatusLabel(evt.deadlineStatus)} className="text-[10px]" />}
                       <span className="text-xs font-medium opacity-70 whitespace-nowrap">{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}</span>
                     </button>
                   );
@@ -240,7 +360,7 @@ export const CalendarView: React.FC = () => {
     });
 
     return (
-      <div className="flex-1 flex flex-col bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
+      <div className="flex-1 flex flex-col bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         <div className="grid grid-cols-8 border-b border-slate-200 bg-slate-50/80 text-xs font-bold text-slate-700 py-2">
           <div className="text-center text-slate-400">Time</div>
           {weekDays.map((d, i) => (
@@ -255,7 +375,7 @@ export const CalendarView: React.FC = () => {
           <div className="grid grid-cols-8 border-b border-slate-100">
             <div className="p-2 text-xs text-slate-500">All day</div>
             {weekDays.map((day) => <div key={day.date} className="space-y-1 border-r border-slate-100 p-1">
-              {filteredEvents.filter((event) => event.date === day.date && event.isAllDay).map((event) => <button type="button" key={event.id} onClick={() => setSelectedEvent(event)} className="w-full rounded-lg bg-brand-50 p-2 text-left text-xs font-semibold text-slate-800"><span className="block truncate">{event.title}</span>{event.taskStatus && <StatusPill status={event.taskStatus} label={event.taskStatus.replace(/_/g, ' ')} className="mt-1 text-[10px]" />}</button>)}
+              {filteredEvents.filter((event) => event.date === day.date && event.isAllDay).map((event) => <button type="button" key={event.id} onClick={() => setSelectedEvent(event)} className="w-full rounded-lg bg-brand-50 p-2 text-left text-xs font-semibold text-slate-800"><span className="block truncate">{event.title}</span>{event.taskStatus && <StatusPill status={event.taskStatus} label={event.taskStatus.replace(/_/g, ' ')} className="mt-1 text-[10px]" />}{event.deadlineStatus && <StatusPill status={event.deadlineStatus} label={deadlineStatusLabel(event.deadlineStatus)} className="mt-1 text-[10px]" />}</button>)}
             </div>)}
           </div>
           {hours.map((hr, idx) => (
@@ -301,7 +421,7 @@ export const CalendarView: React.FC = () => {
     const todayEvents = filteredEvents.filter((e) => e.date === selectedDateStr);
 
     return (
-      <div className="flex-1 bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/80 p-4 md:p-6 overflow-y-auto shadow-xs">
+      <div className="flex-1 bg-white rounded-2xl border border-slate-200/80 p-4 md:p-6 overflow-y-auto">
         <div className="mb-4 pb-3 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h3 className="text-base font-bold text-slate-900">
@@ -325,7 +445,7 @@ export const CalendarView: React.FC = () => {
             <h4 className="text-sm font-bold text-slate-800">No events for this date</h4>
             <button
               onClick={() => setIsAddEventOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold"
             >
               <Plus className="w-3.5 h-3.5" /> Schedule Event
             </button>
@@ -346,8 +466,9 @@ export const CalendarView: React.FC = () => {
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: group.color }}>{group.label}</span>
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: group.color }}>{group.label}</span>
                       {evt.taskStatus && <StatusPill status={evt.taskStatus} label={evt.taskStatus.replace(/_/g, ' ')} />}
+                      {evt.deadlineStatus && <StatusPill status={evt.deadlineStatus} label={deadlineStatusLabel(evt.deadlineStatus)} />}
                       <span className="text-xs font-bold text-slate-500">{eventTime(evt)}</span>
                     </div>
                     <h4 className="text-sm font-bold text-slate-900">{evt.title}</h4>
@@ -369,7 +490,7 @@ export const CalendarView: React.FC = () => {
   return (
     <div className="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden bg-slate-50/50">
       {/* Left Mini Sidebar */}
-      <div className="order-2 md:order-1 w-full md:w-72 border-t md:border-t-0 md:border-r border-slate-200/80 bg-white/80 backdrop-blur-xl p-4 flex flex-col gap-5 flex-shrink-0 md:overflow-y-auto">
+      <div className="order-2 md:order-1 w-full md:w-72 border-t md:border-t-0 md:border-r border-slate-200/80 bg-white p-4 flex flex-col gap-5 flex-shrink-0 md:overflow-y-auto">
         {/* Upcoming List */}
         <div className="flex-1">
           <div className="flex items-center justify-between mb-2 px-1">
@@ -396,15 +517,16 @@ export const CalendarView: React.FC = () => {
                     type="button"
                     key={evt.id}
                     onClick={() => setSelectedEvent(evt)}
-                    className="w-full text-left p-2.5 rounded-xl border border-slate-100 bg-white hover:border-slate-200 shadow-2xs transition-all space-y-1"
+                    className="w-full text-left p-2.5 rounded-xl border border-slate-100 bg-white hover:border-slate-200 transition-colors space-y-1"
                   >
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: group.color }}>
+                      <span className="text-xs font-semibold flex items-center gap-1.5" style={{ color: group.color }}>
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: group.color }} />{group.label}
                       </span>
                       <span className="text-xs text-slate-400 font-medium">{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}</span>
                     </div>
                     {evt.taskStatus && <StatusPill status={evt.taskStatus} label={evt.taskStatus.replace(/_/g, ' ')} />}
+                    {evt.deadlineStatus && <StatusPill status={evt.deadlineStatus} label={deadlineStatusLabel(evt.deadlineStatus)} />}
                     <h5 className="text-xs font-bold text-slate-800 truncate">{evt.title}</h5>
                     <p className="text-xs text-slate-400 truncate">{new Date(`${evt.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
                   </button>
@@ -418,6 +540,33 @@ export const CalendarView: React.FC = () => {
       {/* Main Calendar Area */}
       <div className="workspace-page-body order-1 md:order-2 flex-1 flex flex-col md:overflow-hidden min-w-0">
         {taskError && <p role="alert" className="mb-4 text-sm text-rose-600">{taskError} <button type="button" onClick={() => void loadTasks()} className="underline">Retry</button></p>}
+        {complianceError && <p role="alert" className="mb-4 text-sm text-rose-600">{complianceError} <button type="button" onClick={() => void loadCompliance()} className="underline">Retry</button></p>}
+        {deadlineDraft && <form aria-label="Add compliance deadline" onSubmit={(event) => void saveDeadline(event)} className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <h2 className="text-sm font-semibold text-slate-900">Add compliance deadline</h2>
+            <p className="mt-1 text-xs text-slate-600">Grant reports are brought in from existing grant records. Add sponsor reporting, renewals, or compliance events here.</p>
+          </div>
+          <label className="space-y-1 text-sm font-medium text-slate-800">Deadline title
+            <input required autoFocus maxLength={200} name="deadline_title" className="workspace-control w-full" value={deadlineDraft.title} onChange={(event) => setDeadlineDraft({ ...deadlineDraft, title: event.target.value })} />
+          </label>
+          <label className="space-y-1 text-sm font-medium text-slate-800">Type
+            <select name="deadline_type" className="workspace-control w-full" value={deadlineDraft.deadline_type} onChange={(event) => setDeadlineDraft({ ...deadlineDraft, deadline_type: event.target.value as ComplianceDeadlineRecord['deadline_type'] })}>
+              <option value="sponsor_report">Sponsor report</option>
+              <option value="renewal">Renewal</option>
+              <option value="event">Compliance event</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-sm font-medium text-slate-800">Due date
+            <input required type="date" name="due_date" className="workspace-control w-full" value={deadlineDraft.due_date} onChange={(event) => setDeadlineDraft({ ...deadlineDraft, due_date: event.target.value })} />
+          </label>
+          <label className="space-y-1 text-sm font-medium text-slate-800 sm:col-span-2">Notes
+            <textarea name="notes" rows={2} maxLength={5000} className="workspace-control w-full" value={deadlineDraft.notes} onChange={(event) => setDeadlineDraft({ ...deadlineDraft, notes: event.target.value })} />
+          </label>
+          <div className="flex flex-wrap gap-2 sm:col-span-2">
+            <button type="submit" className="workspace-control bg-brand-600 px-4 font-semibold text-white" disabled={deadlineBusy || !deadlineDraft.title.trim() || !deadlineDraft.due_date}>{deadlineBusy ? 'Saving…' : 'Save deadline'}</button>
+            <button type="button" className="workspace-control px-4 font-medium text-slate-700" onClick={() => setDeadlineDraft(null)} disabled={deadlineBusy}>Cancel</button>
+          </div>
+        </form>}
         <div data-onboarding-target="calendar-controls" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
           <div className="flex flex-wrap items-center gap-3">
             <div>
@@ -459,7 +608,7 @@ export const CalendarView: React.FC = () => {
             <div className="flex items-center p-0.5 bg-slate-200/70 rounded-xl text-xs font-semibold">
               <button
                 onClick={() => setViewMode('month')}
-                className={`px-3 py-3 md:py-1.5 rounded-lg transition-all ${
+                className={`px-3 py-3 md:py-1.5 rounded-lg transition-colors ${
                   viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                 }`}
               >
@@ -467,7 +616,7 @@ export const CalendarView: React.FC = () => {
               </button>
               <button
                 onClick={() => setViewMode('week')}
-                className={`px-3 py-3 md:py-1.5 rounded-lg transition-all ${
+                className={`px-3 py-3 md:py-1.5 rounded-lg transition-colors ${
                   viewMode === 'week' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                 }`}
               >
@@ -475,7 +624,7 @@ export const CalendarView: React.FC = () => {
               </button>
               <button
                 onClick={() => setViewMode('day')}
-                className={`px-3 py-3 md:py-1.5 rounded-lg transition-all ${
+                className={`px-3 py-3 md:py-1.5 rounded-lg transition-colors ${
                   viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
                 }`}
               >
@@ -485,11 +634,18 @@ export const CalendarView: React.FC = () => {
 
             <button
               onClick={() => setIsAddEventOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-3 md:py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-md shadow-brand-500/25 transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-4 py-3 md:py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition-colors active:scale-95"
             >
               <Plus className="w-4 h-4" />
               <span>Add Event</span>
             </button>
+            {financeAccess.canEdit && <button
+              type="button"
+              onClick={() => setDeadlineDraft({ title: '', deadline_type: 'sponsor_report', due_date: toLocalDateStr(new Date()), notes: '' })}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-xs font-bold text-slate-800 hover:bg-slate-50 md:py-2"
+            >
+              <Plus className="w-4 h-4" /><span>Add deadline</span>
+            </button>}
           </div>
         </div>
 
@@ -515,15 +671,15 @@ export const CalendarView: React.FC = () => {
         const group = eventGroup(evt);
         const creator = users.find((user) => user.id === evt.createdBy);
         const attendees = (evt.attendees || []).map((id) => users.find((user) => user.id === id)).filter(Boolean);
-        const canDelete = !evt.taskId && (evt.createdBy === currentUser.id || currentUser.systemRole === 'admin' || currentUser.systemRole === 'coordinator');
+        const canDelete = !evt.taskId && !evt.deadlineId && !evt.grantReportId && (evt.createdBy === currentUser.id || currentUser.systemRole === 'admin' || currentUser.systemRole === 'coordinator');
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 backdrop-blur-sm md:p-4" onClick={() => setSelectedEvent(null)}>
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 md:p-4" onClick={() => setSelectedEvent(null)}>
             <div role="dialog" aria-label="Event details" onClick={(e) => e.stopPropagation()} className="max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
               <div className="h-2 rounded-t-3xl" style={{ backgroundColor: group.color }} />
               <div className="space-y-4 p-6">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <span className="text-xs font-bold uppercase tracking-wider" style={{ color: group.color }}>{group.label}</span>
+                    <span className="text-xs font-semibold" style={{ color: group.color }}>{group.label}</span>
                     <h3 className="mt-1 text-lg font-bold text-slate-900">{evt.title}</h3>
                   </div>
                   <button type="button" onClick={() => setSelectedEvent(null)} aria-label="Close" className="-m-1.5 rounded-full p-2.5 text-slate-400 hover:bg-slate-100"><X className="h-5 w-5" /></button>
@@ -547,6 +703,8 @@ export const CalendarView: React.FC = () => {
                 )}
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   {evt.taskId && <button type="button" onClick={() => navigate(`/programs/task/${evt.taskId}`)} className="workspace-control bg-brand-600 px-4 text-sm font-semibold text-white">Open task</button>}
+                  {evt.grantId && <button type="button" onClick={() => navigate(`/company/grants/${evt.grantId}`)} className="workspace-control bg-brand-600 px-4 text-sm font-semibold text-white">Open grant</button>}
+                  {evt.deadlineId && financeAccess.canEdit && evt.deadlineStatus !== 'completed' && <button type="button" onClick={() => void completeDeadline(evt)} disabled={deadlineBusy} className="workspace-control bg-brand-600 px-4 text-sm font-semibold text-white">{deadlineBusy ? 'Saving…' : 'Mark complete'}</button>}
                   {canDelete ? (
                     <button type="button" onClick={() => { void deleteCalendarEvent(evt.id); setSelectedEvent(null); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50 md:min-h-0 md:py-2"><Trash2 className="h-4 w-4" />Delete</button>
                   ) : <span />}

@@ -7,7 +7,7 @@ import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { userFacingError } from '../../lib/userFacingError';
-import { pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type PipelineGrant } from './homePipelineModel';
+import { complianceDeadlineWindows, pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type ComplianceDeadline as ComplianceDeadlineRecord, type PipelineGrant } from './homePipelineModel';
 import { StatusPill } from '../common/StatusPill';
 
 type MyTask = { id: string; title: string; status: string; priority: string; due_date: string | null; source: 'program' | 'operations' };
@@ -29,6 +29,12 @@ const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
   return items.map((item) => ({ ...item, ...names.get(`${item.entity_type}:${item.entity_id}`) }));
 };
 type Deadline = { id: string; title: string; date: string; kind: string; tab: 'programs' | 'company' };
+
+const complianceKind = (type: string) => ({
+  sponsor_report: 'Sponsor report',
+  renewal: 'Renewal',
+  event: 'Compliance event',
+}[type] || 'Compliance deadline');
 
 const WIDGETS = [
   ['next', 'Suggested next actions'], ['events', 'Upcoming events'],
@@ -76,6 +82,7 @@ export const HomePage: React.FC = () => {
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
+  const [complianceDeadlines, setComplianceDeadlines] = useState<ComplianceDeadlineRecord[]>([]);
   const [deadlineError, setDeadlineError] = useState('');
   const [pipelineGrants, setPipelineGrants] = useState<PipelineGrant[]>([]);
   const [companyFollowUps, setCompanyFollowUps] = useState<CompanyFollowUp[]>([]);
@@ -105,11 +112,16 @@ export const HomePage: React.FC = () => {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      const [programs, operations, feed, reports] = await Promise.all([
+      const [programs, operations, feed, reports, complianceResult] = await Promise.all([
         currentUser.id ? supabase.from('program_tasks').select('id,title,status,priority,due_date').contains('assigned_ids', [currentUser.id]).neq('status', 'completed') : Promise.resolve({ data: [] }),
         currentUser.id ? supabase.from('operation_tasks').select('id,title,status,priority,due_date').eq('assignee_id', currentUser.id).not('status', 'in', '(completed,cancelled)') : Promise.resolve({ data: [] }),
         supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').order('created_at', { ascending: false }).limit(8),
-        supabase.from('grant_reports').select('id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true }),
+        financeAccess.loaded && financeAccess.canView
+          ? supabase.from('grant_reports').select('id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
+        financeAccess.loaded && financeAccess.canView
+          ? supabase.from('compliance_deadlines').select('id,title,deadline_type,due_date,status').eq('status', 'open').order('due_date', { ascending: true })
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (!active) return;
       setMyTasks([
@@ -119,7 +131,12 @@ export const HomePage: React.FC = () => {
       setActivity(await withActivityNames((feed.data || []) as Activity[]));
       if (!active) return;
       setDeadlines(((reports.data || []) as { id: string; title: string; due_date: string }[]).map((report) => ({ id: report.id, title: report.title, date: report.due_date, kind: 'Grants · Report', tab: 'company' as const })));
-      setDeadlineError(reports.error ? userFacingError(reports.error, 'Grant report deadlines could not be loaded.') : '');
+      setComplianceDeadlines((complianceResult.data || []) as ComplianceDeadlineRecord[]);
+      setDeadlineError([
+        financeAccess.error,
+        reports.error && userFacingError(reports.error, 'Grant report deadlines could not be loaded.'),
+        complianceResult.error && userFacingError(complianceResult.error, 'Compliance deadlines could not be loaded.'),
+      ].filter(Boolean).join(' '));
       setLoading(false);
     };
     void load();
@@ -129,7 +146,7 @@ export const HomePage: React.FC = () => {
       active = false;
       window.removeEventListener('focus', onVisible);
     };
-  }, [currentUser.id]);
+  }, [currentUser.id, financeAccess.loaded, financeAccess.canView, financeAccess.error]);
 
   useEffect(() => {
     let active = true;
@@ -145,7 +162,7 @@ export const HomePage: React.FC = () => {
     setPipelineErrors([]);
     void (async () => {
       try {
-        const [grantsResult, companiesResult, notificationResult] = await Promise.all([
+        const [grantsResult, companiesResult, notificationResult, complianceNotificationResult] = await Promise.all([
           financeAccess.canView
             ? supabase.from('grants').select('id,name,funder_name,stage,amount_awarded,grant_type,in_kind_awarded,in_kind_requested,next_follow_up_at,next_action')
             : Promise.resolve({ data: [], error: null }),
@@ -159,12 +176,16 @@ export const HomePage: React.FC = () => {
           financeAccess.canView || companyAccess.canView
             ? supabase.rpc('notify_overdue_pipeline_followups')
             : Promise.resolve({ error: null }),
+          financeAccess.canView
+            ? supabase.rpc('notify_overdue_compliance_deadlines')
+            : Promise.resolve({ error: null }),
         ]);
         if (!active) return;
         const errors = [
           grantsResult.error && `Grant pipeline: ${userFacingError(grantsResult.error, 'Could not load grants.')}`,
           companiesResult.error && `Company follow-ups: ${userFacingError(companiesResult.error, 'Could not load company follow-ups.')}`,
           notificationResult.error && `Follow-up notifications: ${userFacingError(notificationResult.error, 'Could not create overdue notifications.')}`,
+          complianceNotificationResult.error && `Compliance notifications: ${userFacingError(complianceNotificationResult.error, 'Could not create overdue deadline notifications.')}`,
         ].filter((message): message is string => Boolean(message));
         setPipelineErrors(errors);
         setPipelineGrants((grantsResult.data || []) as PipelineGrant[]);
@@ -198,14 +219,31 @@ export const HomePage: React.FC = () => {
   }, [calendarEvents, today]);
   const overdueFollowUps = useMemo(() => pipelineFollowUps(pipelineGrants, companyFollowUps, today), [pipelineGrants, companyFollowUps, today]);
   const upcomingFollowUps = useMemo(() => upcomingPipelineFollowUps(pipelineGrants, companyFollowUps, today, weekEnd), [pipelineGrants, companyFollowUps, today, weekEnd]);
+  const complianceWindows = complianceDeadlineWindows(complianceDeadlines, today, weekEnd);
   const overdueRecords = [
     ...overdueFollowUps.map((followUp) => ({ ...followUp, kind: followUp.kind === 'grant' ? 'Grant follow-up' : 'Company follow-up', go: () => { window.history.pushState({}, '', followUp.path); window.dispatchEvent(new PopStateEvent('popstate')); } })),
     ...overdueTasks.map((task) => ({ id: `task-${task.id}`, title: task.title, action: 'Task is past its due date', date: task.due_date!, kind: 'Task', go: goTasks })),
     ...deadlines.filter((item) => item.date < today).map((item) => ({ id: item.id, title: item.title, action: item.kind, date: item.date, kind: 'Grant report', go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } })),
+    ...complianceWindows.overdue.map((item) => ({
+      id: item.id,
+      title: item.title,
+      action: `${complianceKind(item.deadline_type)} is past its due date`,
+      date: item.due_date,
+      kind: 'Compliance deadline',
+      go: () => { window.history.pushState({}, '', `/calendar?deadline=${encodeURIComponent(item.id)}`); setActiveTab('calendar'); window.dispatchEvent(new PopStateEvent('popstate')); },
+    })),
   ].sort((a, b) => a.date.localeCompare(b.date));
   const upcomingDeadlines = [
     ...upcomingFollowUps.map((followUp) => ({ ...followUp, kind: followUp.kind === 'grant' ? 'Grant follow-up' : 'Company follow-up', go: () => { window.history.pushState({}, '', followUp.path); window.dispatchEvent(new PopStateEvent('popstate')); } })),
     ...deadlines.filter((item) => item.date >= today && item.date <= weekEnd).map((item) => ({ id: item.id, title: item.title, action: item.kind, date: item.date, kind: item.kind, go: () => { window.history.pushState({}, '', '/company/grants'); setActiveTab('company'); window.dispatchEvent(new PopStateEvent('popstate')); } })),
+    ...complianceWindows.upcoming.map((item) => ({
+      id: item.id,
+      title: item.title,
+      action: complianceKind(item.deadline_type),
+      date: item.due_date,
+      kind: 'Compliance deadline',
+      go: () => { window.history.pushState({}, '', `/calendar?deadline=${encodeURIComponent(item.id)}`); setActiveTab('calendar'); window.dispatchEvent(new PopStateEvent('popstate')); },
+    })),
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6);
   const pipelineStats = useMemo(() => pipelineHomeStats(pipelineGrants, companyFollowUps, today, weekEnd), [pipelineGrants, companyFollowUps, today, weekEnd]);
   const grantPipelineError = pipelineErrors.some((error) => error.startsWith('Grant pipeline:'));

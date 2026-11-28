@@ -4,6 +4,7 @@ import { ProjectDetail } from './ProjectDetail';
 import { ReviewPage } from './ReviewPage';
 import { HardwareOperationsPage } from './HardwareOperationsPage';
 import { HardwareBuildStationPage } from './HardwareBuildStationPage';
+import { SafetyIncidentPage } from './SafetyIncidentPage';
 import { HARDWARE_SECTIONS, type HardwareSection } from './hardwareModel';
 import { type Discipline, DISCIPLINES } from './shared';
 
@@ -28,6 +29,7 @@ export const EngineeringPage: React.FC = () => {
     return () => window.removeEventListener('popstate', sync);
   }, []);
   if (route.kind === 'hardware') {
+    if (route.section === 'safety') return <SafetyIncidentPage />;
     if (route.section === 'builds' || route.section === 'stations') return <HardwareBuildStationPage section={route.section} />;
     return <HardwareOperationsPage section={route.section} />;
   }

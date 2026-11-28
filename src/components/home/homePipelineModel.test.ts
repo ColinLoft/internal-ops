@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type PipelineGrant } from './homePipelineModel';
+import { complianceDeadlineWindows, pipelineFollowUps, pipelineHomeStats, upcomingPipelineFollowUps, type CompanyFollowUp, type PipelineGrant } from './homePipelineModel';
 
 const grant = (changes: Partial<PipelineGrant> = {}): PipelineGrant => ({
   id: 'grant-1',
@@ -23,6 +23,19 @@ const company: CompanyFollowUp = {
 };
 
 describe('pipeline home model', () => {
+  it('separates overdue and next-week compliance deadlines and excludes completed items', () => {
+    const windows = complianceDeadlineWindows([
+      { id: 'late', title: 'Insurance renewal', deadline_type: 'renewal', due_date: '2026-11-26', status: 'open' },
+      { id: 'today', title: 'Sponsor report', deadline_type: 'sponsor_report', due_date: '2026-11-27', status: 'open' },
+      { id: 'week', title: 'Event filing', deadline_type: 'event', due_date: '2026-12-04', status: 'open' },
+      { id: 'done', title: 'Completed filing', deadline_type: 'event', due_date: '2026-11-26', status: 'completed' },
+      { id: 'later', title: 'Later report', deadline_type: 'sponsor_report', due_date: '2026-12-05', status: 'open' },
+    ], '2026-11-27', '2026-12-04');
+
+    expect(windows.overdue.map((item) => item.id)).toEqual(['late']);
+    expect(windows.upcoming.map((item) => item.id)).toEqual(['today', 'week']);
+  });
+
   it('surfaces overdue grant and company follow-ups while excluding closed records', () => {
     expect(pipelineFollowUps([
       grant({ next_follow_up_at: '2026-11-25', next_action: 'Send the budget' }),

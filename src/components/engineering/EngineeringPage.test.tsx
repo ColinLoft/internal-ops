@@ -7,6 +7,7 @@ describe('engineering routes', () => {
     expect(parseEngineeringRoute('/engineering/hardware/flights')).toEqual({ kind: 'hardware', section: 'flights' });
     expect(parseEngineeringRoute('/engineering/hardware/builds')).toEqual({ kind: 'hardware', section: 'builds' });
     expect(parseEngineeringRoute('/engineering/hardware/stations')).toEqual({ kind: 'hardware', section: 'stations' });
+    expect(parseEngineeringRoute('/engineering/hardware/safety')).toEqual({ kind: 'hardware', section: 'safety' });
     expect(parseEngineeringRoute('/engineering/hardware')).toEqual({ kind: 'hardware', section: 'flights' });
     expect(parseEngineeringRoute('/engineering/hardware/unknown')).toEqual({ kind: 'hardware', section: 'flights' });
   });

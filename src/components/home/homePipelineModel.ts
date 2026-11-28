@@ -28,6 +28,19 @@ export type PipelineFollowUp = {
   path: string;
 };
 
+export type ComplianceDeadline = {
+  id: string;
+  title: string;
+  deadline_type: string;
+  due_date: string;
+  status: 'open' | 'completed';
+};
+
+export const complianceDeadlineWindows = (deadlines: ComplianceDeadline[], today: string, weekEnd: string) => ({
+  overdue: deadlines.filter((deadline) => deadline.status === 'open' && deadline.due_date < today),
+  upcoming: deadlines.filter((deadline) => deadline.status === 'open' && deadline.due_date >= today && deadline.due_date <= weekEnd),
+});
+
 const AWARDED_STAGES = new Set(['awarded', 'active', 'reporting']);
 const CLOSED_STAGES = new Set(['declined', 'closed']);
 const dateOnly = (value: string) => {
