@@ -40,6 +40,7 @@ export const CompanyPage: React.FC = () => {
       </AccessGate>
     );
     case 'grants':
+    case 'donors':
     case 'find-grants':
     case 'prospects':
     case 'resources': return <AccessGate app="finance" name="Grants"><FinancePage /></AccessGate>;

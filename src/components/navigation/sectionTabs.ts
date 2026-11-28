@@ -1,5 +1,5 @@
 import {
-  CheckSquare, Headset, House, Building2, BookOpen, BarChart3, ShieldCheck,
+  CheckSquare, Headset, House, Building2, BookOpen, BarChart3, ShieldCheck, UsersRound,
   Landmark, Target, FolderKanban, Code2, Cog, Cable, Network,
   FileText, MapPin, Package, ClipboardList, Truck, Siren,
   Calendar as CalendarIcon, type LucideIcon,
@@ -47,6 +47,7 @@ export const getSectionTabs = (activeTab: string, _routePath: string): SectionTa
       return [
         tab('Forms', 'Forms', ClipboardList, '/company/forms', ['/company', '/company/ideas']),
         tab('Grants', 'Grants', Landmark, '/company/grants', undefined, 'finance'),
+        tab('Donors', 'Donors', UsersRound, '/company/donors', undefined, 'finance'),
         tab('Find Grants', 'Find', Target, '/company/find-grants', ['/company/prospects'], 'finance'),
         tab('Grant Resources', 'Library', BookOpen, '/company/resources', undefined, 'finance'),
         tab('Marketing', 'Marketing', CalendarIcon, '/company/marketing', ['/company/calendar'], 'gtm'),
