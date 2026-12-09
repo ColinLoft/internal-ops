@@ -511,7 +511,7 @@ export const CalendarView: React.FC = () => {
         const group = eventGroup(evt);
         const creator = users.find((user) => user.id === evt.createdBy);
         const attendees = (evt.attendees || []).map((id) => users.find((user) => user.id === id)).filter(Boolean);
-        const canDelete = !evt.taskId && (evt.createdBy === currentUser.id || currentUser.systemRole === 'admin' || currentUser.systemRole === 'coordinator');
+        const canDelete = !evt.taskId && (evt.createdBy === currentUser.id || currentUser.systemRole === 'admin');
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 backdrop-blur-sm md:p-4" onClick={() => setSelectedEvent(null)}>
             <div role="dialog" aria-label="Event details" onClick={(e) => e.stopPropagation()} className="max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200/80 bg-white shadow-2xl">

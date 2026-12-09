@@ -89,7 +89,7 @@ export const SupportQueue: React.FC = () => {
 
   const selected = conversations.find((item) => item.id === selectedId) ?? null;
   const customer = selected ? customers[selected.customer_id] : null;
-  const agents = users.filter((user) => user.systemRole === 'admin' || user.systemRole === 'coordinator');
+  const agents = users.filter((user) => user.systemRole === 'admin');
 
   const loadConversations = useCallback(async () => {
     try {

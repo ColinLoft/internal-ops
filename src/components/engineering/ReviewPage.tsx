@@ -20,7 +20,7 @@ export const ReviewPage: React.FC<{ reviewId: string | null }> = ({ reviewId }) 
 
 const ReviewQueue: React.FC = () => {
   const { users, currentUser } = useWorkspace();
-  const isAdmin = ['admin', 'coordinator'].includes(currentUser.systemRole);
+  const isAdmin = currentUser.systemRole === 'admin';
   const [reviews, setReviews] = useState<EngReview[]>([]);
   const [projects, setProjects] = useState<EngProject[]>([]);
   const [votes, setVotes] = useState<EngVote[]>([]);
@@ -133,7 +133,7 @@ const ReviewTeam: React.FC<{ team: Reviewer[]; isAdmin: boolean; users: ReturnTy
 
 const ReviewDetail: React.FC<{ reviewId: string }> = ({ reviewId }) => {
   const { users, currentUser } = useWorkspace();
-  const isAdmin = ['admin', 'coordinator'].includes(currentUser.systemRole);
+  const isAdmin = currentUser.systemRole === 'admin';
   const [review, setReview] = useState<EngReview | null>(null);
   const [project, setProject] = useState<EngProject | null>(null);
   const [file, setFile] = useState<EngFile | null>(null);

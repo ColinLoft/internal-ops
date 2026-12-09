@@ -47,7 +47,7 @@ export const EditChannelModal: React.FC<Props> = ({ channel, onClose }) => {
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const ownerId = channel.createdBy || currentUser.id;
-  const canEdit = channel.createdBy === currentUser.id || ['admin', 'coordinator'].includes(currentUser.systemRole);
+  const canEdit = channel.createdBy === currentUser.id || currentUser.systemRole === 'admin';
   useEffect(() => {
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape' && !saving && !uploading) onClose(); };
     document.addEventListener('keydown', escape);
@@ -66,7 +66,7 @@ export const EditChannelModal: React.FC<Props> = ({ channel, onClose }) => {
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (saving || uploading || !canEdit) return;
-    const postingRoles: UserRole[] = type === 'announcement' || leadersOnly ? ['admin', 'coordinator'] : ['admin', 'coordinator', 'member'];
+    const postingRoles: UserRole[] = type === 'announcement' || leadersOnly ? ['admin'] : ['admin', 'member'];
     setSaving(true);
     setError('');
     try {
@@ -120,7 +120,7 @@ export const EditChannelModal: React.FC<Props> = ({ channel, onClose }) => {
             ))}
           </div>
           <label className="flex min-h-11 items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 p-3 text-xs font-semibold text-slate-700 md:min-h-0">
-            Only admins and coordinators can post
+            Only admins can post
             <input type="checkbox" checked={leadersOnly || type === 'announcement'} disabled={type === 'announcement'} onChange={(event) => setLeadersOnly(event.target.checked)} />
           </label>
           <label className="flex min-h-11 items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50 p-3 text-xs font-semibold text-slate-700 md:min-h-0">

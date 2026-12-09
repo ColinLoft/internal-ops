@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { House, Briefcase, Users, Landmark, Wrench, BookOpen, Menu } from 'lucide-react';
-import { FLOWN_AREAS, flownAreaFromPath, flownAreaItems } from './flownAreas';
+import { FLOWN_AREAS, flownAreaFromPath, flownAreaItems, flownItemAllowed } from './flownAreas';
 import { useAllAppAccess } from '../../lib/useAppAccess';
+import { useModuleVisibility } from '../../lib/useModuleVisibility';
 
 interface MobileTabBarProps {
   isMenuOpen: boolean;
@@ -10,6 +11,7 @@ interface MobileTabBarProps {
 
 export const MobileTabBar: React.FC<MobileTabBarProps> = ({ isMenuOpen, onToggleMenu }) => {
   const access = useAllAppAccess();
+  const { isVisible } = useModuleVisibility();
 
   const [routePath, setRoutePath] = useState(window.location.pathname);
   useEffect(() => {
@@ -20,7 +22,7 @@ export const MobileTabBar: React.FC<MobileTabBarProps> = ({ isMenuOpen, onToggle
 
   const icons = { Home: House, Work: Briefcase, People: Users, Money: Landmark, Make: Wrench, Library: BookOpen };
   const tabs = FLOWN_AREAS.flatMap((area) => {
-    const item = flownAreaItems(area).find((page) => area === 'Home' || !page.access || (access?.[page.access] ?? 0) >= 1);
+    const item = flownAreaItems(area).find((page) => area === 'Home' || flownItemAllowed(page, access, isVisible));
     return item ? [{
       label: area, icon: icons[area], isActive: flownAreaFromPath(routePath) === area,
       onSelect: () => {

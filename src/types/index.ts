@@ -1,5 +1,5 @@
 export type UserStatus = 'online' | 'offline';
-export type UserRole = 'admin' | 'coordinator' | 'member';
+export type UserRole = 'admin' | 'member' | 'guest';
 export type AccountStatus = 'active' | 'suspended' | 'pending' | 'removed';
 
 export type ProfileBanner = 'ocean' | 'violet' | 'forest' | 'sunset' | 'rose';
@@ -188,7 +188,7 @@ export interface Channel {
   imageUrl?: string;
   createdBy?: string;
   members: string[]; // user IDs
-  postingRoles: UserRole[]; // e.g. ['admin', 'coordinator'] for announcements, or ['admin', 'coordinator', 'member']
+  postingRoles: UserRole[]; // e.g. ['admin'] for announcements, or ['admin', 'member']
   isPinned?: boolean;
   unreadCount: number;
   category: 'General' | 'Projects' | 'Departments' | 'Outreach';

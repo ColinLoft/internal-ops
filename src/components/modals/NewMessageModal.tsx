@@ -32,7 +32,6 @@ export const NewMessageModal: React.FC = () => {
     || channel.members.includes(currentUser.id)
     || channel.createdBy === currentUser.id
     || currentUser.systemRole === 'admin'
-    || currentUser.systemRole === 'coordinator'
   ).filter((channel) =>
     channel.name.toLowerCase().includes(search.toLowerCase())
     || channel.description.toLowerCase().includes(search.toLowerCase())

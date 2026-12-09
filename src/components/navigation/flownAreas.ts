@@ -23,6 +23,13 @@ export const flownAreaItems = (area: FlownArea) => [
   ...(area === 'Work' ? [{ key: 'messages', label: 'Messages', path: '/messages', access: null }] : []),
 ];
 
+type FlownNavItem = ReturnType<typeof flownAreaItems>[number];
+// Generic Flown modules are gated by the database (module visibility plus role), so the nav only needs visibility.
+// Older native screens also need the legacy app access level.
+export const flownItemAllowed = (item: FlownNavItem, access: Record<string, number> | null, isVisible: (key: string) => boolean) =>
+  (item.key === 'messages' || isVisible(item.key))
+  && (!item.access || item.path.startsWith('/engineering/flown/') || (access?.[item.access] ?? 0) >= 1);
+
 export function isFlownItemSelected(path: string, current: string) {
   return current === path || current.startsWith(`${path}/`)
     || (path === '/programs/tasks' && current.startsWith('/programs/task/'))

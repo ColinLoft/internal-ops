@@ -18,11 +18,12 @@ import {
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { PROFILE_BANNERS, SystemActivityLog, User, UserRole } from '../../types';
 import { useConfirm } from '../common/useConfirm';
+import { ModuleVisibilityPanel } from './ModuleVisibilityPanel';
 
 const roleLabels: Record<UserRole, string> = {
   admin: 'Admin',
-  coordinator: 'Admin',
   member: 'Member',
+  guest: 'Guest',
 };
 
 export const AdminPage: React.FC = () => {
@@ -235,9 +236,7 @@ export const AdminPage: React.FC = () => {
                           ? 'bg-brand-100 text-brand-700'
                           : user.systemRole === 'admin'
                             ? 'bg-brand-100 text-brand-700'
-                            : user.systemRole === 'coordinator'
-                              ? 'bg-brand-100 text-brand-700'
-                              : 'bg-slate-100 text-slate-600'
+                            : 'bg-slate-100 text-slate-600'
                       }`}>{user.accountStatus === 'suspended' ? 'Suspended' : roleLabels[user.systemRole]}</span>
                     </div>
                     <p className="truncate text-xs text-slate-500">{user.email}</p>
@@ -402,9 +401,10 @@ export const AdminPage: React.FC = () => {
               <Field label="Name" name="name" defaultValue={editingUser.name} required />
               <Field label="Phone" name="phone" defaultValue={editingUser.phone} />
               <Field label="Avatar URL" name="avatar" defaultValue={editingUser.avatar} />
-              <SelectField label="Workspace role" name="systemRole" defaultValue={editingUser.systemRole === 'coordinator' ? 'admin' : editingUser.systemRole} options={[
+              <SelectField label="Workspace role" name="systemRole" defaultValue={editingUser.systemRole} options={[
                 ['member', 'Member'],
                 ['admin', 'Admin'],
+                ['guest', 'Guest'],
               ]} />
               <Field label="Location" name="location" defaultValue={editingUser.location || ''} />
               <SelectField label="Profile banner" name="banner" defaultValue={editingUser.banner || 'ocean'} options={
@@ -414,6 +414,7 @@ export const AdminPage: React.FC = () => {
                 Bio
                 <textarea name="bio" defaultValue={editingUser.bio || ''} rows={3} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base md:text-sm font-normal text-slate-800 outline-none focus:border-brand-500" />
               </label>
+              <ModuleVisibilityPanel profileId={editingUser.id} role={editingUser.systemRole} />
             </div>
             {error && <p role="alert" className="mx-5 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{userFacingError(error)}</p>}
             <div className="flex justify-end gap-2 border-t border-slate-100 p-5">

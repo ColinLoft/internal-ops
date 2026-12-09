@@ -70,7 +70,7 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
   useLiveRefresh(load, ['eng_projects', 'eng_project_entries', 'eng_project_files', 'program_tasks', 'eng_reviews']);
 
   const name = (id: string | null) => (id === currentUser.id ? 'You' : users.find((user) => user.id === id)?.name || 'Unknown');
-  const canManage = !!project && (project.created_by === currentUser.id || project.owner_id === currentUser.id || ['admin', 'coordinator'].includes(currentUser.systemRole));
+  const canManage = !!project && (project.created_by === currentUser.id || project.owner_id === currentUser.id || currentUser.systemRole === 'admin');
 
   const patch = async (values: Partial<EngProject>, note?: string) => {
     if (!project) return;
@@ -274,7 +274,7 @@ const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: str
             <span className="min-w-0 flex-1"><b className="block truncate text-sm text-slate-800">{file.name}</b><span className="text-xs text-slate-400">{fileSize(file.size_bytes)} · {name(file.uploaded_by)} · {ago(file.created_at)}</span></span>
             <button type="button" onClick={() => void openEngFile(file.storage_path).then((message) => message && onError(message))} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 md:min-h-0 md:py-1.5"><Download className="h-3.5 w-3.5" />Open</button>
             <button type="button" onClick={() => onRequest(file.id)} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 md:min-h-0 md:py-1.5"><Send className="h-3.5 w-3.5" />Request review</button>
-            {(file.uploaded_by === currentUser.id || ['admin', 'coordinator'].includes(currentUser.systemRole)) && <button type="button" aria-label={`Delete ${file.name}`} onClick={() => void remove(file)} className="p-1.5 text-slate-300 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>}
+            {(file.uploaded_by === currentUser.id || currentUser.systemRole === 'admin') && <button type="button" aria-label={`Delete ${file.name}`} onClick={() => void remove(file)} className="p-1.5 text-slate-300 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>}
           </div>
         ))}
         {!files.length && <p className="p-8 text-center text-xs text-slate-500">No files yet.</p>}

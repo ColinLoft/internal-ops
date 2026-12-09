@@ -18,7 +18,7 @@ import { EditChannelModal } from './EditChannelModal';
 
 let root: Root;
 let container: HTMLDivElement;
-const channel: Channel = { id: 'channel', name: 'operations', description: 'Flight operations', type: 'standard', isPrivate: false, members: ['me'], postingRoles: ['admin', 'coordinator', 'member'], createdBy: 'creator', unreadCount: 0, category: 'General' };
+const channel: Channel = { id: 'channel', name: 'operations', description: 'Flight operations', type: 'standard', isPrivate: false, members: ['me'], postingRoles: ['admin', 'member'], createdBy: 'creator', unreadCount: 0, category: 'General' };
 const input = async (selector: string, value: string) => {
   const field = container.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)!;
   await act(async () => {
@@ -56,7 +56,7 @@ describe('channel creation walkthrough', () => {
     await submit();
     expect(mock.create).toHaveBeenCalledWith({
       name: 'flight-operations', description: 'Coordinate flight deployments', type: 'announcement',
-      isPrivate: true, memberIds: ['other'], postingRoles: ['admin', 'coordinator'],
+      isPrivate: true, memberIds: ['other'], postingRoles: ['admin'],
     });
     expect(mock.close).toHaveBeenCalledWith(false);
     expect(onCreated).toHaveBeenCalledOnce();
@@ -71,7 +71,7 @@ describe('channel creation walkthrough', () => {
     await submit();
     await act(async () => container.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')[0].click());
     await submit(); await submit();
-    expect(mock.create).toHaveBeenCalledWith(expect.objectContaining({ isPrivate: false, memberIds: [], type: 'standard', postingRoles: ['admin', 'coordinator', 'member'] }));
+    expect(mock.create).toHaveBeenCalledWith(expect.objectContaining({ isPrivate: false, memberIds: [], type: 'standard', postingRoles: ['admin', 'member'] }));
   });
   it('shows failures without closing or losing the channel draft', async () => {
     mock.create.mockRejectedValue(new Error('Permission denied'));
@@ -105,7 +105,7 @@ describe('channel title settings permissions', () => {
     await act(async () => root.render(<EditChannelModal channel={channel} onClose={mock.close} />));
     expect(container.querySelector('fieldset')?.disabled).toBe(false);
     await submit();
-    expect(mock.update).toHaveBeenCalledWith('channel', expect.objectContaining({ name: 'operations', postingRoles: ['admin', 'coordinator', 'member'] }));
+    expect(mock.update).toHaveBeenCalledWith('channel', expect.objectContaining({ name: 'operations', postingRoles: ['admin', 'member'] }));
     expect(mock.close).toHaveBeenCalledOnce();
   });
 });

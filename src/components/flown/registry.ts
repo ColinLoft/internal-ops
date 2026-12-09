@@ -1,6 +1,6 @@
 export type FieldKind = 'text' | 'textarea' | 'date' | 'number' | 'url' | 'email' | 'select';
 export type RecordField = { key: string; label: string; kind: FieldKind; options?: string[] };
-export type RecordType = { key: string; label: string; fields: RecordField[] };
+export type RecordType = { key: string; label: string; fields: RecordField[]; statuses?: string[] };
 export type FlownModule = {
   key: string;
   area: string;
@@ -14,7 +14,12 @@ export type FlownModule = {
 };
 
 const f = (key: string, label: string, kind: FieldKind = 'text', options?: string[]): RecordField => ({ key, label, kind, options });
-const r = (key: string, label: string, fields: RecordField[]): RecordType => ({ key, label, fields });
+const r = (key: string, label: string, fields: RecordField[], statuses?: string[]): RecordType => ({ key, label, fields, statuses });
+
+// One Issue record for the whole app (support, engineering, hardware). Requests ask, tasks are work, issues are something wrong.
+export const ISSUE_TYPES = ['hardware', 'software', 'support', 'bug', 'connectivity', 'false alarm', 'missed event', 'app access', 'billing', 'request'];
+export const ISSUE_STATUSES = ['new', 'triaged', 'confirmed', 'in progress', 'waiting on customer', 'waiting on part', 'fixed', 'verified', 'closed'];
+const sharedIssue = r('issue', 'Issue', [f('type', 'Issue type', 'select', ISSUE_TYPES), f('severity', 'Severity', 'select', ['low', 'normal', 'high', 'critical']), f('station', 'Station'), f('customer', 'Customer'), f('reporter', 'Reporter'), f('description', 'Description', 'textarea'), f('fix', 'Fix', 'textarea'), f('parts_used', 'Parts used')], ISSUE_STATUSES);
 const m = (
   key: string, area: string, title: string, description: string, screens: string[],
   records: RecordType[], statuses: string[], automations: string[], connections: string[],
@@ -58,12 +63,12 @@ export const FLOWN_MODULES: FlownModule[] = [
     ['Gmail', 'Pipeline sheet import', 'Inventory', 'Money']),
   m('customers-sites', 'People', 'Customers and pilot sites', 'From first conversation to a site running and renewed.',
     ['Customers', 'Customer page', 'Site map', 'Site survey', 'Quotes', 'Agreements'],
-    [r('customer', 'Customer', [f('tier', 'Tier'), f('relationship_owner', 'Relationship owner')]), r('site', 'Site', [f('coordinates', 'Coordinates'), f('parcel_owner', 'Parcel owner'), f('access', 'Access notes', 'textarea'), f('power', 'Power'), f('connectivity', 'Connectivity'), f('permissions', 'Permissions')]), r('survey', 'Site survey', [f('line_of_sight', 'Line of sight'), f('ridge_height', 'Ridge height', 'number'), f('solar_exposure', 'Solar exposure'), f('cell_signal', 'Cell signal'), f('access_road', 'Access road')]), r('agreement', 'Agreement', [f('type', 'Type'), f('signer', 'Signer'), f('signed_at', 'Signed date', 'date'), f('term_end', 'Term end', 'date')])],
+    [r('customer', 'Customer', [f('tier', 'Tier'), f('relationship_owner', 'Relationship owner')]), r('site', 'Site', [f('coordinates', 'Coordinates'), f('parcel_owner', 'Parcel owner'), f('access', 'Access notes', 'textarea'), f('power', 'Power'), f('connectivity', 'Connectivity'), f('permissions', 'Permissions'), f('automatic_alerts', 'Automatic alerts without a person', 'select', ['off', 'on'])]), r('survey', 'Site survey', [f('line_of_sight', 'Line of sight'), f('ridge_height', 'Ridge height', 'number'), f('solar_exposure', 'Solar exposure'), f('cell_signal', 'Cell signal'), f('access_road', 'Access road')]), r('agreement', 'Agreement', [f('type', 'Type'), f('signer', 'Signer'), f('signed_at', 'Signed date', 'date'), f('term_end', 'Term end', 'date')])],
     ['lead', 'surveyed', 'quoted', 'agreement out', 'signed', 'install scheduled', 'live', 'renewal due', 'ended'], ['AI drafts survey summaries; a person reviews', 'Renewal reminders 120, 60 and 30 days out', 'Term end creates take-down task'],
     ['Site planner', 'E-signature', 'Stations', 'Money']),
   m('support', 'People', 'Support and alerts desk', 'Issues tied to the station and site, not lost in email.',
     ['Issue queue', 'Issue detail', 'Help articles', 'Alert recipients'],
-    [r('issue', 'Issue', [f('type', 'Issue type', 'select', ['hardware', 'connectivity', 'false alarm', 'missed event', 'app access', 'billing', 'request']), f('severity', 'Severity', 'select', ['low', 'normal', 'high', 'critical']), f('station', 'Station'), f('customer', 'Customer'), f('reporter', 'Reporter'), f('fix', 'Fix', 'textarea'), f('parts_used', 'Parts used')]), r('help-article', 'Help article', [f('audience', 'Audience'), f('body', 'Article', 'textarea')]), r('alert-recipient', 'Alert recipient', [f('person', 'Person'), f('channel', 'Channel', 'select', ['call', 'text', 'email']), f('order', 'Order', 'number'), f('hours', 'Hours')])],
+    [sharedIssue, r('help-article', 'Help article', [f('audience', 'Audience'), f('body', 'Article', 'textarea')], ['draft', 'published', 'archived']), r('alert-recipient', 'Alert recipient', [f('site', 'Site'), f('person', 'Person'), f('channel', 'Channel', 'select', ['call', 'text', 'email']), f('order', 'Order', 'number'), f('hours', 'Hours')], ['active', 'paused'])],
     ['new', 'triaged', 'waiting on customer', 'waiting on part', 'fixed', 'closed'], ['AI suggests a reply; a person sends', 'Station health alert opens issue', 'Response target follows severity'],
     ['Support email', 'SMS and phone provider', 'Station monitoring', 'Inventory']),
   m('grants', 'Money', 'Grants', 'Opportunities, applications, awards, budgets and reporting in one workspace.',
@@ -73,8 +78,8 @@ export const FLOWN_MODULES: FlownModule[] = [
     ['Hack Club documents', 'Google Docs', 'Calendar', 'Budget']),
   m('fiscal-sponsor', 'Money', 'Fiscal sponsor', 'Hack Club account, reimbursements, documents and sponsor questions.',
     ['Sponsor account', 'Reimbursements', 'Documents', 'Open questions'],
-    [r('reimbursement', 'Reimbursement request', [f('paid_by', 'Paid by'), f('receipt', 'Receipt'), f('amount', 'Amount', 'number'), f('budget_line', 'Budget line'), f('expense_date', 'Expense date', 'date')]), r('sponsor-document', 'Sponsor document', [f('document_type', 'Document type'), f('file', 'File link', 'url'), f('expires_at', 'Expires', 'date')]), r('sponsor-question', 'Sponsor question', [f('question', 'Question', 'textarea'), f('asked_at', 'Asked on', 'date'), f('answer', 'Answer', 'textarea')])],
-    ['drafted', 'submitted', 'approved', 'paid', 'needed', 'sent', 'received', 'expected', 'reconciled'], ['AI prepares a reimbursement packet; a person submits', 'Warn when an award names a different legal applicant'],
+    [r('reimbursement', 'Reimbursement request', [f('paid_by', 'Paid by'), f('receipt', 'Receipt'), f('amount', 'Amount', 'number'), f('budget_line', 'Budget line'), f('expense_date', 'Expense date', 'date')], ['drafted', 'submitted', 'approved', 'paid']), r('sponsor-document', 'Sponsor document', [f('document_type', 'Document type'), f('file', 'File link', 'url'), f('expires_at', 'Expires', 'date')], ['needed', 'received', 'current', 'expired']), r('sponsor-question', 'Sponsor question', [f('question', 'Question', 'textarea'), f('asked_at', 'Asked on', 'date'), f('answer', 'Answer', 'textarea')], ['open', 'sent', 'answered']), r('grant-payment', 'Grant payment', [f('grant', 'Grant'), f('amount', 'Amount', 'number'), f('expected_on', 'Expected on', 'date')], ['expected', 'received', 'reconciled'])],
+    ['drafted', 'submitted', 'approved', 'paid'], ['AI prepares a reimbursement packet; a person submits', 'Warn when an award names a different legal applicant'],
     ['Hack Club Bank export/API', 'Grants', 'Budget']),
   m('budget-expenses', 'Money', 'Budget and expenses', 'Planned and spent by project and grant, with each purchase assigned.',
     ['Budgets', 'Expenses', 'Approval queue', 'Unit costs', 'Cash and in-kind'],
@@ -88,8 +93,8 @@ export const FLOWN_MODULES: FlownModule[] = [
     ['Fiscal sponsor receipts', 'Website sponsor page']),
   m('space-legal', 'Money', 'Space, insurance and legal', 'Shop and office options, policies, renewals and legal gates.',
     ['Space search', 'Insurance', 'Legal checklist'],
-    [r('space-candidate', 'Space candidate', [f('address', 'Address'), f('size', 'Size', 'number'), f('rent', 'Rent', 'number'), f('tour_notes', 'Tour notes', 'textarea')]), r('policy', 'Policy', [f('carrier', 'Carrier'), f('coverage', 'Coverage', 'textarea'), f('expires_at', 'Expires', 'date')]), r('legal-item', 'Legal item', [f('owner', 'Owner'), f('gate', 'Gating event'), f('target_date', 'Target date', 'date'), f('notes', 'Notes', 'textarea')])],
-    ['spotted', 'toured', 'in talks', 'chosen', 'rejected', 'blocked', 'ready', 'in progress', 'done'], ['Renewal reminders', 'Gated items wake when the grant decision resolves'],
+    [r('space-candidate', 'Space candidate', [f('address', 'Address'), f('size', 'Size', 'number'), f('rent', 'Rent', 'number'), f('tour_notes', 'Tour notes', 'textarea')], ['spotted', 'toured', 'in talks', 'chosen', 'rejected']), r('policy', 'Policy', [f('carrier', 'Carrier'), f('coverage', 'Coverage', 'textarea'), f('expires_at', 'Expires', 'date')], ['quoted', 'active', 'renewal due', 'lapsed']), r('legal-item', 'Legal item', [f('owner', 'Owner'), f('gate', 'Gating event'), f('target_date', 'Target date', 'date'), f('notes', 'Notes', 'textarea')], ['blocked', 'ready', 'in progress', 'done'])],
+    ['spotted', 'toured', 'in talks', 'chosen', 'rejected'], ['Renewal reminders', 'Gated items wake when the grant decision resolves'],
     ['Calendar', 'Documents']),
   m('station-designs', 'Make', 'Station designs and BOMs', 'Station models, frozen revisions, parts lists and engineering changes.',
     ['Station catalog', 'BOM', 'Revision compare', 'Engineering change'],
@@ -108,7 +113,7 @@ export const FLOWN_MODULES: FlownModule[] = [
     ['Inventory', 'Machines and queues', 'Station registry', 'Requests']),
   m('machines', 'Make', 'Machines and queues', 'CNC and print farm queue with a human starting every job.',
     ['Machine list', 'Machine page', 'Machine queue', 'Job detail', 'Material and tool library', 'Maintenance'],
-    [r('machine', 'Machine', [f('type', 'Machine type'), f('adapter', 'Adapter'), f('address', 'Address'), f('status', 'Status')]), r('machine-job', 'Machine job', [f('file', 'File'), f('material', 'Material'), f('estimated_time', 'Estimated time'), f('requester', 'Requester'), f('linked_build', 'Linked build')]), r('maintenance-task', 'Maintenance task', [f('task', 'Task'), f('due_date', 'Due date', 'date'), f('machine_hours', 'Machine hours', 'number')])],
+    [r('machine', 'Machine', [f('type', 'Machine type'), f('model', 'Model (to be confirmed)'), f('adapter', 'Adapter', 'select', ['PrusaLink', 'Bambu MQTT (read only)', 'CNC adapter (controller to be confirmed)', 'none']), f('address', 'Address')], ['available', 'busy', 'maintenance', 'offline']), r('machine-job', 'Machine job', [f('file', 'File'), f('material', 'Material'), f('estimated_time', 'Estimated time'), f('requester', 'Requester'), f('linked_build', 'Linked build'), f('started_by', 'Started at the machine by'), f('confirmed_by', 'Part checked and confirmed by'), f('failure_reason', 'Failure reason', 'textarea')], ['requested', 'approved', 'queued', 'ready at machine', 'running', 'done', 'failed', 'canceled']), r('maintenance-task', 'Maintenance task', [f('task', 'Task'), f('due_date', 'Due date', 'date'), f('machine_hours', 'Machine hours', 'number')], ['due', 'done', 'skipped'])],
     ['requested', 'approved', 'queued', 'ready at machine', 'running', 'done', 'failed', 'canceled'], ['AI proposes queue order; person approves and starts at machine', 'Telemetry maintenance reminders', 'Stalled-job alerts'],
     ['PrusaLink', 'Bambu local connection', 'CNC adapter', 'Camera feeds', 'Print farm tool (TBD)']),
   m('station-deployments', 'Make', 'Station registry and deployments', 'Every serialized station, its site, install history and live state.',
@@ -118,7 +123,7 @@ export const FLOWN_MODULES: FlownModule[] = [
     ['Site planner', 'Build jobs', 'Monitoring', 'Customers']),
   m('monitoring', 'Make', 'Monitoring and detection', 'Station health and human-reviewed smoke candidates.',
     ['Fleet health', 'Detection feed', 'Review queue', 'Event detail', 'False alarms', 'Alert delivery'],
-    [r('health-reading', 'Health reading', [f('station', 'Station'), f('battery', 'Battery level', 'number'), f('signal', 'Signal'), f('temperature', 'Temperature', 'number'), f('last_image', 'Last image', 'date')]), r('detection-event', 'Detection event', [f('station', 'Station'), f('occurred_at', 'Time', 'date'), f('confidence', 'Confidence', 'number'), f('reviewer', 'Reviewer'), f('decision', 'Decision')]), r('alert', 'Alert', [f('recipients', 'Recipients', 'textarea'), f('channel', 'Channel'), f('delivery_status', 'Delivery status')])],
+    [r('health-reading', 'Health reading', [f('station', 'Station'), f('battery', 'Battery level', 'number'), f('signal', 'Signal'), f('temperature', 'Temperature', 'number'), f('last_image', 'Last image', 'date')], ['online', 'degraded', 'offline']), r('detection-event', 'Detection event', [f('station', 'Station'), f('occurred_at', 'Time', 'date'), f('confidence', 'Confidence', 'number'), f('reviewer', 'Reviewer'), f('decision', 'Decision'), f('model_version', 'Detection model version')], ['candidate', 'in review', 'confirmed', 'dismissed', 'escalated']), r('alert', 'Alert', [f('recipients', 'Recipients', 'textarea'), f('channel', 'Channel', 'select', ['call', 'text', 'email'])], ['queued', 'delivered', 'acknowledged', 'failed'])],
     ['candidate', 'in review', 'confirmed', 'dismissed', 'escalated'], ['AI suggests smoke candidates; person confirms unless site explicitly enables automatic alert', 'Health rules open support issue'],
     ['Camera snapshots', 'SMS and voice', 'Support', 'Dispatch contacts']),
   m('field-tests', 'Make', 'Field tests and science fair', 'Evidence for station performance, design changes and grant reports.',
@@ -128,18 +133,18 @@ export const FLOWN_MODULES: FlownModule[] = [
     ['Station registry', 'Engineering changes', 'Grants reports', 'Calendar']),
   m('aircraft', 'Make', 'Aircraft program', 'Safety-first aircraft records: the app logs flights but never launches aircraft.',
     ['Aircraft list', 'Aircraft page', 'Flight log', 'Pre-flight', 'Post-flight', 'Battery tracker', 'Flight plan'],
-    [r('aircraft', 'Aircraft', [f('airframe', 'Airframe'), f('configuration', 'Configuration', 'textarea'), f('hours', 'Flight hours', 'number'), f('payload', 'Payload')]), r('flight', 'Flight', [f('date', 'Date', 'date'), f('place', 'Place'), f('pilot', 'Pilot'), f('purpose', 'Purpose'), f('duration', 'Duration (minutes)', 'number'), f('anomalies', 'Anomalies', 'textarea')]), r('battery', 'Battery', [f('serial', 'Serial number'), f('cycles', 'Cycles', 'number'), f('health', 'Health'), f('storage_state', 'Storage state')]), r('incident', 'Incident or near miss', [f('description', 'Description', 'textarea'), f('occurred_at', 'Date', 'date'), f('review', 'Review', 'textarea')])],
+    [r('aircraft', 'Aircraft', [f('airframe', 'Airframe'), f('configuration', 'Configuration', 'textarea'), f('hours', 'Flight hours', 'number'), f('payload', 'Payload')], ['in build', 'ground test', 'flight test', 'grounded', 'retired']), r('flight', 'Flight', [f('date', 'Date', 'date'), f('place', 'Place'), f('pilot', 'Pilot'), f('purpose', 'Purpose'), f('checklist_complete', 'Pre-flight checklist complete', 'select', ['no', 'yes']), f('duration', 'Duration (minutes)', 'number'), f('anomalies', 'Anomalies', 'textarea')], ['planned', 'cleared by checklist', 'flown', 'logged']), r('battery', 'Battery', [f('serial', 'Serial number'), f('cycles', 'Cycles', 'number'), f('health', 'Health'), f('storage_state', 'Storage state')], ['in service', 'storage', 'retired']), r('incident', 'Incident or near miss', [f('description', 'Description', 'textarea'), f('occurred_at', 'Date', 'date'), f('review', 'Review', 'textarea')], ['open', 'under review', 'closed'])],
     ['in build', 'ground test', 'flight test', 'grounded', 'retired', 'planned', 'cleared by checklist', 'flown', 'logged'], ['Flight log summaries and anomaly flags', 'Hours/cycles maintenance reminders', 'Flight plans require gates and never invoke aircraft controls'],
     ['Compliance gates', 'Inventory', 'Battery logs', 'Calendar']),
   m('compliance', 'Make', 'Compliance and safety gates', 'Evidence, owners and expiry dates that determine what is cleared.',
     ['Gate board', 'Gate detail', 'Pilot records', 'Permissions', 'Safety log', 'Rule watch'],
-    [r('gate', 'Gate', [f('type', 'Gate type'), f('owner', 'Owner'), f('evidence', 'Evidence link', 'url'), f('expires_at', 'Expires', 'date'), f('review_date', 'Review date', 'date')]), r('pilot-record', 'Pilot record', [f('certificate', 'Certificate'), f('currency', 'Currency'), f('training_date', 'Training date', 'date')]), r('permission', 'Permission', [f('site', 'Site'), f('landowner', 'Landowner'), f('valid_until', 'Valid until', 'date')]), r('safety-incident', 'Safety incident', [f('hazard', 'Hazard', 'textarea'), f('lesson', 'Lesson', 'textarea')])],
+    [r('gate', 'Gate', [f('type', 'Gate type'), f('owner', 'Owner'), f('evidence', 'Evidence link', 'url'), f('expires_at', 'Expires', 'date'), f('review_date', 'Review date', 'date'), f('not_applicable_reason', 'Reason if not applicable', 'textarea')], ['open', 'in progress', 'cleared', 'expired', 'not applicable']), r('pilot-record', 'Pilot record', [f('certificate', 'Certificate'), f('currency', 'Currency'), f('training_date', 'Training date', 'date')]), r('permission', 'Permission', [f('site', 'Site'), f('landowner', 'Landowner'), f('valid_until', 'Valid until', 'date')]), r('safety-incident', 'Safety incident', [f('hazard', 'Hazard', 'textarea'), f('lesson', 'Lesson', 'textarea')])],
     ['open', 'in progress', 'cleared', 'expired', 'not applicable'], ['Expiry reopens gate and warns dependent plans', 'AI summarizes rule changes; person decides what applies'],
     ['Aircraft', 'Station installs', 'Documents', 'Calendar']),
   m('engineering', 'Make', 'Engineering workspace', 'Software, mechanical, electrical and systems work with design reviews.',
     ['Engineering projects', 'Issue tracker', 'Design reviews', 'Experiments', 'Release notes'],
-    [r('engineering-project', 'Engineering project', [f('discipline', 'Discipline'), f('team_tag', 'Team'), f('owner', 'Owner')]), r('engineering-issue', 'Issue', [f('kind', 'Hardware or software'), f('description', 'Description', 'textarea'), f('severity', 'Severity')]), r('experiment', 'Experiment', [f('hypothesis', 'Hypothesis', 'textarea'), f('method', 'Method', 'textarea'), f('result', 'Result', 'textarea')]), r('release', 'Release', [f('version', 'Version'), f('issues_fixed', 'Issues fixed', 'textarea'), f('stations_remaining', 'Stations remaining', 'textarea')])],
-    ['new', 'confirmed', 'in progress', 'fixed', 'verified', 'scheduled', 'held', 'approved', 'changes needed'], ['AI summarizes issue threads', 'Release lists fixed issues and stations still pending'],
+    [r('engineering-project', 'Engineering project', [f('discipline', 'Discipline', 'select', ['software', 'mechanical', 'electrical', 'systems']), f('team_tag', 'Team'), f('owner', 'Owner')], ['not started', 'in progress', 'blocked', 'in review', 'done']), sharedIssue, r('design-review', 'Design review', [f('subject', 'Subject'), f('reviewers', 'Reviewers'), f('date', 'Date', 'date'), f('decision', 'Decision', 'textarea')], ['scheduled', 'held', 'approved', 'changes needed']), r('experiment', 'Experiment', [f('hypothesis', 'Hypothesis', 'textarea'), f('method', 'Method', 'textarea'), f('result', 'Result', 'textarea')], ['planned', 'running', 'done']), r('release', 'Release', [f('version', 'Version'), f('issues_fixed', 'Issues fixed', 'textarea'), f('stations_remaining', 'Stations remaining', 'textarea')], ['draft', 'released', 'rolled out'])],
+    ['not started', 'in progress', 'blocked', 'in review', 'done'], ['AI summarizes issue threads', 'Release lists fixed issues and stations still pending'],
     ['GitHub', 'Onshape', 'Station registry']),
   m('files', 'Library', 'Files and documents', 'Files attached to their records, with versions and recoverable trash.',
     ['File browser', 'File detail', 'Recent', 'Shared folders', 'Upload from phone'],
@@ -169,4 +174,9 @@ export const FLOWN_MODULES: FlownModule[] = [
 ];
 
 export const FLOWN_AREAS = ['Home', 'Work', 'People', 'Money', 'Make', 'Library', 'Settings and platform'];
+// Safety-relevant defaults for new records: automatic alerts are off and checklists start incomplete.
+export const FIELD_DEFAULTS: Record<string, string> = { automatic_alerts: 'off', checklist_complete: 'no' };
+export const statusesFor = (module: FlownModule, typeKey: string | null | undefined) =>
+  module.records.find((record) => record.key === typeKey)?.statuses ?? (typeKey === 'issue' ? ISSUE_STATUSES : module.statuses);
+export const allStatuses = (module: FlownModule) => [...new Set([...module.statuses, ...module.records.flatMap((record) => record.statuses ?? [])])];
 export const flownModuleByKey = (key: string | null | undefined) => FLOWN_MODULES.find((module) => module.key === key) ?? null;

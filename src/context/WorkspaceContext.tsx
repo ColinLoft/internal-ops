@@ -345,7 +345,7 @@ const mapSupabaseProfile = (row: ProfileRow, currentUserId: string): User => {
     name: row.name || row.email,
     email: row.email,
     // Flown Ops uses only two roles; job titles and departments are retired.
-    role: row.system_role === 'admin' || row.system_role === 'coordinator' ? 'Admin' : 'Member',
+    role: row.system_role === 'admin' ? 'Admin' : row.system_role === 'guest' ? 'Guest' : 'Member',
     department: '',
     phone: row.phone || '',
     avatar: row.avatar_url || '',
@@ -472,7 +472,7 @@ const loadSupabaseWorkspaceData = async (userIds: string[]) => {
       members: row.is_private
         ? membersByChannel.get(row.id) || []
         : userIds,
-      postingRoles: Array.isArray(row.posting_roles) ? row.posting_roles : ['admin', 'coordinator', 'member'],
+      postingRoles: Array.isArray(row.posting_roles) ? row.posting_roles : ['admin', 'member'],
       unreadCount: 0,
       category: ['General', 'Projects', 'Departments', 'Outreach'].includes(row.category) ? row.category : 'General',
     }));

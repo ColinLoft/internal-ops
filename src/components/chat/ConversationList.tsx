@@ -51,7 +51,6 @@ export const ConversationList: React.FC<ConversationListProps> = ({ onSelect }) 
     || channel.members.includes(currentUser.id)
     || channel.createdBy === currentUser.id
     || currentUser.systemRole === 'admin'
-    || currentUser.systemRole === 'coordinator'
   )).filter((channel) => {
     if (!normalizedSearch) return true;
     return channel.name.toLowerCase().includes(normalizedSearch)

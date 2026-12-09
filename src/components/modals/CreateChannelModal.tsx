@@ -40,7 +40,7 @@ export const CreateChannelModal: React.FC<{ onCreated?: () => void }> = ({ onCre
       await createChannel({
         name: name.trim(), description: description.trim(),
         type: leadersOnly ? 'announcement' : 'standard',
-        postingRoles: leadersOnly ? ['admin', 'coordinator'] : ['admin', 'coordinator', 'member'],
+        postingRoles: leadersOnly ? ['admin'] : ['admin', 'member'],
         isPrivate, memberIds: isPrivate ? memberIds : [],
       });
       setIsCreateChannelOpen(false);
@@ -72,7 +72,7 @@ export const CreateChannelModal: React.FC<{ onCreated?: () => void }> = ({ onCre
           </>}
           {step === 2 && <>
             <div className="rounded-lg bg-slate-50 p-3"><p className="text-sm font-medium text-slate-900">{name}</p><p className="mt-1 text-xs text-slate-500">{isPrivate ? `Private · ${new Set([currentUser.id, ...memberIds]).size} members` : 'Public · All staff'}{description ? ` · ${description}` : ''}</p></div>
-            <label className="block text-sm font-medium text-slate-700">Who can post?<select className={field} value={leadersOnly ? 'leaders' : 'all'} onChange={event => setLeadersOnly(event.target.value === 'leaders')}><option value="all">All channel members</option><option value="leaders">Admins and coordinators only</option></select></label>
+            <label className="block text-sm font-medium text-slate-700">Who can post?<select className={field} value={leadersOnly ? 'leaders' : 'all'} onChange={event => setLeadersOnly(event.target.value === 'leaders')}><option value="all">All channel members</option><option value="leaders">Admins only</option></select></label>
             <p className="text-xs leading-relaxed text-slate-500">{leadersOnly ? 'An announcement channel. Other members can read, react and reply in threads.' : 'Members can post messages, share files, create polls and reply in threads.'} You can change these settings from the channel name later.</p>
           </>}
         </fieldset>

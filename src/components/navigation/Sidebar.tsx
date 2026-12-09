@@ -4,9 +4,10 @@ import {
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAllAppAccess } from '../../lib/useAppAccess';
+import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { supabase } from '../../lib/supabase';
 import { GlobalSearch } from './GlobalSearch';
-import { FLOWN_AREAS, flownAreaItems, isFlownItemSelected } from './flownAreas';
+import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected } from './flownAreas';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 
 interface SidebarProps {
@@ -18,6 +19,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
   const { activeTab, setActiveTab, conversations, currentUser, workspaceSettings, logout, unreadNotificationCount } = useWorkspace();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('flown-sidebar-groups') || '{}'); } catch { return {}; } });
   const access = useAllAppAccess();
+  const { isVisible } = useModuleVisibility();
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -139,7 +141,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
             <>
               <button type="button" aria-current={routePath === '/home' || routePath === '/' ? 'page' : undefined} onClick={() => goTo('/home')} className={rowClass(routePath === '/home' || routePath === '/')}><House className="h-[17px] w-[17px]" />Home</button>
               {FLOWN_AREAS.filter((area) => area !== 'Home').map((area) => {
-                const pages = flownAreaItems(area).filter((page) => !page.access || (access?.[page.access] ?? 0) >= 1);
+                const pages = flownAreaItems(area).filter((page) => flownItemAllowed(page, access, isVisible));
                 return section(area, area, pages.some((page) => isFlownItemSelected(page.path, routePath)), pages.map((child) => {
                   const selected = isFlownItemSelected(child.path, routePath);
                   const badge = child.key === 'support' ? supportUnread : child.key === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : 0;
