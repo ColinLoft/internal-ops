@@ -8,12 +8,13 @@ describe('workspace detail routes', () => {
   it('resolves moved calendar routes and engineering aliases on a cold load', () => {
     expect(workspaceTabFromPath('/programs/calendar')).toBe('calendar');
     expect(workspaceTabFromPath('/products/software')).toBe('engineering');
+    expect(workspaceTabFromPath('/engineering/inventory')).toBe('engineering');
   });
   it('accepts project, review, large task, and grant detail links', () => {
     for (const path of [
       '/engineering/software/project-id', '/engineering/mechanical/project-id',
       '/engineering/electrical/project-id', '/engineering/systems/project-id',
-      '/engineering/review/review-id', '/programs/task/task-id',
+      '/engineering/review/review-id', '/engineering/inventory', '/programs/task/task-id',
       '/company/grants/grant-id', '/customers/contracts/contract-id', '/systems',
     ]) expect(isKnownWorkspacePath(path), path).toBe(true);
   });
@@ -44,5 +45,6 @@ describe('legacy workspace redirects', () => {
     expect(legacyWorkspaceRedirect('/programs/tasks')).toBeNull();
     expect(legacyWorkspaceRedirect('/calendar')).toBeNull();
     expect(legacyWorkspaceRedirect('/engineering/software')).toBeNull();
+    expect(legacyWorkspaceRedirect('/engineering/inventory')).toBeNull();
   });
 });

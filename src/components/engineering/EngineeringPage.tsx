@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { ProjectList } from './ProjectList';
 import { ProjectDetail } from './ProjectDetail';
 import { ReviewPage } from './ReviewPage';
 import { type Discipline, DISCIPLINES } from './shared';
 
-type Route = { kind: 'list'; discipline: Discipline } | { kind: 'project'; id: string } | { kind: 'review'; id: string | null };
+const InventoryPage = lazy(() => import('../inventory/InventoryPage').then((module) => ({ default: module.InventoryPage })));
+
+type Route = { kind: 'list'; discipline: Discipline } | { kind: 'project'; id: string } | { kind: 'review'; id: string | null } | { kind: 'inventory' };
 
 const parse = (path: string): Route => {
   const [, , segment, id] = path.split('/');
+  if (segment === 'inventory') return { kind: 'inventory' };
   if (segment === 'review') return { kind: 'review', id: id || null };
   const discipline = DISCIPLINES.find((item) => item.id === segment)?.id ?? 'software';
   return id ? { kind: 'project', id } : { kind: 'list', discipline };
@@ -21,6 +24,7 @@ export const EngineeringPage: React.FC = () => {
     return () => window.removeEventListener('popstate', sync);
   }, []);
   if (route.kind === 'review') return <ReviewPage reviewId={route.id} />;
+  if (route.kind === 'inventory') return <Suspense fallback={<div role="status" className="p-6 text-sm text-slate-400">Loading parts inventory…</div>}><InventoryPage /></Suspense>;
   if (route.kind === 'project') return <ProjectDetail key={route.id} projectId={route.id} />;
   return <ProjectList key={route.discipline} discipline={route.discipline} />;
 };

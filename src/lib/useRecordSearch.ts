@@ -18,6 +18,7 @@ const sources: Source[] = [
   { type: 'Conversation', table: 'support_conversations', column: 'subject', detail: 'status', path: '/customers/support' },
   { type: 'Marketing post', table: 'gtm_content_posts', column: 'title', detail: 'status', path: '/company/marketing' },
   { type: 'System', table: 'flown_systems', column: 'name', detail: 'environment', path: '/systems' },
+  { type: 'Part', table: 'inventory_parts', column: 'name', detail: 'part_number', path: '/engineering/inventory', pathFor: (row) => `/engineering/inventory?part=${encodeURIComponent(row.id)}` },
 ];
 
 // Row-level security limits each table to what the signed-in user may read.

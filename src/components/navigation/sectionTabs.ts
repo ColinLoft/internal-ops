@@ -54,6 +54,7 @@ export const getSectionTabs = (activeTab: string, _routePath: string): SectionTa
       ];
     case 'engineering':
       return [
+        tab('Parts & inventory', 'Inventory', Package, '/engineering/inventory'),
         tab('Software', 'Software', Code2, '/engineering/software'),
         tab('Mechanical', 'Mechanical', Cog, '/engineering/mechanical'),
         tab('Electrical', 'Electrical', Cable, '/engineering/electrical'),
