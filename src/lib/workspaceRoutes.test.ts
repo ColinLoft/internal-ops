@@ -14,7 +14,8 @@ describe('workspace detail routes', () => {
     for (const path of [
       '/engineering/software/project-id', '/engineering/mechanical/project-id',
       '/engineering/electrical/project-id', '/engineering/systems/project-id',
-      '/engineering/review/review-id', '/engineering/inventory', '/programs/task/task-id',
+      '/engineering/review/review-id', '/engineering/inventory', '/engineering/flown',
+      '/engineering/flown/requests', '/programs/task/task-id',
       '/company/grants/grant-id', '/customers/contracts/contract-id', '/systems',
     ]) expect(isKnownWorkspacePath(path), path).toBe(true);
   });
