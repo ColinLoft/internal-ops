@@ -80,6 +80,7 @@ const WorkspaceShell: React.FC = () => {
   } = useWorkspace();
   useOverlayA11y();
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
+  const [routeHash, setRouteHash] = useState(() => window.location.hash);
   const activeTab = new URLSearchParams(window.location.search).get('mail_oauth') === 'callback' ? 'settings' : workspaceTabFromPath(routePath) ?? selectedTab;
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [mobileChatPane, setMobileChatPane] = useState<'list' | 'feed'>('list');
@@ -90,16 +91,18 @@ const WorkspaceShell: React.FC = () => {
   }, [activeTab]);
 
   useEffect(() => {
-    const closeNav = () => { setIsNavOpen(false); setRoutePath(window.location.pathname); };
+    const closeNav = () => { setIsNavOpen(false); setRoutePath(window.location.pathname); setRouteHash(window.location.hash); };
     const openNavForTour = () => setIsNavOpen(true);
     const finishTour = () => setIsNavOpen(false);
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsNavOpen(false); };
     window.addEventListener('popstate', closeNav);
+    window.addEventListener('hashchange', closeNav);
     window.addEventListener('keydown', onKey);
     window.addEventListener('flown-onboarding-target-notifications', openNavForTour);
     window.addEventListener('flown-onboarding-tour-finished', finishTour);
     return () => {
       window.removeEventListener('popstate', closeNav);
+      window.removeEventListener('hashchange', closeNav);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('flown-onboarding-target-notifications', openNavForTour);
       window.removeEventListener('flown-onboarding-tour-finished', finishTour);
@@ -121,8 +124,9 @@ const WorkspaceShell: React.FC = () => {
   if (/^\/contract-signature\/?$/.test(routePath)) {
     return <Suspense fallback={<div role="status" className="p-6">Loading document...</div>}><PublicContractSigning token={new URLSearchParams(window.location.search).get('token') || ''} /></Suspense>;
   }
-  if (/^\/wildfire-quote\/?$/.test(routePath)) {
-    return <Suspense fallback={<div role="status" className="p-6">Loading quote...</div>}><PublicQuoteAcceptance token={new URLSearchParams(window.location.search).get('token') || ''} /></Suspense>;
+  const quoteFragment = routeHash.match(/^#\/wildfire\/quote\/([A-Za-z0-9_-]+)\/?$/);
+  if (quoteFragment || /^\/wildfire-quote\/?$/.test(routePath)) {
+    return <Suspense fallback={<div role="status" className="p-6">Loading quote...</div>}><PublicQuoteAcceptance token={quoteFragment?.[1] || new URLSearchParams(window.location.search).get('token') || ''} /></Suspense>;
   }
 
   if (/^\/contact\/?$/.test(routePath)) {
@@ -142,7 +146,7 @@ const WorkspaceShell: React.FC = () => {
   const isNotificationsPath = /^\/notifications\/?$/.test(routePath);
 
   return (
-    <div className="flex h-dvh min-h-dvh w-screen overflow-hidden bg-black">
+    <div className="flex h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50">
       <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />
       {isNavOpen && (
         <button
@@ -156,10 +160,10 @@ const WorkspaceShell: React.FC = () => {
       {/* 2. Main Workspace Layout */}
       <div className="mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0">
         {/* Workspace Body */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-black">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50">
           <BackendStatusBanner />
-          <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-black">
-          <Suspense fallback={<div className="flex-1 bg-black p-6"><TableSkeleton /></div>}>
+          <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-50">
+          <Suspense fallback={<div className="flex-1 bg-slate-50 p-6"><TableSkeleton /></div>}>
           {isUnknownPath ? (
             <NotFoundPage
               onGoHome={() => {

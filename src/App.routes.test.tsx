@@ -83,6 +83,22 @@ describe('public workspace routes', () => {
     expect(view.container.textContent).toBe('Public quote: public-quote-token');
     await view.cleanup();
   });
+  it.each([true, false])('opens the fragment links actually published by the quote service while auth loading is %s', async (loading) => {
+    session.isAuthLoading = loading;
+    const view = await renderAt('/#/wildfire/quote/public-quote-token');
+    expect(view.container.textContent).toBe('Public quote: public-quote-token');
+    expect(window.location.search).toBe('');
+    await view.cleanup();
+  });
+  it('responds to a signing fragment changing in the same window', async () => {
+    const view = await renderAt('/#/wildfire/quote/first-token');
+    await act(async () => {
+      window.history.replaceState({}, '', '/#/wildfire/quote/second-token');
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    });
+    expect(view.container.textContent).toBe('Public quote: second-token');
+    await view.cleanup();
+  });
 
   it('redirects legacy form IDs to private migrated forms, not public responders', async () => {
     const view = await renderAt('/forms/legacy-id');

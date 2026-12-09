@@ -7,11 +7,12 @@ import { type Discipline, DISCIPLINES } from './shared';
 const InventoryPage = lazy(() => import('../inventory/InventoryPage').then((module) => ({ default: module.InventoryPage })));
 const FlownWorkspace = lazy(() => import('../flown/FlownWorkspace').then((module) => ({ default: module.FlownWorkspace })));
 
-type Route = { kind: 'list'; discipline: Discipline } | { kind: 'project'; id: string } | { kind: 'review'; id: string | null } | { kind: 'inventory' } | { kind: 'flown'; moduleKey: string | null };
+type Route = { kind: 'list'; discipline: Discipline | 'all' } | { kind: 'project'; id: string } | { kind: 'review'; id: string | null } | { kind: 'inventory' } | { kind: 'flown'; moduleKey: string | null };
 
 const parse = (path: string): Route => {
   const [, , segment, id] = path.split('/');
   if (segment === 'inventory') return { kind: 'inventory' };
+  if (segment === 'projects') return { kind: 'list', discipline: 'all' };
   if (segment === 'flown') return { kind: 'flown', moduleKey: id || null };
   if (segment === 'review') return { kind: 'review', id: id || null };
   const discipline = DISCIPLINES.find((item) => item.id === segment)?.id ?? 'software';

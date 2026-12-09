@@ -91,7 +91,7 @@ const TasksList: React.FC = () => {
       <header className="workspace-page-header border-b border-slate-200 bg-white">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Tasks</h1>
+            <h1 className="text-xl font-bold text-slate-900">Projects and tasks</h1>
           </div>
           <button type="button" onClick={() => setTaskModal({})} className="workspace-control inline-flex items-center gap-2 bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" />New task</button>
         </div>

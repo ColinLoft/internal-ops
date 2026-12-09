@@ -1,34 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  House, Lightbulb, MessageSquare, Calendar as CalendarIcon, FolderKanban, Code2, UsersRound, Building2, Settings, ChevronsUpDown, LogOut, Flame, Network, Bell,
+  House, Settings, ChevronsUpDown, LogOut, Bell,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAllAppAccess } from '../../lib/useAppAccess';
 import { supabase } from '../../lib/supabase';
 import { GlobalSearch } from './GlobalSearch';
-import { getSectionTabs, isSectionSelected } from './sectionTabs';
+import { FLOWN_AREAS, flownAreaItems, isFlownItemSelected } from './flownAreas';
 import { NotificationCenter } from '../notifications/NotificationCenter';
-
-type Tab = ReturnType<typeof useWorkspace>['activeTab'];
-type NavItem = { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> };
-
-// Leaf pages live under Overview; apps with their own pages are dropdowns of their own.
-const overviewItems: NavItem[] = [
-  { id: 'home', label: 'Home', icon: House },
-  { id: 'messages', label: 'Messages', icon: MessageSquare },
-  { id: 'programs', label: 'Tasks', icon: FolderKanban },
-  { id: 'calendar', label: 'Calendar', icon: CalendarIcon },
-  { id: 'insights', label: 'Insights', icon: Lightbulb },
-  { id: 'systems', label: 'Systems', icon: Network },
-];
-const appDropdowns: NavItem[] = [
-  { id: 'engineering', label: 'Products', icon: Code2 },
-  { id: 'customers', label: 'Customers', icon: UsersRound },
-  { id: 'company', label: 'Company', icon: Building2 },
-  { id: 'wildfire', label: 'Wildfire', icon: Flame },
-];
-
-const accessKey: Partial<Record<Tab, string>> = { customers: 'customers', admin: 'systems', wildfire: 'wildfire' };
 
 interface SidebarProps {
   isMobileOpen?: boolean;
@@ -36,7 +15,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMobile }) => {
-  const { activeTab, setActiveTab, conversations, currentUser, logout, unreadNotificationCount } = useWorkspace();
+  const { activeTab, setActiveTab, conversations, currentUser, workspaceSettings, logout, unreadNotificationCount } = useWorkspace();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('flown-sidebar-groups') || '{}'); } catch { return {}; } });
   const access = useAllAppAccess();
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
@@ -109,18 +88,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
     };
   }, [currentUser.id]);
 
-  const hasAppAccess = (key: string) => !access || (access[key] ?? 0) >= 1;
-  const hasAccess = (id: Tab) => {
-    if (id === 'company') return true;
-    const key = accessKey[id];
-    return !key || !access || (access[key] ?? 0) >= 1 || (id === 'admin' && currentUser.systemRole === 'admin');
-  };
-  const unread = (id: Tab) => id === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : id === 'customers' ? supportUnread : 0;
   const goTo = (path: string) => {
     if (window.location.pathname !== path) window.history.pushState({}, '', path);
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
-  const isActive = (id: Tab) => activeTab === id || (id === 'messages' && activeTab === 'channels');
 
   const statusColor = currentUser.status === 'online' ? 'bg-emerald-400' : 'bg-slate-400';
   const row = (active: boolean) => `group relative flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-all duration-150 ${active ? 'bg-white/20 text-white shadow-xs font-semibold' : 'text-white/80 hover:bg-white/10 hover:text-white'}`;
@@ -138,7 +109,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
           title="Flown home"
           className="flex h-14 min-w-0 flex-1 items-center justify-start rounded-lg hover:bg-white/10 transition-colors"
         >
-          <img src="/flown-logo.png" alt="Flown" className="h-11 w-auto max-w-full object-contain object-left brightness-0 invert" />
+          <img src="/flown-logo.png" alt="Flown" className={`h-11 w-auto max-w-full object-contain object-left brightness-0 ${workspaceSettings?.theme === 'light' ? '' : 'invert'}`} />
         </button>
       </div>
 
@@ -149,14 +120,14 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
           const rowClass = (active: boolean) => `group relative flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[13px] transition-all duration-150 ${active ? 'bg-white/20 font-semibold text-white shadow-xs' : 'font-medium text-white/85 hover:bg-white/10 hover:text-white'}`;
           const bar = <span className="rail-active-bar absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />;
           const section = (id: string, title: string, forceOpen: boolean, children: React.ReactNode) => {
-            const open = forceOpen || openGroups[id] === true || (openGroups[id] === undefined && id === 'overview');
+            const open = forceOpen || openGroups[id] === true;
             return (
               <div key={id} id={`rail-group-${id}`} className="pb-1">
                 <button type="button" aria-expanded={open} onClick={() => {
                   setOpenGroups((current) => ({ ...current, [id]: !open }));
                   // Bring a newly opened group's pages into view so they are not hidden below the fold.
                   if (!open) window.requestAnimationFrame(() => document.getElementById(`rail-group-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-                }} className="flex w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-white/70 hover:text-white transition-colors">
+                }} className="flex min-h-10 w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-sm font-semibold text-white/80 hover:text-white transition-colors">
                   {title}
                   <ChevronsUpDown className="h-3 w-3 opacity-75" />
                 </button>
@@ -164,38 +135,20 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
               </div>
             );
           };
-          const leaf = (item: NavItem) => {
-            const Icon = item.icon;
-            const active = isActive(item.id);
-            const badge = unread(item.id);
-            return (
-              <li key={item.id}>
-                <button type="button" aria-current={active ? 'page' : undefined} onClick={() => setActiveTab(item.id)} className={rowClass(active)}>
-                  {active && bar}
-                  <Icon className={`h-[17px] w-[17px] shrink-0 ${active ? 'text-white' : 'text-white/75 group-hover:text-white'} transition-colors`} />
-                  <span className="flex-1 truncate">{item.label}</span>
-                  {badge > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white"><span className="sr-only">{badge} unread, </span>{badge > 99 ? '99+' : badge}</span>}
-                </button>
-              </li>
-            );
-          };
           return (
             <>
-              {section('overview', 'Overview', false, overviewItems.filter((item) => hasAccess(item.id)).map(leaf))}
-              {appDropdowns.filter((item) => hasAccess(item.id)).map((item) => {
-                const active = isActive(item.id);
-                const pages = (getSectionTabs(item.id, active ? routePath : '') ?? []).filter((page) => !page.access || hasAppAccess(page.access));
-                if (pages.length === 0) return section(item.id, item.label, false, leaf(item));
-                return section(item.id, item.label, false, pages.map((child) => {
-                  const ChildIcon = child.icon;
-                  const selected = active && isSectionSelected(child, routePath);
+              <button type="button" aria-current={routePath === '/home' || routePath === '/' ? 'page' : undefined} onClick={() => goTo('/home')} className={rowClass(routePath === '/home' || routePath === '/')}><House className="h-[17px] w-[17px]" />Home</button>
+              {FLOWN_AREAS.filter((area) => area !== 'Home').map((area) => {
+                const pages = flownAreaItems(area).filter((page) => !page.access || (access?.[page.access] ?? 0) >= 1);
+                return section(area, area, pages.some((page) => isFlownItemSelected(page.path, routePath)), pages.map((child) => {
+                  const selected = isFlownItemSelected(child.path, routePath);
+                  const badge = child.key === 'support' ? supportUnread : child.key === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : 0;
                   return (
                     <li key={child.path}>
                       <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={rowClass(selected)}>
                         {selected && bar}
-                        <ChildIcon className={`h-[17px] w-[17px] shrink-0 ${selected ? 'text-white' : 'text-white/75 group-hover:text-white'} transition-colors`} />
-                        <span className="flex-1 truncate">{child.label}</span>
-                        {child.path === '/customers/support' && unread('customers') > 0 && <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[11px] font-bold leading-none text-white">{unread('customers')}</span>}
+                        <span className="min-w-0 flex-1">{child.label}</span>
+                        {badge > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-xs font-bold text-white">{badge}</span>}
                       </button>
                     </li>
                   );

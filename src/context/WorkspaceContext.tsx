@@ -368,7 +368,7 @@ const mapWorkspaceSettings = (row: { preferences?: unknown }): WorkspaceSettings
 
   return {
     ...DEFAULT_WORKSPACE_SETTINGS,
-    theme: 'dark',
+    theme: preferences.theme === 'light' ? 'light' : 'dark',
     accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
     microphoneDeviceId: typeof preferences.microphoneDeviceId === 'string' ? preferences.microphoneDeviceId : '',
     cameraDeviceId: typeof preferences.cameraDeviceId === 'string' ? preferences.cameraDeviceId : '',
@@ -1333,7 +1333,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const saveWorkspaceSettings = async (requested: WorkspaceSettings) => {
     const settings: WorkspaceSettings = {
       ...requested,
-      theme: 'dark',
+      theme: requested.theme === 'light' ? 'light' : 'dark',
       accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
       pinnedConversations: notificationSettingsRef.current.pinnedConversations,
       pinnedChannels: notificationSettingsRef.current.pinnedChannels,
@@ -1363,7 +1363,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   };
 
   useEffect(() => {
-    document.documentElement.dataset.theme = 'dark';
+    document.documentElement.dataset.theme = workspaceSettings.theme;
     document.documentElement.dataset.motion = workspaceSettings.reduceMotion ? 'reduced' : 'full';
     document.documentElement.style.fontSize = workspaceSettings.fontSize === 'small' ? '93.75%' : workspaceSettings.fontSize === 'large' ? '112.5%' : '';
     sounds.setRingtone(workspaceSettings.ringtone);

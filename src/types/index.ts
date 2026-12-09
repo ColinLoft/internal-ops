@@ -63,7 +63,7 @@ export interface SystemActivityInput {
 }
 
 export interface WorkspaceSettings {
-  theme: 'dark';
+  theme: 'light' | 'dark';
   accentColor: string;
   microphoneDeviceId: string;
   cameraDeviceId: string;

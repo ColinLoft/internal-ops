@@ -5,29 +5,33 @@ import { Plus, Search } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Dropdown } from '../common/Dropdown';
-import { type Discipline, type EngProject, Modal, PROJECT_STATUS, disciplineOf, inputClass, navigate, statusTone, today } from './shared';
+import { type Discipline, type EngProject, DISCIPLINES, Modal, PROJECT_STATUS, disciplineOf, inputClass, navigate, statusTone, today } from './shared';
 
 type TaskLite = { eng_project_id: string | null; status: string; parent_task_id: string | null };
 
-export const ProjectList: React.FC<{ discipline: Discipline }> = ({ discipline }) => {
+export const ProjectList: React.FC<{ discipline: Discipline | 'all' }> = ({ discipline }) => {
   const { users } = useWorkspace();
-  const def = disciplineOf(discipline);
+  const def = discipline === 'all' ? { ...disciplineOf('software'), label: 'Engineering workspace' } : disciplineOf(discipline);
   const [projects, setProjects] = useState<EngProject[]>([]);
   const [tasks, setTasks] = useState<TaskLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [taskError, setTaskError] = useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
   const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
-    const { data, error: loadError } = await supabase.from('eng_projects').select('*').eq('discipline', discipline).order('created_at', { ascending: false });
+    let records = supabase.from('eng_projects').select('*');
+    if (discipline !== 'all') records = records.eq('discipline', discipline);
+    const { data, error: loadError } = await records.order('created_at', { ascending: false });
     if (loadError) { setError(`Projects could not be loaded: ${loadError.message}. Run the latest migration (20261105120000).`); setLoading(false); return; }
     const list = (data || []) as EngProject[];
     setProjects(list);
     setError('');
     if (list.length) {
-      const { data: taskRows } = await supabase.from('program_tasks').select('eng_project_id,status,parent_task_id').in('eng_project_id', list.map((project) => project.id));
+      const { data: taskRows, error: tasksError } = await supabase.from('program_tasks').select('eng_project_id,status,parent_task_id').in('eng_project_id', list.map((project) => project.id));
+      setTaskError(tasksError ? `Task progress could not be loaded: ${tasksError.message}` : '');
       setTasks((taskRows || []) as TaskLite[]);
     } else setTasks([]);
     setLoading(false);
@@ -54,6 +58,7 @@ export const ProjectList: React.FC<{ discipline: Discipline }> = ({ discipline }
       </header>
       <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-8">
         {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{userFacingError(error)}</div>}
+        {taskError && <p role="alert" className="text-sm text-rose-700">{taskError}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 sm:max-w-xs"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" className={`${inputClass} pl-9`} /></div>
           <Dropdown value={status} onChange={setStatus} ariaLabel="Filter by status" className="min-w-40" options={[{ id: 'all', label: 'All statuses' }, ...Object.entries(PROJECT_STATUS).map(([id, label]) => ({ id, label }))]} />
@@ -65,10 +70,11 @@ export const ProjectList: React.FC<{ discipline: Discipline }> = ({ discipline }
               const pct = total ? Math.round((done / total) * 100) : 0;
               const overdue = project.target_date && project.target_date < today() && !['completed', 'archived'].includes(project.status);
               return (
-                <button key={project.id} type="button" onClick={() => navigate(`/engineering/${discipline}/${project.id}`)} className="rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400">
+                <button key={project.id} type="button" onClick={() => navigate(`/engineering/${project.discipline}/${project.id}`)} className="rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400">
                   <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">{project.name}</h3><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${statusTone[project.status]}`}>{PROJECT_STATUS[project.status]}</span></div>
                   <p className="mt-1 line-clamp-2 min-h-8 text-xs text-slate-500">{project.description || 'No description yet.'}</p>
-                  <div className="mt-3"><div className="mb-1 flex justify-between text-xs text-slate-500"><span>{done}/{total} tasks done</span><span>{pct}%</span></div><div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} /></div></div>
+                  {discipline === 'all' && <p className="mt-2 text-xs text-slate-700">{disciplineOf(project.discipline).label}</p>}
+                  <div className="mt-3"><div className="mb-1 flex justify-between text-xs text-slate-500"><span>{taskError ? 'Task progress unknown' : `${done}/${total} tasks done`}</span><span>{taskError || !total ? 'Not measured' : `${pct}%`}</span></div>{!taskError && <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} /></div>}</div>
                   <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-xs text-slate-500"><span>{owner(project.owner_id)}</span><span className={overdue ? 'font-semibold text-rose-600' : ''}>{project.target_date ? `Target ${project.target_date}` : 'No target date'}</span></div>
                 </button>
               );
@@ -76,13 +82,14 @@ export const ProjectList: React.FC<{ discipline: Discipline }> = ({ discipline }
           </div>
         ) : <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">{projects.length ? 'No projects match your filters.' : `No ${def.label.toLowerCase()} projects yet. Create one to start logging work, tasks and files.`}</div>}
       </div>
-      {creating && <NewProject discipline={discipline} onClose={() => setCreating(false)} onCreated={(id) => { setCreating(false); navigate(`/engineering/${discipline}/${id}`); }} />}
+      {creating && <NewProject discipline={discipline} onClose={() => setCreating(false)} onCreated={(id, createdDiscipline) => { setCreating(false); navigate(`/engineering/${createdDiscipline}/${id}`); }} />}
     </main>
   );
 };
 
-const NewProject: React.FC<{ discipline: Discipline; onClose: () => void; onCreated: (id: string) => void }> = ({ discipline, onClose, onCreated }) => {
+const NewProject: React.FC<{ discipline: Discipline | 'all'; onClose: () => void; onCreated: (id: string, discipline: Discipline) => void }> = ({ discipline, onClose, onCreated }) => {
   const { users, currentUser } = useWorkspace();
+  const [chosenDiscipline, setChosenDiscipline] = useState<Discipline>(discipline === 'all' ? 'software' : discipline);
   const [form, setForm] = useState({ name: '', description: '', owner_id: currentUser.id, start_date: today(), target_date: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -91,13 +98,14 @@ const NewProject: React.FC<{ discipline: Discipline; onClose: () => void; onCrea
     if (!form.name.trim()) { setError('A project name is required.'); return; }
     if (form.target_date && form.target_date < form.start_date) { setError('The target date must be after the start date.'); return; }
     setSaving(true);
-    const { data, error: insertError } = await supabase.from('eng_projects').insert({ discipline, name: form.name.trim(), description: form.description.trim() || null, owner_id: form.owner_id || null, start_date: form.start_date || null, target_date: form.target_date || null, created_by: currentUser.id }).select('id').single();
+    const { data, error: insertError } = await supabase.from('eng_projects').insert({ discipline: chosenDiscipline, name: form.name.trim(), description: form.description.trim() || null, owner_id: form.owner_id || null, start_date: form.start_date || null, target_date: form.target_date || null, created_by: currentUser.id }).select('id').single();
     setSaving(false);
-    if (insertError || !data) setError(insertError?.message || 'Could not create the project.'); else onCreated(data.id);
+    if (insertError || !data) setError(insertError?.message || 'Could not create the project.'); else onCreated(data.id, chosenDiscipline);
   };
   return (
-    <Modal title={`New ${disciplineOf(discipline).label.toLowerCase()} project`} onClose={onClose}>
+    <Modal title={discipline === 'all' ? 'New engineering project' : `New ${disciplineOf(discipline).label.toLowerCase()} project`} onClose={onClose}>
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{userFacingError(error)}</p>}
+      {discipline === 'all' && <CustomSelect aria-label="Engineering discipline" value={chosenDiscipline} onChange={(event) => { const selected = DISCIPLINES.find((item) => item.id === event.target.value); if (selected) setChosenDiscipline(selected.id); }} className={inputClass}>{DISCIPLINES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</CustomSelect>}
       <input autoFocus value={form.name} onChange={set('name')} placeholder="Project name" className={inputClass} />
       <textarea value={form.description} onChange={set('description')} placeholder="Goal and scope" className={`${inputClass} min-h-20`} />
       <div className="grid gap-3 sm:grid-cols-3">

@@ -6,7 +6,8 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { field } from '../work/EntityPanels';
 import { GrantImport } from './GrantImport';
-import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, stageLabel, typeLabel, nextGrantDate, dueTone } from './grantShared';
+import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, stageLabel, typeLabel, nextGrantDate, dueTone, grantView, type GrantView } from './grantShared';
+import { sumKnownAmounts } from '../../lib/amounts';
 
 type Template = { id: string; title: string; description: string | null; days_after_award: number; priority: string; assign_to: string; enabled: boolean; position: number };
 
@@ -16,7 +17,11 @@ export const GrantsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [stage, setStage] = useState('active');
+  const [view, setView] = useState<GrantView>(() => {
+    const saved = new URLSearchParams(window.location.search).get('view');
+    return saved === 'applying' || saved === 'awarded' ? saved : 'discover';
+  });
+  const [stage, setStage] = useState('all');
   const [updating, setUpdating] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -34,17 +39,19 @@ export const GrantsPage: React.FC = () => {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const shown = useMemo(() => grants.filter((grant) => (stage === 'all' || (stage === 'active' ? !['closed', 'declined'].includes(grant.stage) : stage === 'closed' ? ['closed', 'declined'].includes(grant.stage) : grant.stage === stage)) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query]);
+  const shown = useMemo(() => grants.filter((grant) => grantView(grant.stage) === view && (stage === 'all' || grant.stage === stage) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
+    .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query, view]);
+  const awardedCash = sumKnownAmounts(grants.filter((grant) => grantView(grant.stage) === 'awarded' && grant.grant_type !== 'product').map((grant) => grant.amount_awarded));
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Unassigned';
   const exportCsv = () => downloadCsv('grants.csv', [['Name', 'Funder', 'Stage', 'Requested', 'Awarded', 'Type', 'Product', 'Source', 'Secured by', 'Submitted', 'Decision', 'Next date', 'Next action'], ...shown.map((g) => [g.name, g.funder_name, stageLabel(g.stage), g.amount_requested, g.amount_awarded, typeLabel(g.grant_type), g.in_kind_awarded || g.in_kind_requested, g.source, userName(g.secured_by_id), g.application_submitted_at, g.decision_at, nextGrantDate(g), g.next_action])]);
-  const canConfigure = ['admin', 'coordinator'].includes(currentUser.systemRole);
+  const canConfigure = currentUser.systemRole === 'admin';
   const changeStage = async (id: string, value: string) => {
     setUpdating(id); setError('');
-    const { error: saveError } = await supabase.from('grants').update({ stage: value }).eq('id', id).select('id').single();
+    const { data, error: saveError } = await supabase.from('grants').update({ stage: value }).eq('id', id).select('*').single<Grant>();
     if (saveError) setError(saveError.message);
+    else if (!data) setError('The saved grant was not returned. Refresh to verify its status.');
     else {
-      setGrants((rows) => rows.map((row) => row.id === id ? { ...row, stage: value } : row));
+      setGrants((rows) => rows.map((row) => row.id === id ? data : row));
       const { error: eventError } = await supabase.from('grant_events').insert({ grant_id: id, event_type: 'stage_change', title: `Stage changed to ${stageLabel(value)}` });
       if (eventError) setError('The status was saved, but its activity could not be recorded. Refresh to check the grant.');
     }
@@ -69,12 +76,16 @@ export const GrantsPage: React.FC = () => {
       </header>
       <div className="workspace-page-body mx-auto w-full max-w-7xl space-y-5">
         {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</p>}
+        <nav aria-label="Grant views" className="flex gap-2 border-b border-slate-200">
+          {(['discover', 'applying', 'awarded'] as const).map((tab) => <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined} onClick={() => { setView(tab); setStage('all'); const url = new URL(window.location.href); url.searchParams.set('view', tab); window.history.replaceState({}, '', url); }} className={`min-h-11 px-4 text-sm capitalize ${view === tab ? 'border-b-2 border-brand-600 font-semibold text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>{tab}</button>)}
+        </nav>
+        {view === 'awarded' && !loading && !error && <p className="text-sm text-slate-700">Awarded cash: <strong>{money(awardedCash.total)}</strong>{awardedCash.unknownCount > 0 && <span> · {awardedCash.unknownCount} award amounts unknown{awardedCash.knownCount > 0 ? ` · ${money(awardedCash.knownTotal)} known subtotal` : ''}</span>}</p>}
         <div className="workspace-toolbar flex flex-wrap items-center gap-3">
           <div className="relative min-w-[180px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input aria-label="Search grants" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search grants" className={`${field} workspace-control pl-9`} /></div>
-          <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="active">Active grants</option><option value="all">All grants</option>{GRANT_STAGES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
+          <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="all">All statuses</option>{GRANT_STAGES.filter(([value]) => grantView(value) === view).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
         </div>
-        <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>
-        {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : shown.length ? (
+        {!loading && !error && <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>}
+        {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : error ? <button type="button" onClick={() => void load()} className="text-sm text-brand-700">Retry loading grants</button> : shown.length ? (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <div className="hidden grid-cols-[minmax(0,2fr)_140px_100px_110px_minmax(0,1.5fr)] gap-4 px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Amount</span><span>Next date</span><span>Next action</span></div>
             <ul className="divide-y divide-slate-100">{shown.map((grant) => (
@@ -86,7 +97,7 @@ export const GrantsPage: React.FC = () => {
                   {!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}
                   {GRANT_STAGES.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
                 </CustomSelect>
-                <p className="text-right text-sm tabular-nums text-slate-900">{grant.grant_type === 'product' ? (grant.in_kind_awarded || grant.in_kind_requested || '—') : money(grant.amount_awarded ?? grant.amount_requested)}</p>
+                <p className="text-right text-sm tabular-nums text-slate-900">{grant.grant_type === 'product' ? (grantView(grant.stage) === 'awarded' ? grant.in_kind_awarded : grant.in_kind_requested) || 'Unknown' : money(grantView(grant.stage) === 'awarded' ? grant.amount_awarded : grant.amount_requested)}</p>
                 <p className={`text-sm ${dueTone(nextGrantDate(grant))}`}><span className="sr-only lg:hidden">Next date </span>{nextGrantDate(grant) ? new Date(`${nextGrantDate(grant)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}</p>
                 <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Next action </span>{grant.next_action || '—'}</p>
               </li>

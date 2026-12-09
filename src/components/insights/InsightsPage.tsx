@@ -3,6 +3,7 @@ import { Download, Loader2, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
 import { countBy, percentage, weeklyCounts, type WeeklyCount } from './insightsModel';
+import { formatMoney, sumKnownAmounts } from '../../lib/amounts';
 
 type Row = {
   id?: string;
@@ -21,12 +22,12 @@ type Row = {
 type Metric = { area: string; label: string; value: number | string; detail?: string; sources: string[] };
 type Source = { table: string; columns: string };
 
-const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+const money = (value: unknown) => formatMoney(value, 'USD', 0);
 const displayLabel = (value: string) => value.replace(/[_-]/g, ' ').replace(/^\w/, (character) => character.toUpperCase());
 const sources: Record<string, Source> = {
   tasks: { table: 'program_tasks', columns: 'id,status,priority,due_date,created_at' },
   projects: { table: 'eng_projects', columns: 'id,status,target_date,created_at' },
-  grants: { table: 'grants', columns: 'id,stage,amount_requested,amount_awarded,created_at' },
+  grants: { table: 'grants', columns: 'id,stage,grant_type,amount_requested,amount_awarded,created_at' },
   prospects: { table: 'grant_prospects', columns: 'id,status,created_at' },
   legal: { table: 'legal_records', columns: 'id,record_type,status,created_at' },
   engineering: { table: 'engineering_records', columns: 'id,record_type,status,created_at' },
@@ -97,10 +98,11 @@ export const InsightsPage: React.FC = () => {
     const overdue = (items: Row[]) => isOpen(items).filter((row) => row.due_date && row.due_date < today);
     const grants = rows('grants');
     const grantStage = (stages: string[]) => grants.filter((grant) => stages.includes(grant.stage ?? ''));
-    const sumOf = (items: Row[], key: string) => items.reduce((total, row) => total + Number(row[key] || 0), 0);
     const doneTasks = rows('tasks').filter((row) => row.status === 'completed').length;
     const totalTasks = rows('tasks').length;
-    const awardedStages = grantStage(['awarded', 'reporting', 'closed']);
+    const awardedStages = grantStage(['awarded', 'reporting', 'closed', 'closed_out']);
+    const awardedCash = sumKnownAmounts(awardedStages.filter((grant) => grant.grant_type !== 'product').map((grant) => grant.amount_awarded));
+    const pendingCash = sumKnownAmounts(grantStage(['applied', 'submitted', 'under_review']).filter((grant) => grant.grant_type !== 'product').map((grant) => grant.amount_requested));
     const decidedStages = grantStage(['awarded', 'reporting', 'closed', 'declined']);
     const declined = grantStage(['declined']).length;
     return [
@@ -111,8 +113,8 @@ export const InsightsPage: React.FC = () => {
       { area: 'Work', label: 'Overdue tasks', value: overdue(rows('tasks')).length, sources: ['tasks'] },
       { area: 'Work', label: 'Blocked tasks', value: rows('tasks').filter((task) => task.status === 'blocked').length, sources: ['tasks'] },
       { area: 'Grants', label: 'Grants tracked', value: grants.length, detail: `${rows('prospects').length} possible grants researched`, sources: ['grants', 'prospects'] },
-      { area: 'Grants', label: 'Pending decisions', value: money(sumOf(grantStage(['applied', 'under_review']), 'amount_requested')), detail: `${grantStage(['applied', 'under_review']).length} applications`, sources: ['grants'] },
-      { area: 'Grants', label: 'Awarded', value: money(sumOf(awardedStages, 'amount_awarded')), detail: `${awardedStages.length} grants`, sources: ['grants'] },
+      { area: 'Grants', label: 'Pending decisions', value: money(pendingCash.total), detail: `${grantStage(['applied', 'submitted', 'under_review']).length} applications${pendingCash.unknownCount ? ` · ${pendingCash.unknownCount} amounts unknown` : ''}`, sources: ['grants'] },
+      { area: 'Grants', label: 'Awarded', value: money(awardedCash.total), detail: `${awardedStages.length} grants${awardedCash.unknownCount ? ` · ${awardedCash.unknownCount} cash amounts unknown${awardedCash.knownCount ? ` · ${money(awardedCash.knownTotal)} known subtotal` : ''}` : ''}`, sources: ['grants'] },
       { area: 'Grants', label: 'Win rate', value: decidedStages.length && declined ? `${percentage(awardedStages.length, decidedStages.length)}%` : 'N/A', detail: declined ? `${declined} declined` : `${awardedStages.length} awarded, no declines recorded`, sources: ['grants'] },
       { area: 'Customers', label: 'Contacts added', value: rows('contacts').length, sources: ['contacts'] },
       { area: 'Customers', label: 'Organizations added', value: rows('orgs').length, sources: ['orgs'] },

@@ -12,6 +12,7 @@ vi.mock('../../lib/supabase', () => ({
       { id: 'later', name: 'Later grant', funder_name: 'Foundation', grant_type: 'money', stage: 'prospect', next_follow_up_at: '2026-12-01', next_action: 'Prepare budget', amount_requested: 0 },
       { id: 'sooner', name: 'Sooner grant', funder_name: 'City fund', grant_type: 'money', stage: 'applied', decision_due_at: '2026-11-15', next_action: 'Check decision', amount_requested: 5000 },
       { id: 'closed', name: 'Old closed grant', stage: 'closed' },
+      { id: 'unknown', name: 'Award without an amount', grant_type: 'money', stage: 'awarded', amount_requested: 9000, amount_awarded: null },
     ];
     const query = { select: () => query, order: () => query, range: () => query, then: (resolve: (value: unknown) => void) => resolve({ data, error: null }) };
     return query;
@@ -21,16 +22,27 @@ describe('simple grant tracker', () => {
   let host: HTMLDivElement; let root: Root;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+    window.history.replaceState({}, '', '/company/grants');
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-  it('shows active grants in date order with the next action and an honest zero amount', async () => {
+  it('separates Discover and Applying while preserving known zero amounts', async () => {
     await act(async () => root.render(<GrantsPage />));
-    expect([...host.querySelectorAll('li a')].map((link) => link.textContent)).toEqual(['Sooner grantCity fund', 'Later grantFoundation']);
+    expect([...host.querySelectorAll('li a')].map((link) => link.textContent)).toEqual(['Later grantFoundation']);
     expect(host.textContent).toContain('Prepare budget');
     expect(host.textContent).toContain('$0');
     expect(host.textContent).not.toContain('Old closed grant');
     expect(host.textContent).not.toContain('Upcoming deadlines & follow-ups');
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('nav button')].find((button) => button.textContent === 'applying')!.click());
+    expect([...host.querySelectorAll('li a')].map((link) => link.textContent)).toEqual(['Sooner grantCity fund']);
+  });
+  it('does not substitute the ask or zero for an unknown award', async () => {
+    window.history.replaceState({}, '', '/company/grants?view=awarded');
+    await act(async () => root.render(<GrantsPage />));
+    expect(host.textContent).toContain('Award without an amount');
+    expect(host.textContent).toContain('Unknown');
+    expect(host.textContent).not.toContain('$9,000');
+    expect(host.textContent).not.toContain('$0');
   });
   it('keeps new-grant essentials visible and less-used metadata collapsed', async () => {
     await act(async () => root.render(<GrantsPage />));

@@ -19,7 +19,8 @@ const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
   await Promise.all(Object.entries(ACTIVITY_SOURCES).map(async ([type, source]) => {
     const ids = [...new Set(items.filter((item) => item.entity_type === type).map((item) => item.entity_id))];
     if (!ids.length) return;
-    const { data } = await supabase.from(source.table).select(source.column).in('id', ids);
+    const { data, error } = await supabase.from(source.table).select(source.column).in('id', ids);
+    if (error) throw new Error(`${type} activity could not be loaded: ${error.message}`);
     ((data || []) as unknown as Record<string, unknown>[]).forEach((row) => names.set(`${type}:${row.id}`, { name: source.label(row), path: source.path(String(row.id), row) }));
   }));
   return items.map((item) => ({ ...item, ...names.get(`${item.entity_type}:${item.entity_id}`) }));
@@ -70,8 +71,14 @@ const loadConfig = (): { order: WidgetId[]; hidden: WidgetId[] } => {
 export const HomePage: React.FC = () => {
   const { currentUser, users, calendarEvents, conversations, channels, messages, notifications, setActiveTab, setActiveConversationId, setActiveChannelId, setIsAddEventOpen } = useWorkspace();
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
+  const [taskCount, setTaskCount] = useState<number | null>(null);
+  const [overdueCount, setOverdueCount] = useState<number | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
+  const [approvals, setApprovals] = useState(0);
+  const [missedFollowUps, setMissedFollowUps] = useState(0);
+  const [firstMissedGrantId, setFirstMissedGrantId] = useState<string | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<string[]>([]);
   const { count: openSupport, error: ticketCountError } = useActiveTicketCount();
   const [loading, setLoading] = useState(true);
   const [config, setConfig] = useState(loadConfig);
@@ -88,25 +95,43 @@ export const HomePage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      const [programs, operations, feed, reports] = await Promise.all([
-        currentUser.id ? supabase.from('program_tasks').select('id,title,status,priority,due_date').contains('assigned_ids', [currentUser.id]).neq('status', 'completed') : Promise.resolve({ data: [] }),
-        currentUser.id ? supabase.from('operation_tasks').select('id,title,status,priority,due_date').eq('assignee_id', currentUser.id).not('status', 'in', '(completed,cancelled)') : Promise.resolve({ data: [] }),
+    let generation = 0;
+    const load = async (request: number) => {
+      const [programs, operations, feed, reports, approvalRows, followUps, requests, overduePrograms, overdueOperations] = await Promise.all([
+        supabase.from('program_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', '(completed,done,cancelled)').order('due_date', { nullsFirst: false }),
+        supabase.from('operation_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).eq('assignee_id', currentUser.id).not('status', 'in', '(completed,done,cancelled)').order('due_date', { nullsFirst: false }),
         supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').order('created_at', { ascending: false }).limit(8),
         supabase.from('grant_reports').select('id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true }).limit(5),
+        supabase.from('operation_approvals').select('id', { count: 'exact', head: true }).eq('reviewer_id', currentUser.id).in('status', ['pending', 'requested']),
+        supabase.from('grants').select('id', { count: 'exact' }).eq('owner_id', currentUser.id).lt('next_follow_up_at', iso(new Date())).not('stage', 'in', '(declined,closed,closed_out)').order('next_follow_up_at').limit(1),
+        supabase.from('flown_records').select('id', { count: 'exact', head: true }).eq('module_key', 'requests').eq('owner_id', currentUser.id).eq('status', 'requested'),
+        supabase.from('program_tasks').select('id', { count: 'exact', head: true }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', '(completed,done,cancelled)').lt('due_date', iso(new Date())),
+        supabase.from('operation_tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', currentUser.id).not('status', 'in', '(completed,done,cancelled)').lt('due_date', iso(new Date())),
       ]);
-      if (!active) return;
+      if (!active || request !== generation) return;
+      const namedActivity = await withActivityNames((feed.data || []) as Activity[]);
+      if (!active || request !== generation) return;
+      setSourceErrors([
+        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Follow-ups', followUps.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error]]
+          .flatMap(([label, error]) => error ? [`${label} could not be loaded: ${(error as { message: string }).message}`] : []),
+        ...([programs, operations, overduePrograms, overdueOperations, approvalRows, followUps, requests].some((result) => result.count == null && !result.error) ? ['Some record counts could not be verified.'] : []),
+      ]);
+      setTaskCount(typeof programs.count === 'number' && typeof operations.count === 'number' ? programs.count + operations.count : null);
+      setOverdueCount(typeof overduePrograms.count === 'number' && typeof overdueOperations.count === 'number' ? overduePrograms.count + overdueOperations.count : null);
+      setApprovals((approvalRows.count ?? 0) + (requests.count ?? 0));
+      setMissedFollowUps(followUps.count ?? 0);
+      setFirstMissedGrantId(followUps.data?.[0]?.id ?? null);
       setMyTasks([
         ...((programs.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'program' as const })),
         ...((operations.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'operations' as const })),
       ].sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')));
-      setActivity(await withActivityNames((feed.data || []) as Activity[]));
-      if (!active) return;
+      setActivity(namedActivity);
       setDeadlines(((reports.data || []) as { id: string; title: string; due_date: string }[]).map((report) => ({ id: report.id, title: report.title, date: report.due_date, kind: 'Grants · Report', tab: 'company' as const })));
       setLoading(false);
     };
-    void load();
-    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    const refresh = () => { const request = ++generation; void load(request).catch((error: unknown) => { if (active && request === generation) { setSourceErrors([error instanceof Error ? error.message : 'Home could not be loaded.']); setLoading(false); } }); };
+    refresh();
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
     window.addEventListener('focus', onVisible);
     return () => {
       active = false;
@@ -117,6 +142,7 @@ export const HomePage: React.FC = () => {
   const today = iso(new Date());
   const weekEnd = iso(new Date(Date.now() + 7 * 86400000));
   const overdueTasks = myTasks.filter((task) => task.due_date && task.due_date < today);
+  const knownOverdue = overdueCount ?? overdueTasks.length;
   const upcoming = useMemo(() => {
     const nowTime = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
     return calendarEvents.filter((event) => event.date > today || (event.date === today && (event.endTime || event.startTime) >= nowTime)).sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
@@ -145,18 +171,20 @@ export const HomePage: React.FC = () => {
 
   const nextActions = useMemo(() => {
     const list: { id: string; text: string; action: string; go: () => void }[] = [];
-    if (overdueTasks.length) list.push({ id: 'overdue', text: `${overdueTasks.length} of your tasks ${overdueTasks.length === 1 ? 'is' : 'are'} overdue.`, action: 'Review tasks', go: goTasks });
+    if (knownOverdue) list.push({ id: 'overdue', text: `${knownOverdue} of your tasks ${knownOverdue === 1 ? 'is' : 'are'} overdue.`, action: 'Review tasks', go: goTasks });
+    if (approvals) list.push({ id: 'approvals', text: `${approvals} requests waiting on your approval.`, action: 'Review requests', go: () => { window.history.pushState({}, '', '/engineering/flown/requests'); window.dispatchEvent(new PopStateEvent('popstate')); } });
+    if (missedFollowUps) list.push({ id: 'follow-ups', text: `${missedFollowUps} missed grant follow-ups.`, action: 'Review grants', go: () => { window.history.pushState({}, '', firstMissedGrantId ? `/company/grants/${firstMissedGrantId}` : '/company/grants'); window.dispatchEvent(new PopStateEvent('popstate')); } });
     if (openSupport) list.push({ id: 'support', text: `${openSupport} active support ticket${openSupport === 1 ? '' : 's'}.`, action: 'Open support', go: () => { window.history.pushState({}, '', '/customers/support'); window.dispatchEvent(new PopStateEvent('popstate')); } });
     const unread = notifications.filter((notification) => !notification.isRead).length;
     if (unread > 3) list.push({ id: 'unread', text: `${unread} unread notifications.`, action: 'Catch up', go: () => setActiveTab('messages') });
     if (upcoming[0]?.date === today) list.push({ id: 'meeting', text: `Next meeting today: ${upcoming[0].title} at ${formatTime(upcoming[0].startTime)}.`, action: 'View calendar', go: () => setActiveTab('calendar') });
     return list;
-  }, [overdueTasks.length, openSupport, notifications, upcoming, today, setActiveTab, goTasks]);
+  }, [knownOverdue, approvals, missedFollowUps, firstMissedGrantId, openSupport, notifications, upcoming, today, setActiveTab, goTasks]);
 
   const unreadCount = notifications.filter((notification) => !notification.isRead).length;
   const kpis: { name: string; value: number | string; hint: string; icon: React.ElementType; text: string; tint: string; go: () => void }[] = [
-    { name: 'Open tasks', value: myTasks.length, hint: 'Assigned to you', icon: ListChecks, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: goTasks },
-    { name: 'Overdue', value: overdueTasks.length, hint: 'Past due date', icon: AlertTriangle, text: overdueTasks.length ? 'text-rose-600' : 'text-brand-600', tint: overdueTasks.length ? 'bg-rose-50 text-rose-600' : 'bg-brand-50 text-brand-600', go: goTasks },
+    { name: 'Open tasks', value: loading ? 'Loading' : sourceErrors.length ? 'Unknown' : taskCount ?? 'Unknown', hint: 'Assigned to you', icon: ListChecks, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: goTasks },
+    { name: 'Overdue', value: loading ? 'Loading' : sourceErrors.length ? 'Unknown' : overdueCount ?? 'Unknown', hint: 'Past due date', icon: AlertTriangle, text: knownOverdue ? 'text-rose-600' : 'text-brand-600', tint: knownOverdue ? 'bg-rose-50 text-rose-600' : 'bg-brand-50 text-brand-600', go: goTasks },
     { name: 'This week', value: upcoming.filter((event) => event.date <= weekEnd).length, hint: 'Meetings and events', icon: CalendarDays, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: () => setActiveTab('calendar') },
     { name: 'Unread', value: unreadCount, hint: 'Notifications', icon: Mail, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: () => setActiveTab('messages') },
     { name: 'Active tickets', value: openSupport ?? '—', hint: ticketCountError || 'All active tickets you can access', icon: Headset, text: 'text-brand-600', tint: 'bg-brand-50 text-brand-600', go: () => { window.history.pushState({}, '', '/customers/support'); window.dispatchEvent(new PopStateEvent('popstate')); } },
@@ -165,8 +193,9 @@ export const HomePage: React.FC = () => {
   const heroBtn = 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100';
   const row = 'flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors duration-150 hover:bg-slate-50';
   const body = (id: WidgetId): React.ReactNode => {
+    if (loading && ['tasks', 'deadlines', 'attention', 'activity', 'next'].includes(id)) return <p role="status" className="text-sm text-slate-600">Loading your records…</p>;
     switch (id) {
-      case 'tasks': return myTasks.length ? myTasks.slice(0, 5).map((task) => (
+      case 'tasks': return !myTasks.length && sourceErrors.length ? <EmptyState icon={AlertTriangle} text="Your task list could not be verified. See the loading errors." action="Open tasks" onClick={goTasks} /> : myTasks.length ? myTasks.slice(0, 5).map((task) => (
         <button key={`${task.source}-${task.id}`} type="button" onClick={goTasks} className={row}>
           <span className={`h-4 w-[3px] shrink-0 rounded-full ${priorityBar[task.priority] || 'bg-slate-200'}`} title={`${task.priority} priority`} />
           <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-800">{task.title}</span>
@@ -180,7 +209,7 @@ export const HomePage: React.FC = () => {
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{event.title}</span><span className="block truncate text-[11px] text-slate-500"><Clock3 className="mr-1 inline h-3 w-3" />{formatTime(event.startTime)} · {event.location || 'Calendar meeting'}</span></span>
         </button>
       )) : <EmptyState compact icon={CalendarDays} text="No upcoming meetings." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
-      case 'deadlines': return allDeadlines.length ? allDeadlines.map((item) => {
+      case 'deadlines': return !allDeadlines.length && sourceErrors.length ? <EmptyState compact icon={AlertTriangle} text="Deadlines could not be verified. See the loading errors." /> : allDeadlines.length ? allDeadlines.map((item) => {
         const late = item.date < today;
         const soon = !late && item.date <= weekEnd;
         const date = parseTaskDate(item.date) || new Date();
@@ -192,12 +221,12 @@ export const HomePage: React.FC = () => {
           </button>
         );
       }) : <EmptyState compact icon={Flag} text="No deadlines coming up." />;
-      case 'attention': return attention.length ? attention.map((notification) => (
+      case 'attention': return nextActions.length || attention.length ? <>{nextActions.map((item) => <button key={item.id} type="button" onClick={item.go} className={row}><span className="text-sm text-slate-800">{item.text}</span><span className="ml-auto text-xs text-brand-700">{item.action}</span></button>)}{attention.map((notification) => (
         <button key={notification.id} type="button" onClick={() => { if (notification.linkTab === 'messages' && notification.targetId) setActiveConversationId(notification.targetId); if (notification.linkTab === 'channels' && notification.targetId) setActiveChannelId(notification.targetId); setActiveTab(notification.linkTab); }} className={`${row} items-start`}>
           <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${severity[notification.type]?.dot || 'bg-brand-400'}`} title={severity[notification.type]?.label} />
           <span className="min-w-0 flex-1"><span className="block truncate text-xs font-semibold text-slate-800">{notification.title}</span><span className="block truncate text-[11px] text-slate-500">{notification.description}</span></span>
         </button>
-      )) : <EmptyState compact icon={CheckCircle2} text="All caught up." />;
+      ))}</> : <EmptyState compact icon={CheckCircle2} text={sourceErrors.length ? 'Attention items could not be verified. See the loading errors.' : 'No pending attention items in the records you can access.'} />;
       case 'activity': return activity.length ? activity.map((item) => (
         <button key={item.id} type="button" onClick={() => { if (!item.path) return; window.history.pushState({}, '', item.path); window.dispatchEvent(new PopStateEvent('popstate')); }} className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-50">
           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">{userName(item.created_by).slice(0, 1)}</span>
@@ -210,7 +239,7 @@ export const HomePage: React.FC = () => {
           <span className="min-w-0 flex-1 text-xs text-slate-700">{item.text}</span>
           <button type="button" onClick={item.go} className="shrink-0 rounded-md bg-brand-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-brand-700">{item.action}</button>
         </div>
-      )) : <EmptyState icon={Sparkles} text="Nothing urgent. Enjoy the quiet." />;
+      )) : <EmptyState icon={Sparkles} text={sourceErrors.length ? 'Next actions could not be verified.' : 'No pending actions in the records you can access.'} />;
       case 'mentions': return (
         <div className="grid gap-1 md:grid-cols-2">
           {mentions.map((message) => { const channel = channels.find((item) => item.id === message.conversationId); return (
@@ -258,13 +287,14 @@ export const HomePage: React.FC = () => {
     <main data-onboarding-target="home-overview" className="min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
       <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
         <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-white px-4 py-3">
-          <div className="min-w-0"><h1 className="text-lg font-bold tracking-tight text-slate-900">{greeting}, {firstName}</h1><p className="text-xs text-slate-500">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {overdueTasks.length ? `${overdueTasks.length} overdue task${overdueTasks.length === 1 ? '' : 's'} need attention` : 'Nothing overdue'}</p></div>
+          <div className="min-w-0"><h1 className="text-lg font-bold tracking-tight text-slate-900">{greeting}, {firstName}</h1><p className="text-xs text-slate-500">{new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {loading ? 'Checking what needs attention' : sourceErrors.length ? 'Some attention items could not be verified' : knownOverdue + approvals + missedFollowUps ? `${knownOverdue + approvals + missedFollowUps} items need attention` : 'No overdue tasks or pending approvals and follow-ups'}</p></div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setActiveTab('calendar')} className={heroBtn}><CalendarDays className="h-3.5 w-3.5" />Calendar</button>
             <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className={heroBtn}><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
           </div>
         </section>
 
+        {sourceErrors.map((error) => <p key={error} role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>)}
         <section aria-label="Key metrics" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;

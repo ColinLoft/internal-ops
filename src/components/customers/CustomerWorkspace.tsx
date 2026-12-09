@@ -126,7 +126,7 @@ export const CustomerWorkspace: React.FC<Props> = ({ orgs, contacts, items, deal
 
   return <>
     <header className="workspace-page-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-200">
-      <h1 className="text-xl font-bold text-slate-900">Companies</h1>
+      <h1 className="text-xl font-bold text-slate-900">Contacts and organizations</h1>
       {canEdit && <button type="button" className="workspace-control inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-3 text-sm font-medium text-white hover:bg-brand-700" onClick={() => onAdd('org')}><Plus className="h-4 w-4" />New company</button>}
     </header>
     <div className="flex min-h-0 flex-1 overflow-hidden">

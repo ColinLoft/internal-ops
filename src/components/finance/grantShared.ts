@@ -1,4 +1,5 @@
 import { supabase } from '../../lib/supabase';
+import { formatMoney } from '../../lib/amounts';
 
 export type Grant = {
   id: string; name: string; funder_name: string | null; funder_org_id: string | null; contact_id: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null;
@@ -11,22 +12,27 @@ export type Grant = {
 };
 
 export const nextGrantDate = (grant: Pick<Grant, 'stage' | 'next_follow_up_at' | 'decision_due_at' | 'term_end'>) => {
-  if (['closed', 'declined'].includes(grant.stage)) return null;
-  const dates = [grant.next_follow_up_at, grant.stage === 'applied' ? grant.decision_due_at : null, grant.stage === 'reporting' ? grant.term_end : null].filter((date): date is string => Boolean(date));
+  if (['closed', 'closed_out', 'declined'].includes(grant.stage)) return null;
+  const dates = [grant.next_follow_up_at, ['applied', 'submitted', 'under_review'].includes(grant.stage) ? grant.decision_due_at : null, ['awarded', 'active', 'reporting'].includes(grant.stage) ? grant.term_end : null].filter((date): date is string => Boolean(date));
   return dates.sort()[0] || null;
 };
 
+export type GrantView = 'discover' | 'applying' | 'awarded';
+export const grantView = (stage: string): GrantView => ['awarded', 'active', 'reporting', 'closed', 'closed_out'].includes(stage)
+  ? 'awarded' : ['writing', 'internal_review', 'applied', 'submitted', 'under_review', 'in_motion', 'declined'].includes(stage) ? 'applying' : 'discover';
+
 export const GRANT_TYPES = [['money', 'Money (cash)'], ['product', 'Product / in-kind'], ['both', 'Money + product']] as const;
 export const typeLabel = (type: string) => (type === 'product' ? 'Product' : type === 'both' ? 'Money + product' : 'Money');
-export const typeTone = (type: string) => (type === 'product' ? 'bg-violet-50 text-violet-700' : type === 'both' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-600');
+export const typeTone = (type: string) => (type === 'product' ? 'bg-slate-100 text-slate-800' : type === 'both' ? 'bg-sky-50 text-sky-700' : 'bg-slate-100 text-slate-800');
 
 export const GRANT_STAGES = [
-  ['prospect', 'Prospect'], ['applied', 'Applied'], ['awarded', 'Awarded'], ['reporting', 'Reporting'], ['closed', 'Closed / declined'],
+  ['spotted', 'Spotted'], ['screening', 'Screening'], ['writing', 'Writing'], ['internal_review', 'Internal review'],
+  ['submitted', 'Submitted'], ['under_review', 'Under review'], ['awarded', 'Awarded'], ['declined', 'Declined'], ['closed_out', 'Closed out'],
 ] as const;
-export const stageLabel = (stage: string) => GRANT_STAGES.find(([value]) => value === stage)?.[1] || (stage === 'declined' ? 'Closed / declined' : stage);
-export const stageTone = (stage: string) => (['awarded', 'reporting'].includes(stage) ? 'bg-emerald-50 text-emerald-700' : stage === 'declined' ? 'bg-rose-50 text-rose-700' : stage === 'closed' ? 'bg-slate-100 text-slate-600' : ['applied', 'under_review'].includes(stage) ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700');
+export const stageLabel = (stage: string) => GRANT_STAGES.find(([value]) => value === stage)?.[1] || ({ prospect: 'Spotted', applied: 'Submitted', reporting: 'Reporting', closed: 'Closed out' } as Record<string, string>)[stage] || stage;
+export const stageTone = (stage: string) => (['awarded', 'reporting'].includes(stage) ? 'bg-emerald-50 text-emerald-700' : stage === 'declined' ? 'bg-rose-50 text-rose-700' : stage === 'closed' ? 'bg-slate-100 text-slate-800' : ['applied', 'under_review'].includes(stage) ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700');
 export const SOURCES = ['Research / search', 'Referral', 'Board member', 'Staff connection', 'Funder outreach', 'Event / conference', 'Newsletter / listing', 'Previous funder', 'Other'];
-export const money = (value: number | null | undefined) => (value == null ? '—' : new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(value)));
+export const money = (value: unknown) => formatMoney(value, 'USD', 0);
 export const csvEscape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 export const downloadCsv = (name: string, rows: unknown[][]) => {
   const blob = new Blob([rows.map((row) => row.map(csvEscape).join(',')).join('\n')], { type: 'text/csv' });

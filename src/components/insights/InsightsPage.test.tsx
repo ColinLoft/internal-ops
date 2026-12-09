@@ -100,4 +100,12 @@ describe('Insights workspace', () => {
     expect(awarded.children[2].textContent).toBe('$32,000');
     expect(awarded.children[2].className).toContain('text-right');
   });
+  it('does not display unknown award amounts as zero', async () => {
+    mock.rows.grants = [{ id: 'award-1', stage: 'awarded', amount_awarded: null }, { id: 'award-2', stage: 'awarded', amount_awarded: '' }];
+    await act(async () => root.render(<InsightsPage />));
+    const awarded = [...container.querySelectorAll('tbody tr')].find((row) => row.children[1]?.querySelector('span')?.textContent === 'Awarded')!;
+    expect(awarded.children[2].textContent).toBe('Unknown');
+    expect(awarded.textContent).toContain('2 cash amounts unknown');
+    expect(awarded.textContent).not.toContain('$0');
+  });
 });
