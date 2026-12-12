@@ -1,6 +1,6 @@
 import {
   CheckSquare, Headset, House, Building2, BookOpen, BarChart3, ShieldCheck,
-  Landmark, Target, FolderKanban, Code2, Cog, Cable, Network,
+  Landmark, Target, FolderKanban,
   FileText, MapPin, Package, ClipboardList, Truck, Siren,
   Calendar as CalendarIcon, type LucideIcon,
 } from 'lucide-react';
@@ -47,24 +47,20 @@ export const getSectionTabs = (activeTab: string, _routePath: string): SectionTa
       return [
         tab('Forms', 'Forms', ClipboardList, '/company/forms', ['/company', '/company/ideas']),
         tab('Grants', 'Grants', Landmark, '/company/grants', undefined, 'finance'),
-        tab('Find Grants', 'Find', Target, '/company/find-grants', ['/company/prospects'], 'finance'),
-        tab('Grant Resources', 'Library', BookOpen, '/company/resources', undefined, 'finance'),
+        tab('Find Grants', 'Find Grants', Target, '/company/find-grants', ['/company/prospects'], 'finance'),
+        tab('Grant Resources', 'Grant Resources', BookOpen, '/company/resources', undefined, 'finance'),
         tab('Marketing', 'Marketing', CalendarIcon, '/company/marketing', ['/company/calendar'], 'gtm'),
         tab('Website', 'Website', ShieldCheck, '/company/website', ['/company/policies'], 'legal'),
       ];
     case 'engineering':
       return [
-        tab('Flown operations', 'Flown ops', Package, '/engineering/flown'),
+        tab('Engineering projects', 'Projects', FolderKanban, '/engineering/projects'),
         tab('Parts & inventory', 'Inventory', Package, '/engineering/inventory'),
-        tab('Software', 'Software', Code2, '/engineering/software'),
-        tab('Mechanical', 'Mechanical', Cog, '/engineering/mechanical'),
-        tab('Electrical', 'Electrical', Cable, '/engineering/electrical'),
-        tab('Systems engineering', 'Sys eng', Network, '/engineering/systems'),
-        tab('Review', 'Review', ShieldCheck, '/engineering/review'),
+        tab('Tasks', 'Tasks', CheckSquare, '/programs/tasks'),
       ];
     case 'wildfire':
       return [
-        tab('Opportunities', 'Opportunities', Target, '/wildfire/opportunities', ['/wildfire', '/wildfire/overview']),
+        tab('Find Customers', 'Find Customers', Target, '/wildfire/opportunities', ['/wildfire', '/wildfire/overview']),
         tab('Site planner', 'Planner', MapPin, '/wildfire/site-planner'),
         tab('Quotes & proposals', 'Quotes', FileText, '/wildfire/quotes', ['/wildfire/proposals']),
         tab('Deployments', 'Deployments', Truck, '/wildfire/deployments'),

@@ -54,5 +54,11 @@ export const askGrantAi = async <T = { text?: string }>(body: Record<string, unk
   return data as T;
 };
 
-export const daysFromNow = (date: string | null | undefined) => (date ? Math.ceil((new Date(`${date}T12:00:00`).getTime() - Date.now()) / 86_400_000) : null);
+export const daysFromNow = (date: string | null | undefined) => {
+  if (!date) return null;
+  const target = new Date(`${date.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return null;
+  const now = new Date();
+  return Math.round((Date.UTC(target.getFullYear(), target.getMonth(), target.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
+};
 export const dueTone = (date: string | null | undefined) => { const days = daysFromNow(date); return days == null ? 'text-slate-500' : days < 0 ? 'font-semibold text-rose-600' : days <= 7 ? 'font-semibold text-amber-600' : 'text-slate-500'; };

@@ -15,8 +15,8 @@ export type TaskRow = {
   priority: string; due_date: string | null; progress: number; parent_task_id?: string | null;
   notes?: string | null; grant_id?: string | null;
 };
-export const TASK_STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
-const statusDot: Record<string, string> = { not_started: 'bg-slate-300', in_progress: 'bg-brand-500', blocked: 'bg-rose-500', completed: 'bg-emerald-500' };
+export const TASK_STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', completed: 'Completed' };
+const statusDot: Record<string, string> = { not_started: 'bg-slate-300', in_progress: 'bg-brand-500', blocked: 'bg-rose-500', in_review: 'bg-amber-500', completed: 'bg-emerald-500' };
 const field = 'mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs';
 
 interface Props {

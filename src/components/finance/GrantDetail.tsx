@@ -8,7 +8,7 @@ import { celebrateMilestone } from '../../lib/milestones';
 import { AttachmentsPanel, CommentsPanel, LinksPanel, card, field, formatDateTime, logActivity } from '../work/EntityPanels';
 import { RichNotes } from '../work/RichNotes';
 import { AiTab, FunderPicker, PeopleTab, RequirementsTab } from './GrantExtras';
-import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, goTo, money, stageLabel, stageTone } from './grantShared';
+import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, goTo, money, stageLabel, stageTone, daysFromNow } from './grantShared';
 import { useConfirm } from '../common/useConfirm';
 
 type GrantEvent = { id: string; event_type: string; title: string; body: string | null; event_date: string; email_message_id: string | null; email_from: string | null; email_to: string | null; email_subject: string | null; created_by: string | null };
@@ -122,6 +122,11 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
 
       <div className="space-y-4 p-5 sm:p-8">
         {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</p>}
+        {!['declined', 'closed', 'closed_out'].includes(grant.stage) && [
+          ['Follow-up', grant.next_follow_up_at],
+          ['Decision expected', ['applied', 'submitted', 'under_review'].includes(grant.stage) ? grant.decision_due_at : null],
+          ['Term end', ['awarded', 'active', 'reporting'].includes(grant.stage) ? grant.term_end : null],
+        ].map(([name, date]) => (daysFromNow(date) ?? 0) < 0 && <p key={name} role="status" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-800">{name} overdue · {date}{name === 'Follow-up' && grant.next_action ? ` · ${grant.next_action}` : ''}</p>)}
 
         {tab === 'Overview' && (
           <section className={`${card} mb-4 space-y-4`}>

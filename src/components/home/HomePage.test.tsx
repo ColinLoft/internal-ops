@@ -8,6 +8,8 @@ const data = vi.hoisted(() => ({
   failures: [] as string[],
   approvals: 0, followUps: 0, requests: 0,
   taskCount: null as number | null, overdueCount: null as number | null,
+  upcomingGrants: [] as Record<string, unknown>[],
+  grantOwnerFilter: false,
 }));
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => ({
@@ -20,10 +22,11 @@ vi.mock('../../lib/useActiveTicketCount', () => ({ useActiveTicketCount: () => (
 vi.mock('../../lib/supabase', () => ({
   supabase: { from: (table: string) => {
     let overdue = false;
+    let followUp = false;
     const query = {
-      select: () => query, or: () => query, eq: () => query, not: () => query, in: () => query, lt: (column: string) => { overdue = column === 'due_date'; return query; }, order: () => query, limit: () => query,
+      select: () => query, or: () => query, eq: (column: string) => { if (table === 'grants' && column === 'owner_id') data.grantOwnerFilter = true; return query; }, not: () => query, in: () => query, gte: () => query, lte: () => query, lt: (column: string) => { overdue = column === 'due_date'; followUp = column === 'next_follow_up_at'; return query; }, order: () => query, limit: () => query,
       then: (resolve: (value: unknown) => void) => resolve({
-        data: table === 'program_tasks' ? data.tasks : table === 'grants' && data.followUps ? [{ id: 'awarded-follow-up' }] : [],
+        data: table === 'program_tasks' ? data.tasks : table === 'grants' ? (followUp ? data.followUps ? [{ id: 'awarded-follow-up', name: 'Overdue grant', stage: 'awarded', next_follow_up_at: '2020-01-01', next_action: 'Send update' }] : [] : data.upcomingGrants) : [],
         error: data.failures.includes(table) ? { message: 'unavailable' } : null,
         count: table === 'program_tasks' ? (overdue ? data.overdueCount : data.taskCount) ?? data.tasks.length : table === 'operation_approvals' ? data.approvals : table === 'grants' ? data.followUps : table === 'flown_records' ? data.requests : 0,
       }),
@@ -39,6 +42,7 @@ describe('personal Home attention', () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     data.tasks = []; data.failures = []; data.approvals = 0; data.followUps = 0; data.requests = 0;
     data.taskCount = null; data.overdueCount = null;
+    data.upcomingGrants = []; data.grantOwnerFilter = false;
     localStorage.clear();
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
@@ -71,5 +75,17 @@ describe('personal Home attention', () => {
     await act(async () => root.render(<HomePage />));
     expect(host.textContent).toContain('1005 of your tasks are overdue');
     expect(host.textContent).toContain('1005 items need attention');
+  });
+  it('puts accessible grant follow-ups and deadlines above tasks with record links', async () => {
+    data.followUps = 1;
+    data.upcomingGrants = [{ id: 'upcoming', name: 'Upcoming decision', stage: 'submitted', decision_due_at: '2099-01-01', next_action: 'Check funder portal' }];
+    await act(async () => root.render(<HomePage />));
+    const section = host.querySelector('[aria-label="Grant follow-ups and deadlines"]')!;
+    expect(section.textContent).toContain('Overdue follow-up');
+    expect(section.textContent).toContain('Send update');
+    expect(section.querySelector('a[href="/company/grants/awarded-follow-up"]')).not.toBeNull();
+    expect(section.querySelector('a[href="/company/grants/upcoming"]')).not.toBeNull();
+    expect(data.grantOwnerFilter).toBe(false);
+    expect(host.textContent!.indexOf('Grant follow-ups and deadlines')).toBeLessThan(host.textContent!.indexOf('My tasks'));
   });
 });

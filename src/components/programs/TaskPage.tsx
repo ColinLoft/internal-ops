@@ -18,7 +18,7 @@ type Task = {
 };
 type Lite = { id: string; title: string; status: string; assignee_id: string | null; due_date: string | null };
 
-const STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
+const STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', completed: 'Completed' };
 
 export const TaskPage: React.FC<{ taskId: string }> = ({ taskId }) => {
   const { currentUser } = useWorkspace();

@@ -20,7 +20,8 @@ vi.mock('../../context/WorkspaceContext', () => ({
     notifications: [{ id: 'notice-1', title: 'Team update', description: 'New message', timestamp: 'Now', type: 'message', isRead: false, linkTab: 'messages', targetId: 'chat-1' }],
   }),
 }));
-vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => null }));
+vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 1, finance: 1, engineering: 1 }) }));
+vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: () => true }) }));
 vi.mock('./GlobalSearch', () => ({
   GlobalSearch: ({ onRequestOpen }: { onRequestOpen: () => void }) => {
     React.useEffect(() => {
@@ -56,6 +57,7 @@ describe('permanent desktop navigation rail', () => {
   beforeEach(async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.clearAllMocks();
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: vi.fn() });
     localStorage.clear();
     window.history.replaceState({}, '', '/home');
     container = document.createElement('div');
@@ -67,6 +69,15 @@ describe('permanent desktop navigation rail', () => {
     await act(async () => root.unmount());
     container.remove();
     vi.unstubAllGlobals();
+  });
+  it('pins the five daily pages and keeps the other modules behind More', async () => {
+    const nav = rail().querySelector('nav')!;
+    expect([...nav.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Home', 'Tasks', 'Calendar', 'Grants', 'Find Grants', 'More']);
+    const more = [...nav.querySelectorAll('button')].find((button) => button.textContent === 'More')!;
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await act(async () => more.click());
+    expect(nav.textContent).toContain('Make');
+    expect(nav.textContent).toContain('Library');
   });
 
   it('reserves a smaller, always-visible desktop rail without open or close controls', () => {

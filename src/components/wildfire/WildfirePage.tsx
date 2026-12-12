@@ -14,7 +14,7 @@ import { Deployments } from './Deployments';
 import { displayStage, secondary, surface, type Opportunity, type Property, type Placement, type SitePlan, type Organization, type Product } from './model';
 
 const pages: Record<string, { title: string; description: string }> = {
-  opportunities: { title: 'Customers and pilot sites', description: 'Find potential customers, research fit, and prepare outreach before adding them to the CRM.' },
+  opportunities: { title: 'Find Customers', description: 'Find potential customers, research fit, and prepare outreach before adding them to the CRM.' },
   'site-planner': { title: 'Site planner', description: 'Locate a site, plan equipment on a terrain map, and turn your design into a quote.' },
   quotes: { title: 'Quotes and proposals', description: 'Price planned equipment, describe the scope, and send a customer acceptance link.' },
   deployments: { title: 'Station registry and deployments', description: 'Track delivery from accepted quote to customer handoff.' },

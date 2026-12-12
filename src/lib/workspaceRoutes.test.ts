@@ -31,7 +31,7 @@ describe('legacy workspace redirects', () => {
     expect(legacyWorkspaceRedirect('/tasks')).toBe('/programs/tasks');
     expect(legacyWorkspaceRedirect('/tasks/abc')).toBe('/programs/task/abc');
     expect(legacyWorkspaceRedirect('/programs/calendar/')).toBe('/calendar');
-    expect(legacyWorkspaceRedirect('/products')).toBe('/engineering/software');
+    expect(legacyWorkspaceRedirect('/products')).toBe('/engineering/projects');
     expect(legacyWorkspaceRedirect('/products/hardware/p1', '?tab=notes')).toBe('/engineering/hardware/p1?tab=notes');
     expect(legacyWorkspaceRedirect('/wildfire/overview')).toBe('/wildfire/opportunities');
     expect(legacyWorkspaceRedirect('/wildfire/requests')).toBe('/customers/support');
@@ -45,7 +45,22 @@ describe('legacy workspace redirects', () => {
   it('leaves current routes alone', () => {
     expect(legacyWorkspaceRedirect('/programs/tasks')).toBeNull();
     expect(legacyWorkspaceRedirect('/calendar')).toBeNull();
-    expect(legacyWorkspaceRedirect('/engineering/software')).toBeNull();
+    expect(legacyWorkspaceRedirect('/engineering/projects')).toBeNull();
     expect(legacyWorkspaceRedirect('/engineering/inventory')).toBeNull();
+  });
+  it('keeps resources and operations aliases on truthful destinations', () => {
+    expect(legacyWorkspaceRedirect('/finance/resources')).toBe('/company/resources');
+    expect(legacyWorkspaceRedirect('/company/grant-resources')).toBe('/company/resources');
+    expect(workspaceTabFromPath('/company/resources')).toBe('company');
+    expect(legacyWorkspaceRedirect('/operations')).toBe('/programs/tasks');
+    expect(workspaceTabFromPath('/operations')).toBe('programs');
+  });
+  it('turns discipline and review roots into filters without changing detail links', () => {
+    for (const discipline of ['software', 'mechanical', 'electrical', 'systems']) {
+      expect(legacyWorkspaceRedirect(`/engineering/${discipline}`)).toBe(`/programs/tasks?discipline=${discipline}`);
+      expect(legacyWorkspaceRedirect(`/engineering/${discipline}/project-id`)).toBeNull();
+    }
+    expect(legacyWorkspaceRedirect('/engineering/review')).toBe('/programs/tasks?status=in_review');
+    expect(legacyWorkspaceRedirect('/engineering/review/review-id')).toBeNull();
   });
 });

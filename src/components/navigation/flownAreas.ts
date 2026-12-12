@@ -15,15 +15,23 @@ const access: Record<string, string> = {
 };
 export const flownAreaItems = (area: FlownArea) => [
   ...FLOWN_MODULES.filter((module) => module.area === area).map((module) => ({
-    key: module.key, label: module.key === 'home-inbox' ? 'Home' : module.title,
+    key: module.key, label: module.key === 'home-inbox' ? 'Home' : module.key === 'customers-sites' ? 'Find Customers' : module.title,
     path: nativePaths[module.key] ?? `/engineering/flown/${module.key}`,
     access: ['customers-sites', 'station-deployments', 'monitoring', 'compliance'].includes(module.key) ? 'wildfire'
       : module.key === 'space-legal' ? 'legal' : access[area],
   })),
   ...(area === 'Work' ? [{ key: 'messages', label: 'Messages', path: '/messages', access: null }] : []),
+  ...(area === 'Money' ? [{ key: 'grants', label: 'Grant Resources', path: '/company/resources', access: 'finance' }] : []),
 ];
 
 type FlownNavItem = ReturnType<typeof flownAreaItems>[number];
+export const pinnedFlownItems: FlownNavItem[] = [
+  { key: 'home-inbox', label: 'Home', path: '/home', access: null },
+  { key: 'projects-tasks', label: 'Tasks', path: '/programs/tasks', access: 'programs' },
+  { key: 'calendar', label: 'Calendar', path: '/calendar', access: 'programs' },
+  { key: 'grants', label: 'Grants', path: '/company/grants', access: 'finance' },
+  { key: 'grants', label: 'Find Grants', path: '/company/find-grants', access: 'finance' },
+];
 // Generic Flown modules are gated by the database (module visibility plus role), so the nav only needs visibility.
 // Older native screens also need the legacy app access level.
 export const flownItemAllowed = (item: FlownNavItem, access: Record<string, number> | null, isVisible: (key: string) => boolean) =>

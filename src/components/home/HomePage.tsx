@@ -5,6 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { EmptyState, ProvenanceBadge, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
+import { type Grant, nextGrantDate, daysFromNow } from '../finance/grantShared';
 
 type MyTask = { id: string; title: string; status: string; priority: string; due_date: string | null; source: 'program' | 'operations' };
 type Activity = { id: string; entity_type: string; entity_id: string; action: string; detail: string | null; created_by: string | null; created_at: string; name?: string; path?: string };
@@ -19,13 +20,14 @@ const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
   await Promise.all(Object.entries(ACTIVITY_SOURCES).map(async ([type, source]) => {
     const ids = [...new Set(items.filter((item) => item.entity_type === type).map((item) => item.entity_id))];
     if (!ids.length) return;
-    const { data, error } = await supabase.from(source.table).select(source.column).in('id', ids);
+    const { data, error } = await supabase.from(source.table).select(source.column).eq('is_test', false).in('id', ids);
     if (error) throw new Error(`${type} activity could not be loaded: ${error.message}`);
     ((data || []) as unknown as Record<string, unknown>[]).forEach((row) => names.set(`${type}:${row.id}`, { name: source.label(row), path: source.path(String(row.id), row) }));
   }));
-  return items.map((item) => ({ ...item, ...names.get(`${item.entity_type}:${item.entity_id}`) }));
+  return items.filter((item) => !ACTIVITY_SOURCES[item.entity_type] || names.has(`${item.entity_type}:${item.entity_id}`))
+    .map((item) => ({ ...item, ...names.get(`${item.entity_type}:${item.entity_id}`) }));
 };
-type Deadline = { id: string; title: string; date: string; kind: string; tab: 'programs' | 'company' };
+type Deadline = { id: string; title: string; date: string; kind: string; tab: 'programs' | 'company'; grantId?: string };
 
 const WIDGETS = [
   ['tasks', 'My tasks'], ['events', 'Upcoming events'], ['deadlines', 'Deadlines'], ['attention', 'Needs attention'],
@@ -74,6 +76,7 @@ export const HomePage: React.FC = () => {
   const [taskCount, setTaskCount] = useState<number | null>(null);
   const [overdueCount, setOverdueCount] = useState<number | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [grantAttention, setGrantAttention] = useState<Grant[]>([]);
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [approvals, setApprovals] = useState(0);
   const [missedFollowUps, setMissedFollowUps] = useState(0);
@@ -97,22 +100,30 @@ export const HomePage: React.FC = () => {
     let active = true;
     let generation = 0;
     const load = async (request: number) => {
-      const [programs, operations, feed, reports, approvalRows, followUps, requests, overduePrograms, overdueOperations] = await Promise.all([
+      const nextMonth = iso(new Date(Date.now() + 30 * 86400000));
+      const [programs, operations, feed, reports, approvalRows, followUps, requests, overduePrograms, overdueOperations, upcomingResults] = await Promise.all([
         supabase.from('program_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', '(completed,done,cancelled)').order('due_date', { nullsFirst: false }),
         supabase.from('operation_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).eq('assignee_id', currentUser.id).not('status', 'in', '(completed,done,cancelled)').order('due_date', { nullsFirst: false }),
-        supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').order('created_at', { ascending: false }).limit(8),
-        supabase.from('grant_reports').select('id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true }).limit(5),
+        supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').eq('is_test', false).order('created_at', { ascending: false }).limit(8),
+        supabase.from('grant_reports').select('id,grant_id,title,due_date,status').in('status', ['upcoming', 'overdue']).order('due_date', { ascending: true }).limit(5),
         supabase.from('operation_approvals').select('id', { count: 'exact', head: true }).eq('reviewer_id', currentUser.id).in('status', ['pending', 'requested']),
-        supabase.from('grants').select('id', { count: 'exact' }).eq('owner_id', currentUser.id).lt('next_follow_up_at', iso(new Date())).not('stage', 'in', '(declined,closed,closed_out)').order('next_follow_up_at').limit(1),
+        supabase.from('grants').select('*', { count: 'exact' }).eq('is_test', false).lt('next_follow_up_at', iso(new Date())).not('stage', 'in', '(declined,closed,closed_out)').order('next_follow_up_at').limit(6),
         supabase.from('flown_records').select('id', { count: 'exact', head: true }).eq('module_key', 'requests').eq('owner_id', currentUser.id).eq('status', 'requested'),
         supabase.from('program_tasks').select('id', { count: 'exact', head: true }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', '(completed,done,cancelled)').lt('due_date', iso(new Date())),
         supabase.from('operation_tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', currentUser.id).not('status', 'in', '(completed,done,cancelled)').lt('due_date', iso(new Date())),
+        Promise.all(['next_follow_up_at', 'decision_due_at', 'term_end'].map((column) => {
+          let query = supabase.from('grants').select('*').eq('is_test', false).not('stage', 'in', '(declined,closed,closed_out)');
+          if (column === 'decision_due_at') query = query.in('stage', ['applied', 'submitted', 'under_review']);
+          if (column === 'term_end') query = query.in('stage', ['awarded', 'active', 'reporting']);
+          return query.gte(column, iso(new Date())).lte(column, nextMonth).order(column).limit(6);
+        })),
       ]);
+      const upcomingGrants = { data: upcomingResults.flatMap((result) => result.data || []), error: upcomingResults.find((result) => result.error)?.error };
       if (!active || request !== generation) return;
       const namedActivity = await withActivityNames((feed.data || []) as Activity[]);
       if (!active || request !== generation) return;
       setSourceErrors([
-        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Follow-ups', followUps.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error]]
+        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Follow-ups', followUps.error], ['Grant deadlines', upcomingGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error]]
           .flatMap(([label, error]) => error ? [`${label} could not be loaded: ${(error as { message: string }).message}`] : []),
         ...([programs, operations, overduePrograms, overdueOperations, approvalRows, followUps, requests].some((result) => result.count == null && !result.error) ? ['Some record counts could not be verified.'] : []),
       ]);
@@ -121,12 +132,14 @@ export const HomePage: React.FC = () => {
       setApprovals((approvalRows.count ?? 0) + (requests.count ?? 0));
       setMissedFollowUps(followUps.count ?? 0);
       setFirstMissedGrantId(followUps.data?.[0]?.id ?? null);
+      setGrantAttention([...new Map([...((followUps.data || []) as Grant[]), ...((upcomingGrants.data || []) as Grant[])].map((grant) => [grant.id, grant])).values()]
+        .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999')));
       setMyTasks([
         ...((programs.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'program' as const })),
         ...((operations.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'operations' as const })),
       ].sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')));
       setActivity(namedActivity);
-      setDeadlines(((reports.data || []) as { id: string; title: string; due_date: string }[]).map((report) => ({ id: report.id, title: report.title, date: report.due_date, kind: 'Grants · Report', tab: 'company' as const })));
+      setDeadlines(((reports.data || []) as { id: string; grant_id: string; title: string; due_date: string }[]).map((report) => ({ id: report.id, title: report.title, date: report.due_date, kind: 'Grants · Report', tab: 'company' as const, grantId: report.grant_id })));
       setLoading(false);
     };
     const refresh = () => { const request = ++generation; void load(request).catch((error: unknown) => { if (active && request === generation) { setSourceErrors([error instanceof Error ? error.message : 'Home could not be loaded.']); setLoading(false); } }); };
@@ -295,6 +308,20 @@ export const HomePage: React.FC = () => {
         </section>
 
         {sourceErrors.map((error) => <p key={error} role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>)}
+        <section aria-label="Grant follow-ups and deadlines" className="rounded-xl bg-white p-4">
+          <div className="mb-3 flex items-center justify-between gap-3"><h2 className="text-base font-semibold text-slate-900">Grant follow-ups and deadlines</h2><a href="/company/grants" className="text-sm font-medium text-brand-700">All grants</a></div>
+          {loading ? <p role="status" className="text-sm text-slate-600">Checking grants…</p> : grantAttention.length ? (
+            <ul className="space-y-3">{grantAttention.map((grant) => {
+              const date = nextGrantDate(grant);
+              const overdue = (daysFromNow(date) ?? 0) < 0;
+              return <li key={grant.id}><a href={`/company/grants/${grant.id}`} className="flex flex-wrap justify-between gap-x-4 gap-y-1 rounded p-1 text-sm hover:bg-slate-50">
+                <span className="min-w-0"><span className="block font-semibold text-slate-900">{grant.name}</span><span className="text-slate-600">{grant.next_action || 'Set a next action'}</span></span>
+                <span className={overdue ? 'font-semibold text-rose-700' : 'text-slate-700'}>{overdue ? 'Overdue follow-up' : date === grant.decision_due_at ? 'Decision expected' : date === grant.term_end ? 'Term ends' : 'Follow-up'}{date ? ` · ${date}` : ''}</span>
+              </a></li>;
+            })}</ul>
+          ) : <p className="text-sm text-slate-600">{sourceErrors.length ? 'Grant dates could not be verified. Open Grants to check.' : 'No overdue follow-ups or grant dates in the next 30 days.'}</p>}
+          {!loading && deadlines.length > 0 && <ul className="mt-3 space-y-2">{deadlines.map((report) => <li key={report.id}><a href={report.grantId ? `/company/grants/${report.grantId}` : '/company/grants'} className={`text-sm ${(daysFromNow(report.date) ?? 0) < 0 ? 'font-semibold text-rose-700' : 'text-slate-700'}`}>{report.title} · Report due {report.date}</a></li>)}</ul>}
+        </section>
         <section aria-label="Key metrics" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
           {kpis.map((kpi) => {
             const Icon = kpi.icon;

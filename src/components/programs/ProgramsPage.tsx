@@ -6,14 +6,13 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { TaskPage } from './TaskPage';
 import { TableSkeleton } from '../common/Feedback';
-import { TasksViews } from './TasksViews';
+import { TasksViews, TASK_STATUS } from './TasksViews';
 import { AssignedField, assignedIds, TaskDateField } from './taskFields';
 import { Dropdown } from '../common/Dropdown';
 
 type EngProject = { id: string; name: string; discipline: string };
 type Task = { id: string; project_id: string | null; eng_project_id: string | null; assignee_id: string | null; assigned_ids: string[]; notes: string | null; grant_id: string | null; title: string; status: string; priority: string; due_date: string | null; progress: number; parent_task_id?: string | null };
 
-const TASK_STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', completed: 'Completed' };
 const input = 'w-full rounded-lg border border-slate-200 px-3 py-2 text-base outline-none focus:border-brand-400 md:text-xs';
 
 const taskIdFromPath = (path: string) => { const [, , kind, id] = path.split('/'); return kind === 'task' && id ? id : null; };
@@ -45,7 +44,8 @@ const TasksList: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState(() => new URLSearchParams(window.location.search).get('status') || 'all');
+  const [disciplineFilter, setDisciplineFilter] = useState(() => new URLSearchParams(window.location.search).get('discipline') || 'all');
   const [projectFilter, setProjectFilter] = useState('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [taskModal, setTaskModal] = useState<{ title?: string } | null>(null);
@@ -64,6 +64,9 @@ const TasksList: React.FC = () => {
   useEffect(() => {
     void load();
     const consume = () => {
+      const params = new URLSearchParams(window.location.search);
+      setDisciplineFilter(params.get('discipline') || 'all');
+      setStatusFilter(params.get('status') || 'all');
       const requested = new URLSearchParams(window.location.search).get('newTask');
       if (requested !== null) { setTaskModal({ title: requested }); window.history.replaceState({}, '', window.location.pathname); }
     };
@@ -84,7 +87,7 @@ const TasksList: React.FC = () => {
 
   const topTasks = useMemo(() => tasks.filter((task) => !task.parent_task_id), [tasks]);
   const needle = query.trim().toLowerCase();
-  const shownTasks = topTasks.filter((task) => (statusFilter === 'all' || task.status === statusFilter) && (projectFilter === 'all' || (projectFilter === 'none' ? !task.eng_project_id : task.eng_project_id === projectFilter)) && (!mineOnly || assignedIds(task).includes(currentUser.id)) && task.title.toLowerCase().includes(needle));
+  const shownTasks = topTasks.filter((task) => (statusFilter === 'all' || task.status === statusFilter) && (disciplineFilter === 'all' || projects.find((project) => project.id === task.eng_project_id)?.discipline === disciplineFilter) && (projectFilter === 'all' || (projectFilter === 'none' ? !task.eng_project_id : task.eng_project_id === projectFilter)) && (!mineOnly || assignedIds(task).includes(currentUser.id)) && task.title.toLowerCase().includes(needle));
 
   return (
     <main data-onboarding-target="tasks-workspace" className="min-w-0 flex-1 overflow-y-auto bg-[#f7f9fc]">
@@ -102,6 +105,7 @@ const TasksList: React.FC = () => {
         <div className="workspace-toolbar flex flex-wrap items-center gap-2">
           <div className="relative min-w-0 flex-1 sm:max-w-xs"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks" className={`${input} pl-9`} /></div>
           <Dropdown value={statusFilter} onChange={setStatusFilter} ariaLabel="Filter by status" className="min-w-36" options={[{ id: 'all', label: 'All statuses' }, ...Object.entries(TASK_STATUS).map(([id, label]) => ({ id, label }))]} />
+          <Dropdown value={disciplineFilter} onChange={setDisciplineFilter} ariaLabel="Filter by discipline" className="min-w-36" options={[{ id: 'all', label: 'All disciplines' }, ...['software', 'mechanical', 'electrical', 'systems'].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) }))]} />
           <Dropdown value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter by project" className="min-w-40" options={[{ id: 'all', label: 'All projects' }, { id: 'none', label: 'No project' }, ...projects.map((project) => ({ id: project.id, label: `${project.name} (${project.discipline})` }))]} />
           <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((value) => !value)} className={`workspace-control inline-flex items-center gap-2 border px-3 text-sm font-medium ${mineOnly ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}><UserRound className="h-4 w-4" />Assigned to me</button>
         </div>

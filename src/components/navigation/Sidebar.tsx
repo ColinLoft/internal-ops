@@ -7,7 +7,7 @@ import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { supabase } from '../../lib/supabase';
 import { GlobalSearch } from './GlobalSearch';
-import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected } from './flownAreas';
+import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected, pinnedFlownItems } from './flownAreas';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 
 interface SidebarProps {
@@ -139,10 +139,13 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
           };
           return (
             <>
-              <button type="button" aria-current={routePath === '/home' || routePath === '/' ? 'page' : undefined} onClick={() => goTo('/home')} className={rowClass(routePath === '/home' || routePath === '/')}><House className="h-[17px] w-[17px]" />Home</button>
-              {FLOWN_AREAS.filter((area) => area !== 'Home').map((area) => {
-                const pages = flownAreaItems(area).filter((page) => flownItemAllowed(page, access, isVisible));
-                return section(area, area, pages.some((page) => isFlownItemSelected(page.path, routePath)), pages.map((child) => {
+              {pinnedFlownItems.filter((page) => page.path === '/home' || flownItemAllowed(page, access, isVisible)).map((page) => {
+                const selected = isFlownItemSelected(page.path, routePath) || (page.path === '/home' && routePath === '/');
+                return <button key={page.path} type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(page.path)} className={rowClass(selected)}>{page.path === '/home' && <House className="h-[17px] w-[17px]" />}{page.label}</button>;
+              })}
+              {section('More', 'More', false, FLOWN_AREAS.filter((area) => area !== 'Home').map((area) => {
+                const pages = flownAreaItems(area).filter((page) => !pinnedFlownItems.some((pin) => pin.path === page.path) && flownItemAllowed(page, access, isVisible));
+                return <li key={area}>{section(area, area, pages.some((page) => isFlownItemSelected(page.path, routePath)), pages.map((child) => {
                   const selected = isFlownItemSelected(child.path, routePath);
                   const badge = child.key === 'support' ? supportUnread : child.key === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : 0;
                   return (
@@ -154,8 +157,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
                       </button>
                     </li>
                   );
-                }));
-              })}
+                }))}</li>;
+              }))}
             </>
           );
         })()}

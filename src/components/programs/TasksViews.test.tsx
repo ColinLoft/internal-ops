@@ -78,6 +78,15 @@ describe('shared tasks', () => {
     expect(state.update).toHaveBeenCalledWith({ status: 'in_progress' });
     await act(async () => { finish({ data: { ...task, status: 'in_progress' }, error: null }); });
   });
+  it('keeps review work visible on the shared board', async () => {
+    let finish!: (value: unknown) => void;
+    state.save.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await render();
+    await drop('In review');
+    expect(column('In review').textContent).toContain(task.title);
+    expect(state.update).toHaveBeenCalledWith({ status: 'in_review' });
+    await act(async () => { finish({ data: { ...task, status: 'in_review' }, error: null }); });
+  });
 
   it('rolls back denied board updates and reports the failure', async () => {
     const onError = vi.fn();

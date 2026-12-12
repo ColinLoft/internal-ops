@@ -300,6 +300,7 @@ export const InventoryPage: React.FC = () => {
           <div className="min-w-0">
             {selected && <button type="button" onClick={() => openPart(null)} className="mb-2 inline-flex items-center gap-1 text-sm text-[#b4b4b4] hover:text-white"><ArrowLeft size={15} /> Parts</button>}
             <h1 className="text-xl font-semibold">{selected?.name ?? 'Parts and inventory'}</h1>
+            {!selected && <p role="status" className="mt-1 text-sm">{loading ? 'Loading inventory count…' : loadError ? 'Inventory count unknown' : `${counts.active} active parts · ${visibleParts.length} in this view`}</p>}
             <p className="mt-1 text-sm text-[#b4b4b4]">{selected ? `${selected.part_number} · ${selected.category}` : 'Flown hardware, stock locations and purchase approvals'}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

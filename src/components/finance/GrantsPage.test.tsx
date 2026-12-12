@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantsPage } from './GrantsPage';
-import { nextGrantDate } from './grantShared';
+import { nextGrantDate, daysFromNow } from './grantShared';
 vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ currentUser: { id: 'me', systemRole: 'admin' }, users: [] }) }));
 vi.mock('./GrantImport', () => ({ GrantImport: () => null }));
 vi.mock('../../lib/supabase', () => ({
@@ -13,6 +13,7 @@ vi.mock('../../lib/supabase', () => ({
       { id: 'sooner', name: 'Sooner grant', funder_name: 'City fund', grant_type: 'money', stage: 'applied', decision_due_at: '2026-11-15', next_action: 'Check decision', amount_requested: 5000 },
       { id: 'closed', name: 'Old closed grant', stage: 'closed' },
       { id: 'unknown', name: 'Award without an amount', grant_type: 'money', stage: 'awarded', amount_requested: 9000, amount_awarded: null },
+      { id: 'both', name: 'Cash and cameras', grant_type: 'both', stage: 'awarded', amount_awarded: 500, in_kind_awarded: 'Two cameras' },
     ];
     const query = { select: () => query, order: () => query, range: () => query, then: (resolve: (value: unknown) => void) => resolve({ data, error: null }) };
     return query;
@@ -42,7 +43,7 @@ describe('simple grant tracker', () => {
     expect(host.textContent).toContain('Award without an amount');
     expect(host.textContent).toContain('Unknown');
     expect(host.textContent).not.toContain('$9,000');
-    expect(host.textContent).not.toContain('$0');
+    expect(host.querySelector('li a[href="/company/grants/unknown"]')?.closest('li')?.textContent).not.toContain('$0');
   });
   it('keeps new-grant essentials visible and less-used metadata collapsed', async () => {
     await act(async () => root.render(<GrantsPage />));
@@ -57,5 +58,20 @@ describe('simple grant tracker', () => {
     expect(nextGrantDate({ stage: 'applied', next_follow_up_at: '2026-12-01', decision_due_at: '2026-11-15', term_end: null })).toBe('2026-11-15');
     expect(nextGrantDate({ stage: 'awarded', next_follow_up_at: null, decision_due_at: '2026-11-15', term_end: null })).toBeNull();
     expect(nextGrantDate({ stage: 'closed', next_follow_up_at: '2026-11-15', decision_due_at: null, term_end: '2026-12-01' })).toBeNull();
+  });
+  it('separates cash and goods for a combined award', async () => {
+    window.history.replaceState({}, '', '/company/grants?view=awarded');
+    await act(async () => root.render(<GrantsPage />));
+    const row = host.querySelector('li a[href="/company/grants/both"]')!.closest('li')!;
+    expect([...row.querySelectorAll('p')].map((item) => item.textContent)).toContain('Cash amount $500');
+    expect([...row.querySelectorAll('p')].map((item) => item.textContent)).toContain('In-kind Two cameras');
+  });
+  it('flags yesterday as overdue even before noon and never flags today', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 11, 8, 0));
+    expect(daysFromNow('2026-12-10')).toBe(-1);
+    expect(daysFromNow('2026-12-11')).toBe(0);
+    expect(daysFromNow(null)).toBeNull();
+    vi.useRealTimers();
   });
 });

@@ -281,13 +281,13 @@ export const SupportQueue: React.FC = () => {
       {error && <div role="alert" className="mx-4 mt-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 sm:mx-6">{error}</div>}
 
       <section className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(245px,290px)_minmax(360px,1fr)_250px]">
-        <aside className={`${selected ? 'hidden lg:flex' : 'flex'} min-h-0 flex-col border-r border-slate-200 bg-white`}>
+        <aside className={`${selected ? 'hidden lg:flex' : 'flex'} min-h-0 min-w-0 flex-col border-r border-slate-200 bg-white`}>
           <div className="space-y-3 border-b border-slate-200 p-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search requests" aria-label="Search support requests" className={`${inputClass} pl-9`} />
             </div>
-            <div className="flex gap-1 overflow-x-auto pb-1">
+            <div aria-label="Support filters" className="flex flex-wrap gap-1">
               {filters.map((item) => (
                 <button key={item.id} type="button" onClick={() => setFilter(item.id)} className={`min-h-9 shrink-0 rounded-md px-2.5 text-xs font-medium ${filter === item.id ? 'bg-slate-900 text-white' : 'text-slate-700 hover:bg-slate-100'}`}>
                   {item.label}{item.id === 'unassigned' && <span className="ml-1 tabular-nums">{conversations.filter((row) => !row.assignee_id && row.status !== 'resolved').length}</span>}

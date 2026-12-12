@@ -87,6 +87,27 @@ describe('Wildfire acquisition workflow', () => {
     expect(mock.insert).not.toHaveBeenCalled();
     expect(container.querySelector('[role=alert]')?.textContent).toContain('Latitude (the first number)');
   });
+  it('previews coordinates without saving, and clears the preview when changed', async () => {
+    await renderPlanner();
+    await setValue('[aria-label="Latitude, longitude"]', '37.7749, -122.4194');
+    await click('Preview location');
+    expect(container.querySelector('[aria-label="Unsaved site location preview"]')?.textContent).toContain('37.7749, -122.4194 · Not saved');
+    expect(mock.insert).not.toHaveBeenCalled();
+    expect(mock.rpc).not.toHaveBeenCalled();
+    await setValue('[aria-label="Latitude, longitude"]', '-122, 37');
+    expect(container.querySelector('[aria-label="Unsaved site location preview"]')).toBeNull();
+    await click('Preview location');
+    expect(container.querySelector('[role=alert]')?.textContent).toContain('Latitude');
+    expect(mock.insert).not.toHaveBeenCalled();
+  });
+  it('previews the resolved address before saving any record', async () => {
+    await renderPlanner();
+    await setValue('[aria-label="Location format"]', 'address');
+    await setValue('[aria-label="Site address"]', '123 Example Street');
+    await click('Preview location');
+    expect(container.querySelector('[aria-label="Unsaved site location preview"]')?.textContent).toContain('Resolved address · 37, -122 · Not saved');
+    expect(mock.insert).not.toHaveBeenCalled();
+  });
   it('uses geocoding for address sites and does not send an address as coordinates', async () => {
     await renderPlanner();
     await setValue('[aria-label="Site name"]', 'Prospect site');

@@ -6,6 +6,16 @@ export const isKnownWorkspacePath = (pathname: string) =>
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/company/ideas' || path === '/company') return `/company/forms${search}`;
+  if (path === '/finance/resources' || path === '/company/grant-resources') return `/company/resources${search}`;
+  if (path === '/operations' || path === '/operations/tasks') return `/programs/tasks${search}`;
+  if (path.startsWith('/operations/')) return `/engineering/flown/requests${search}`;
+  const discipline = path.match(/^\/engineering\/(software|mechanical|electrical|systems)$/);
+  if (discipline) {
+    const params = new URLSearchParams(search);
+    params.set('discipline', discipline[1]);
+    return `/programs/tasks?${params}`;
+  }
+  if (path === '/engineering/review') return '/programs/tasks?status=in_review';
   if (['/customers', '/customers/contacts', '/customers/companies'].includes(path)) return `/customers/organizations${search}`;
   const legacyForm = path.match(/^\/forms(?:\/([^/]+))?$/);
   if (legacyForm) return `/company/forms${legacyForm[1] ? `?form=${encodeURIComponent(legacyForm[1])}` : ''}`;
@@ -13,7 +23,7 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
   const legacyTask = path.match(/^\/tasks\/([^/]+)$/);
   if (legacyTask) return `/programs/task/${legacyTask[1]}`;
   if (path === '/programs/calendar') return `/calendar${search}`;
-  if (path === '/products') return '/engineering/software';
+  if (path === '/products') return '/engineering/projects';
   const legacyProduct = path.match(/^\/products\/(.+)$/);
   if (legacyProduct) return `/engineering/${legacyProduct[1]}${search}`;
   if (path === '/wildfire' || path === '/wildfire/overview') return '/wildfire/opportunities';

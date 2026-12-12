@@ -19,6 +19,7 @@ export function Planner({ opportunities, properties, plans, placements, products
   const [mode, setMode] = useState<'address' | 'coordinates'>('coordinates');
   const [linkOpportunityId, setLinkOpportunityId] = useState('');
   const [location, setLocation] = useState('');
+  const [preview, setPreview] = useState<Awaited<ReturnType<typeof geocodeAddress>> | null>(null);
   const [siteName, setSiteName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,7 +48,7 @@ export function Planner({ opportunities, properties, plans, placements, products
   const createSite = async (event: React.FormEvent) => {
     event.preventDefault();
     await mutate(async () => {
-      const resolved = mode === 'coordinates' ? { position: parseCoordinates(location), address: '' } : await geocodeAddress(location);
+      const resolved = preview ?? (mode === 'coordinates' ? { position: parseCoordinates(location), address: '' } : await geocodeAddress(location));
       const opportunity = opportunities.find(item => item.id === opportunityId);
       const { data, error: createError } = await supabase.from('wildfire_properties').insert({
         opportunity_id: opportunityId || null, organization_id: opportunity?.organization_id ?? null,
@@ -63,7 +64,7 @@ export function Planner({ opportunities, properties, plans, placements, products
         throw new Error('Site saved, but the design could not be created. Use New design version to retry.');
       }
       setPlanId(newPlanId);
-      setSiteName(''); setLocation('');
+      setSiteName(''); setLocation(''); setPreview(null);
       await onRefresh();
     });
   };
@@ -105,10 +106,19 @@ export function Planner({ opportunities, properties, plans, placements, products
       </div>
       {canEdit && <details className="mt-4" open={!property}><summary className="cursor-pointer text-sm font-semibold text-brand-600">Add a site by address or coordinates</summary><form onSubmit={event => void createSite(event)} className="mt-3 grid gap-3 sm:grid-cols-2">
         <input aria-label="Site name" required maxLength={200} value={siteName} onChange={event => setSiteName(event.target.value)} placeholder="Site name" className={control} />
-        <select aria-label="Location format" value={mode} onChange={event => { setMode(event.target.value === 'address' ? 'address' : 'coordinates'); setLocation(''); }} className={control}><option value="address">Street address</option><option value="coordinates">Latitude, longitude</option></select>
-        <input aria-label={mode === 'address' ? 'Site address' : 'Latitude, longitude'} required value={location} onChange={event => setLocation(event.target.value)} placeholder={mode === 'address' ? 'Street address, city, region' : '37.7749, -122.4194'} className={control} />
+        <select aria-label="Location format" disabled={busy} value={mode} onChange={event => { setMode(event.target.value === 'address' ? 'address' : 'coordinates'); setLocation(''); setPreview(null); }} className={control}><option value="address">Street address</option><option value="coordinates">Latitude, longitude</option></select>
+        <input aria-label={mode === 'address' ? 'Site address' : 'Latitude, longitude'} disabled={busy} required value={location} onChange={event => { setLocation(event.target.value); setPreview(null); }} placeholder={mode === 'address' ? 'Street address, city, region' : '37.7749, -122.4194'} className={control} />
+        <button type="button" disabled={busy || !location.trim()} className={secondary} onClick={() => void mutate(async () => {
+          setPreview(null);
+          const resolved = mode === 'coordinates' ? { position: parseCoordinates(location), address: '' } : await geocodeAddress(location);
+          setPreview(resolved);
+        })}>Preview location</button>
         <button disabled={busy} className={primary}>{busy ? 'Saving…' : 'Save site and design'}</button>
-        <p className="text-xs text-slate-500 sm:col-span-2">{mode === 'coordinates' ? 'Latitude first (-90 to 90), longitude second (-180 to 180). Western longitudes are negative. No map API key is needed.' : 'Saving sends only the address to Photon / OpenStreetMap for lookup. Use coordinates if you prefer not to share the address. Check the returned location on the map.'}</p>
+        <p className="text-xs text-slate-500 sm:col-span-2">{mode === 'coordinates' ? 'Latitude first (-90 to 90), longitude second (-180 to 180). Western longitudes are negative. No map API key is needed.' : 'Previewing or saving sends only the address to Photon / OpenStreetMap for lookup. Use coordinates if you prefer not to share the address. Check the preview before saving.'}</p>
+        {preview && <div className="space-y-2 sm:col-span-2" aria-label="Unsaved site location preview">
+          <p className="text-sm text-slate-700">{preview.address || 'Coordinates'} · {preview.position.lat}, {preview.position.lng} · Not saved</p>
+          <SiteMap center={preview.position} previewMarker placements={[]} boundary={null} boundaryPoints={emptyPoints} onPoint={() => {}} onMove={async () => {}} editable={false} />
+        </div>}
       </form></details>}
     </section>
     {property && <section className={surface}>

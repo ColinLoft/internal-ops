@@ -4,6 +4,8 @@ import { FinancePage } from '../finance/FinancePage';
 import { ContentCalendar } from './ContentCalendar';
 import { WebsitePage } from './WebsitePage';
 import { FormsPage } from '../forms/FormsPage';
+import { NotFoundPage } from '../NotFoundPage';
+import { ResourcesPage } from '../finance/ResourcesPage';
 
 const segmentOf = (pathname: string) => pathname.split('/')[2] || 'forms';
 
@@ -42,7 +44,8 @@ export const CompanyPage: React.FC = () => {
     case 'grants':
     case 'find-grants':
     case 'prospects':
-    case 'resources': return <AccessGate app="finance" name="Grants"><FinancePage /></AccessGate>;
-    default: return <FormsPage />;
+      return <AccessGate app="finance" name="Grants"><FinancePage /></AccessGate>;
+    case 'resources': return <AccessGate app="finance" name="Grant Resources"><ResourcesPage /></AccessGate>;
+    default: return <NotFoundPage onGoHome={() => { window.history.pushState({}, '', '/home'); window.dispatchEvent(new PopStateEvent('popstate')); }} />;
   }
 };

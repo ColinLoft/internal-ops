@@ -4,10 +4,10 @@ import { loadTerrainMap } from './terrainMap';
 import { userFacingError } from '../../lib/userFacingError';
 import type { Coordinates, Placement, SitePlan } from './model';
 
-export function SiteMap({ center, placements, boundary, boundaryPoints, onPoint, onMove, editable }: {
+export function SiteMap({ center, placements, boundary, boundaryPoints, onPoint, onMove, editable, previewMarker = false }: {
   center: Coordinates; placements: Placement[]; boundary: SitePlan['boundary_geojson'];
   boundaryPoints: Coordinates[]; onPoint: (point: Coordinates) => void;
-  onMove: (id: string, position: Coordinates) => Promise<void>; editable: boolean;
+  onMove: (id: string, position: Coordinates) => Promise<void>; editable: boolean; previewMarker?: boolean;
 }) {
   const element = useRef<HTMLDivElement>(null);
   const [error, setError] = useState('');
@@ -49,6 +49,11 @@ export function SiteMap({ center, placements, boundary, boundaryPoints, onPoint,
   useEffect(() => {
     ready?.map.panTo(center);
   }, [ready, center.lat, center.lng]);
+  useEffect(() => {
+    if (!ready || !previewMarker) return;
+    const marker = ready.api.marker(center, { title: 'Unsaved site location', alt: 'Unsaved site location' }).addTo(ready.map);
+    return () => { marker.remove(); };
+  }, [ready, previewMarker, center.lat, center.lng]);
   useEffect(() => {
       if (!ready) return;
       const { api, map } = ready;

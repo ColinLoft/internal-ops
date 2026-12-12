@@ -21,6 +21,9 @@ const FIELDS = [
   ['contact_phone', 'Contact phone', ['phone', 'contact phone']],
   ['website_url', 'Website', ['website', 'url', 'link', 'site']],
   ['notes', 'Notes', ['notes', 'comments', 'description', 'details']],
+  ['next_action', 'Next action', ['next action', 'next step', 'action']],
+  ['next_follow_up_at', 'Follow-up date', ['follow-up date', 'follow up', 'follow-up', 'next date', 'next follow up']],
+  ['decision_due_at', 'Decision expected', ['decision expected', 'decision due', 'decision date']],
 ] as const;
 type FieldKey = typeof FIELDS[number][0];
 
@@ -48,7 +51,12 @@ const toDate = (value: string) => {
   const parsed = new Date(text);
   return Number.isNaN(parsed.getTime()) ? null : `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
 };
-const toMoney = (value: string) => { const n = Number(value.replace(/[^0-9.-]/g, '')); return value.trim() && Number.isFinite(n) ? n : null; };
+export const toMoney = (value: string) => {
+  const cleaned = value.trim().replace(/^(?:USD\s*|\$)/i, '').replace(/,/g, '').trim();
+  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
+  const amount = Number(cleaned);
+  return Number.isFinite(amount) ? amount : null;
+};
 const toStage = (value: string, fallback: string) => {
   const text = value.toLowerCase();
   if (!text.trim()) return fallback;
@@ -77,8 +85,12 @@ export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose:
     const next: Partial<Record<FieldKey, number>> = {};
     const used = new Set<number>();
     FIELDS.forEach(([key, , synonyms]) => {
-      let index = headers.findIndex((h, i) => !used.has(i) && synonyms.includes(h as never));
-      if (index < 0) index = headers.findIndex((h, i) => !used.has(i) && synonyms.some((s) => h.includes(s)));
+      const index = headers.findIndex((h, i) => !used.has(i) && synonyms.some((synonym) => h === synonym));
+      if (index >= 0) { next[key] = index; used.add(index); }
+    });
+    FIELDS.forEach(([key, , synonyms]) => {
+      if (next[key] !== undefined) return;
+      const index = headers.findIndex((h, i) => !used.has(i) && synonyms.some((s) => s.length >= 5 && h.includes(s)));
       if (index >= 0) { next[key] = index; used.add(index); }
     });
     setMap(next);
@@ -103,11 +115,12 @@ export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose:
       return {
         dupe: known.has(`${name}|${get('funder_name')}`.toLowerCase()),
         row: {
-          name, funder_name: get('funder_name') || null, stage, grant_type: type === 'money' && get('in_kind_awarded') ? (awarded ? 'both' : 'product') : type,
+          name, funder_name: get('funder_name') || null, stage, grant_type: type === 'money' && get('in_kind_awarded') ? (awarded !== null ? 'both' : 'product') : type,
           amount_awarded: awarded, amount_requested: toMoney(get('amount_requested')) ?? (['awarded', 'reporting', 'closed'].includes(stage) ? awarded : null),
           in_kind_awarded: get('in_kind_awarded') || null, award_date: toDate(get('award_date')), term_start: toDate(get('term_start')), term_end: toDate(get('term_end')),
           contact_name: get('contact_name') || null, contact_email: get('contact_email').toLowerCase() || null, contact_phone: get('contact_phone') || null,
           website_url: /^https?:\/\//i.test(get('website_url')) ? get('website_url') : null, notes: notes || null, source: 'Imported', owner_id: userId, created_by: userId,
+          next_action: get('next_action') || null, next_follow_up_at: toDate(get('next_follow_up_at')), decision_due_at: toDate(get('decision_due_at')),
         },
       };
     }).filter((item) => item.row.name);
