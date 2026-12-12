@@ -691,7 +691,27 @@ html[data-theme='dark'] #root main.flown-home {
 html[data-theme='dark'] #root .flown-hero {
   border-color: rgb(var(--accent) / 0.35);
   box-shadow: inset 0 1px 0 rgb(var(--accent) / 0.22), var(--card-shadow);
+  /* The one big brand moment inside the app: the mesh, with a scrim so the list stays readable. */
+  background-color: var(--surface-raised);
+  background-image:
+    linear-gradient(90deg, rgb(11 14 20 / 0.94) 0%, rgb(11 14 20 / 0.78) 45%, rgb(11 14 20 / 0.40) 100%),
+    url('/brand/hero-mesh.jpg');
+  background-size: cover;
+  background-position: right top;
 }
+
+/* Home stat strip */
+#root .flown-stat {
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgb(140 170 255 / 0.09), rgb(140 170 255 / 0.02));
+  border: 1px solid rgb(140 170 255 / 0.16);
+  transition: transform var(--motion-quick) var(--motion-ease), border-color var(--motion-quick) ease;
+}
+@media (hover: hover) { #root .flown-stat:hover { transform: translateY(-2px); border-color: var(--card-line-hover); } }
+#root .flown-stat .is-alert { color: #f87171; }
+#root .flown-stat .is-brand { color: var(--link); }
+html[data-theme='dark'] #root .flown-stat span:last-child { color: rgb(210 217 230 / 0.6); }
 
 /* Lists people read: row hover tint, header stays put while scrolling. */
 #root .flown-row { transition: background-color var(--motion-quick) ease, transform var(--motion-quick) var(--motion-ease); }

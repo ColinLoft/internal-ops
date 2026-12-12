@@ -41,7 +41,10 @@ describe('Home needs attention', () => {
     data.rows.program_tasks = [{ id: 't1', title: 'Mount camera arm', status: 'blocked', due_date: null, assignee_id: null, assigned_ids: [], notes: null, updated_at: '2026-12-01T10:00:00Z' }];
     await act(async () => root.render(<HomePage />));
     const section = host.querySelector('[aria-labelledby="needs-attention-title"]')!;
-    expect(host.querySelector('main')?.firstElementChild?.firstElementChild).toBe(section);
+    const page = host.querySelector('main')?.firstElementChild;
+    expect(page?.firstElementChild?.getAttribute('aria-label')).toBe('At a glance');
+    expect(page?.children[1]).toBe(section);
+    expect(page?.firstElementChild?.textContent).toContain('1Overdue follow-ups');
     expect(section.textContent).toContain('Prop 4 wildfire grant');
     expect(section.textContent).toContain('Follow-up was due Jan 1');
     expect(section.textContent).toContain('Handling: Lars');

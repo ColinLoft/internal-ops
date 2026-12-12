@@ -80,6 +80,7 @@ export const HomePage: React.FC = () => {
   const [attentionSources, setAttentionSources] = useState<AttentionSources>({ grants: [], reports: [], tasks: [], requests: [], tickets: [] });
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [approvals, setApprovals] = useState<number | null>(null);
+  const [grantCount, setGrantCount] = useState<number | null>(null);
   const [sourceErrors, setSourceErrors] = useState<string[]>([]);
   const { count: openSupport, error: ticketCountError } = useActiveTicketCount();
   const [loading, setLoading] = useState(true);
@@ -103,7 +104,7 @@ export const HomePage: React.FC = () => {
       const today = iso(new Date());
       const horizon = iso(new Date(Date.now() + 14 * 86400000));
       const open = '(completed,done,cancelled)';
-      const [programs, operations, feed, reports, approvalRows, attentionGrants, requests, overduePrograms, overdueOperations, attentionTasks, newTickets] = await Promise.all([
+      const [programs, operations, feed, reports, approvalRows, attentionGrants, requests, overduePrograms, overdueOperations, attentionTasks, newTickets, trackedGrants] = await Promise.all([
         supabase.from('program_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', open).order('due_date', { nullsFirst: false }),
         supabase.from('operation_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).eq('assignee_id', currentUser.id).not('status', 'in', open).order('due_date', { nullsFirst: false }),
         supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').eq('is_test', false).order('created_at', { ascending: false }).limit(8),
@@ -115,17 +116,19 @@ export const HomePage: React.FC = () => {
         supabase.from('operation_tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', currentUser.id).not('status', 'in', open).lt('due_date', today),
         supabase.from('program_tasks').select('id,title,status,due_date,assignee_id,assigned_ids,notes,updated_at').eq('is_test', false).or(`status.eq.blocked,and(due_date.lt.${today},status.not.in.${open})`).limit(200),
         supabase.from('support_tickets').select('id,ticket_number,subject,organization_name,assignee_id,created_at').eq('is_test', false).eq('status', 'new').order('created_at').limit(50),
+        supabase.from('grants').select('id', { count: 'exact', head: true }).eq('is_test', false).not('stage', 'in', '(declined,closed,closed_out)'),
       ]);
       if (!active || request !== generation) return;
       const namedActivity = await withActivityNames((feed.data || []) as Activity[]);
       if (!active || request !== generation) return;
       setSourceErrors([
-        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Grants', attentionGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error], ['Blocked and overdue team tasks', attentionTasks.error], ['Support tickets', newTickets.error]]
+        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Grants', attentionGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error], ['Blocked and overdue team tasks', attentionTasks.error], ['Support tickets', newTickets.error], ['Grants tracked', trackedGrants.error]]
           .flatMap(([label, error]) => error ? [`${label} could not be loaded: ${(error as { message: string }).message}`] : []),
         ...([programs, operations, overduePrograms, overdueOperations, approvalRows, requests].some((result) => result.count == null && !result.error) ? ['Some record counts could not be verified.'] : []),
       ]);
       setTaskCount(typeof programs.count === 'number' && typeof operations.count === 'number' ? programs.count + operations.count : null);
       setOverdueCount(typeof overduePrograms.count === 'number' && typeof overdueOperations.count === 'number' ? overduePrograms.count + overdueOperations.count : null);
+      setGrantCount(typeof trackedGrants.count === 'number' ? trackedGrants.count : null);
       setApprovals(typeof approvalRows.count === 'number' && typeof requests.count === 'number' ? approvalRows.count + requests.count : null);
       setAttentionSources({
         grants: (attentionGrants.data || []) as AttentionSources['grants'],
@@ -178,7 +181,15 @@ export const HomePage: React.FC = () => {
     { name: 'Overdue tasks', value: overdueCount, go: goTasks, alert: true },
     { name: 'Waiting on your approval', value: approvals, go: () => go('/engineering/flown/requests') },
     { name: 'Active tickets', value: openSupport ?? null, go: () => go('/customers/support') },
-    { name: 'Events this week', value: upcoming.filter((event) => event.date <= weekEnd).length, go: () => setActiveTab('calendar') },
+  ];
+  const goGrants = () => go('/company/grants');
+  const overdueFollowUps = attentionSources.grants.filter((grant) => grant.next_follow_up_at && grant.next_follow_up_at.slice(0, 10) < today).length;
+  const deadlinesThisWeek = [...myTasks.map((task) => task.due_date), ...deadlines.map((item) => item.date)].filter((date): date is string => Boolean(date) && (date as string) >= today && (date as string) <= weekEnd).length;
+  const strip: { name: string; value: number | null; go: () => void; tone?: 'alert' | 'brand' }[] = [
+    { name: 'Overdue follow-ups', value: loading || sourceErrors.length ? null : overdueFollowUps, go: goGrants, tone: 'alert' },
+    { name: 'Grants tracked', value: grantCount, go: goGrants, tone: 'brand' },
+    { name: 'Upcoming events', value: upcoming.length, go: () => setActiveTab('calendar') },
+    { name: 'Deadlines this week', value: loading || sourceErrors.length ? null : deadlinesThisWeek, go: goTasks },
   ];
   const shownStats = stats.filter((stat) => stat.value !== 0);
 
@@ -249,6 +260,13 @@ export const HomePage: React.FC = () => {
   return (
     <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
       <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
+        <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {strip.map((stat) => <button key={stat.name} type="button" onClick={stat.go} className="flown-stat text-left">
+            <span className={`block text-[28px] font-bold leading-none tabular-nums ${stat.value == null ? 'text-slate-500' : stat.tone === 'alert' && stat.value > 0 ? 'is-alert' : stat.tone === 'brand' ? 'is-brand' : 'text-slate-900'}`}>{stat.value == null ? (loading ? '…' : 'Unknown') : stat.value}</span>
+            <span className="mt-2 block text-xs text-slate-600">{stat.name}</span>
+          </button>)}
+        </section>
+
         <section aria-labelledby="needs-attention-title" className="flown-hero rounded-2xl bg-white p-4 sm:p-6">
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
