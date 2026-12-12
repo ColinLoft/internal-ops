@@ -306,7 +306,7 @@ export const FirstLoginOnboarding: React.FC = () => {
             : 'pointer-events-auto fixed bottom-4 right-4 max-h-[calc(100dvh-2rem)] max-w-sm overflow-y-auto sm:bottom-6 sm:right-6'
         }`}
       >
-        <div className="h-1.5 bg-gradient-to-r from-brand-500 via-brand-500 to-brand-400" />
+        <div className="h-1.5 bg-brand-500" />
         {stage === 'profile' ? (
           <>
             <div className="p-6 pb-4 sm:p-8 sm:pb-5">

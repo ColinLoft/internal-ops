@@ -108,7 +108,7 @@ export const AddTeammateModal: React.FC<{ isOpen: boolean; onClose: () => void }
             <button
               type="submit"
               disabled={submitting}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 rounded-xl shadow-md shadow-brand-500/25 transition-all disabled:opacity-50"
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 rounded-xl transition-all disabled:opacity-50"
             >
               <UserPlus className="w-4 h-4" />
               <span>{submitting ? 'Creating...' : 'Create Account'}</span>

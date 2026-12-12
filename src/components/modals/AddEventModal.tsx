@@ -155,7 +155,7 @@ export const AddEventModal: React.FC = () => {
 
           <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
             <button type="button" onClick={close} className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-all">Cancel</button>
-            <button type="submit" disabled={saving} className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl shadow-md shadow-brand-500/25 transition-all">
+            <button type="submit" disabled={saving} className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-brand-600 hover:bg-brand-700 disabled:opacity-60 rounded-xl transition-all">
               <Plus className="w-4 h-4" />
               <span>{saving ? 'Saving…' : 'Add to Calendar'}</span>
             </button>

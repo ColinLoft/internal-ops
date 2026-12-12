@@ -481,7 +481,7 @@ export const CalendarView: React.FC = () => {
 
             <button
               onClick={() => setIsAddEventOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-3 md:py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold shadow-md shadow-brand-500/25 transition-all active:scale-95"
+              className="flex items-center gap-1.5 px-4 py-3 md:py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition-all active:scale-95"
             >
               <Plus className="w-4 h-4" />
               <span>Add Event</span>

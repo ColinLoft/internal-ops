@@ -86,7 +86,7 @@ export const PublicChatPage: React.FC = () => {
   const inputClass = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20';
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-gradient-to-br from-slate-100 via-brand-50/70 to-brand-50/90 p-4">
+    <div className="flex min-h-dvh items-center justify-center bg-slate-100 p-4">
       <div className="flex h-[min(640px,92dvh)] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
         <header className="flex items-center gap-3 bg-[#10264f] px-4 py-3 text-white">
           <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white/15"><Headset className="h-5 w-5" /></span>
