@@ -247,13 +247,13 @@ export const HomePage: React.FC = () => {
   const toggleHidden = (id: WidgetId) => save({ ...config, hidden: config.hidden.includes(id) ? config.hidden.filter((item) => item !== id) : [...config.hidden, id] });
 
   return (
-    <main data-onboarding-target="home-overview" className="min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
+    <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
       <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
-        <section aria-labelledby="needs-attention-title" className="rounded-2xl bg-white p-4 sm:p-5">
+        <section aria-labelledby="needs-attention-title" className="flown-hero rounded-2xl bg-white p-4 sm:p-6">
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
-              <h1 id="needs-attention-title" className="text-xl font-bold tracking-tight text-slate-900">Needs attention</h1>
-              <p className="text-sm text-slate-600">{greeting}, {firstName}. {loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? `${urgent} need action now${attentionItems.length > urgent ? `, ${attentionItems.length - urgent} coming up in the next two weeks` : ''}.` : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+              <h1 id="needs-attention-title" className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Needs attention</h1>
+              <p className="mt-1 text-base text-slate-700">{greeting}, {firstName}. {loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? `${urgent} need action now${attentionItems.length > urgent ? `, ${attentionItems.length - urgent} coming up in the next two weeks` : ''}.` : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
             </div>
           </header>
           {loading ? <div className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full" />)}</div> : attentionItems.length ? (

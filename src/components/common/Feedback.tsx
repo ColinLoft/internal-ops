@@ -19,11 +19,11 @@ export const CardSkeleton: React.FC<{ lines?: number }> = ({ lines = 3 }) => (
 );
 
 export const EmptyState: React.FC<{ icon?: React.ElementType; title?: string; text: string; action?: string; onClick?: () => void; compact?: boolean }> = ({ icon: Icon, title, text, action, onClick, compact }) => (
-  <div className={`flex flex-col items-center rounded-xl border border-dashed border-slate-200 text-center ${compact ? 'gap-1 p-3' : 'gap-1.5 p-6'}`}>
-    {Icon && <Icon className={compact ? 'h-4 w-4 text-slate-300' : 'h-6 w-6 text-slate-300'} />}
-    {title && <p className="text-xs font-bold text-slate-700">{title}</p>}
-    <p className="text-xs text-slate-500">{text}</p>
-    {action && onClick && <button type="button" onClick={onClick} className="mt-0.5 inline-flex h-7 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-bold text-brand-700 hover:bg-brand-100">{action}<ArrowUpRight className="h-3 w-3" /></button>}
+  <div className={`flown-empty flex flex-col items-center rounded-xl bg-slate-50 text-center ${compact ? 'gap-1 p-3' : 'gap-2 px-6 py-8'}`}>
+    {Icon && <Icon className={compact ? 'h-4 w-4 text-slate-400' : 'h-5 w-5 text-slate-400'} />}
+    {title && <p className="text-sm font-semibold text-slate-800">{title}</p>}
+    <p className="text-sm text-slate-600">{text}</p>
+    {action && onClick && <button type="button" onClick={onClick} className="mt-1 inline-flex min-h-9 items-center gap-1 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700">{action}<ArrowUpRight className="h-3.5 w-3.5" /></button>}
   </div>
 );
 

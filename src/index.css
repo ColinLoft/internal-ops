@@ -52,6 +52,7 @@
   --motion-quick: 140ms;
   --motion-enter: 180ms;
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ember: 235 145 20;
   --brand-50: 239 246 255;
   --brand-100: 224 238 255;
   --brand-200: 191 219 254;
@@ -166,8 +167,8 @@ html[data-motion='reduced'] .flown-confetti { display: none; }
   }
 
   html[data-theme='dark'] body {
-    background: #000000;
-    color: #ffffff;
+    background: #100e0c;
+    color: #f7f3ee;
   }
 
   html[data-theme='light'] #workspace-navigation {
@@ -198,9 +199,11 @@ summary:focus-visible,
 
 html[data-theme='dark'] button:focus-visible,
 html[data-theme='dark'] a:focus-visible,
+html[data-theme='dark'] summary:focus-visible,
 html[data-theme='dark'] [role='button']:focus-visible,
-html[data-theme='dark'] [role='tab']:focus-visible {
-  outline-color: rgb(var(--brand-400)) !important;
+html[data-theme='dark'] [role='tab']:focus-visible,
+html[data-theme='dark'] [tabindex]:not([tabindex='-1']):focus-visible {
+  outline-color: rgb(var(--ember)) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -242,15 +245,21 @@ html[data-theme='dark'] [role='tab']:focus-visible {
  */
 html[data-theme='dark'] {
   color-scheme: dark;
-  --surface-canvas: #000000;
-  --surface-raised: #141414;
-  --surface-tint: #1c1c1c;
-  --surface-hover: #262626;
-  --line: #303030;
-  --line-brand: #3d3d3d;
-  --text-strong: #ffffff;
-  --text-body: #e0e0e0;
-  --text-muted: #a8a8a8;
+  --surface-canvas: #100e0c;
+  --surface-raised: #1b1713;
+  --surface-tint: #231e19;
+  --surface-hover: #2b251f;
+  --line: rgb(255 255 255 / 0.08);
+  --line-control: rgb(255 255 255 / 0.14);
+  --line-brand: rgb(255 255 255 / 0.16);
+  --card-line: rgb(255 255 255 / 0.07);
+  --card-shadow: 0 18px 38px -22px rgb(0 0 0 / 0.7);
+  --ember-active: rgb(var(--ember) / 0.13);
+  --ember-edge: rgb(var(--ember) / 0.35);
+  --info-surface: #142036;
+  --text-strong: #f7f3ee;
+  --text-body: #e4ddd4;
+  --text-muted: #aba197;
   --text-brand: rgb(var(--brand-400));
   --danger-surface: #2a1319;
   --danger-text: #fda4af;
@@ -300,7 +309,7 @@ html[data-theme='dark'] #root [class~='bg-slate-100/50'] {
   background-color: var(--surface-raised);
 }
 
-/* Page canvases stay black; nested cards retain their raised surface tokens. */
+/* Page canvases stay on the ground colour; nested cards retain their raised surface tokens. */
 html[data-theme='dark'] #root main,
 html[data-theme='dark'] #root [data-workspace-content] > :is(div, main, section),
 html[data-theme='dark'] #root [data-workspace-content] > :is(div, main, section) > header,
@@ -501,7 +510,7 @@ html[data-theme='dark'] #root [class*='hover:bg-brand-50']:hover {
   #root .md\:text-xs { font-size: 0.8125rem; line-height: 1.5; }
 }
 
-/* Flown Ops uses a black canvas, charcoal surfaces, and blue interaction accents. */
+/* Night Ops: warm charcoal ground, raised warm cards, ember for where you are, blue for actions. */
 html[data-theme='dark'] #root > div > header,
 html[data-theme='dark'] #root header[class*='from-[#2569F5]'] {
   background-image: none;
@@ -579,7 +588,7 @@ html[data-theme='dark'] #root [class*=' ring-brand-200'] {
 html[data-theme='dark'] #root [class~='text-slate-200'] { color: var(--text-body); }
 html[data-theme='dark'] #root [class~='text-brand-500'] { color: rgb(var(--brand-400)); }
 html[data-theme='dark'] #root [class~='bg-violet-50'] { background-color: var(--surface-tint); }
-html[data-theme='dark'] #root [class~='bg-blue-50'] { background-color: var(--surface-tint); }
+html[data-theme='dark'] #root [class~='bg-blue-50'] { background-color: var(--info-surface); }
 html[data-theme='dark'] #root [class~='text-violet-700'],
 html[data-theme='dark'] #root [class~='text-violet-800'],
 html[data-theme='dark'] #root [class~='text-blue-700'] { color: var(--text-brand); }
@@ -601,7 +610,7 @@ html[data-motion='reduced'] *::after {
   scroll-behavior: auto !important;
 }
 
-html[data-theme='dark'] #root .rail-active-bar { background-color: var(--text-brand); box-shadow: none; }
+html[data-theme='dark'] #root .rail-active-bar { background-color: rgb(var(--ember)); box-shadow: none; }
 
 html[data-theme='dark'] #root [class~='bg-black'],
 html[data-theme='dark'] #root [class~='bg-slate-950'],
@@ -648,6 +657,75 @@ html[data-theme='dark'] #root .shadow-md,
 html[data-theme='dark'] #root .shadow-lg {
   box-shadow: none;
 }
+
+/* ---- Night Ops ---------------------------------------------------------- */
+
+/* Raised cards: warm surface, hairline edge, soft elevation. */
+html[data-theme='dark'] #root :is(section, article, aside, div, li, ul, form)[class~='bg-white']:is([class~='rounded-xl'], [class~='rounded-2xl'], [class~='rounded-3xl']) {
+  border-color: var(--card-line);
+  box-shadow: var(--card-shadow);
+}
+html[data-theme='dark'] #root :is(section, article, div)[class~='bg-white']:is([class~='rounded-xl'], [class~='rounded-2xl']):not([class*='border']) {
+  border: 1px solid var(--card-line);
+}
+html[data-theme='dark'] #root :is(input:not([type='checkbox']):not([type='radio']), textarea, select)[class*='border'] {
+  border-color: var(--line-control);
+}
+
+/* One ember accent means "you are here": current page, selected tab, pressed filter. Blue stays for actions. */
+html[data-theme='dark'] #root :is([aria-current='page'], [role='tab'][aria-selected='true'], button[aria-pressed='true']) {
+  background-color: var(--ember-active);
+  color: var(--text-strong);
+}
+html[data-theme='dark'] #root nav [aria-current='page'][class*='border-b'] {
+  border-bottom-color: rgb(var(--ember));
+}
+
+/* Titles and section labels. */
+#root :is(h1, h2) { letter-spacing: -0.02em; }
+html[data-theme='dark'] #root .rail-section-label {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.04em;
+  font-size: 0.9375rem;
+}
+
+/* Home: the "Needs attention" card is the headline, with a faint ember glow behind the page. */
+html[data-theme='dark'] #root main.flown-home {
+  background-color: var(--surface-canvas);
+  background-image: radial-gradient(120% 60% at 50% 0%, rgb(var(--ember) / 0.055), transparent 60%);
+  background-repeat: no-repeat;
+}
+#root .flown-hero {
+  border: 1px solid rgb(var(--ember) / 0.35);
+}
+html[data-theme='dark'] #root .flown-hero {
+  border-color: var(--ember-edge);
+  box-shadow: inset 0 1px 0 rgb(var(--ember) / 0.22), var(--card-shadow);
+}
+
+/* Lists people read: row hover tint, header stays put while scrolling. */
+#root .flown-row { transition: background-color var(--motion-quick) ease; }
+html[data-theme='dark'] #root .flown-list-head { background-color: var(--surface-raised); }
+html[data-theme='dark'] #root .flown-row [class~='bg-slate-100'] { background-color: var(--surface-hover); }
+
+/* Empty states: a soft tinted panel with one line and one action. */
+html[data-theme='dark'] #root .flown-empty { background-color: var(--surface-tint); color: var(--text-body); }
+
+/* Motion: many small transitions on what people touch. */
+#root main { animation: flown-overlay-enter var(--motion-enter) var(--motion-ease) both; }
+#root :is(.flown-card, a[class~='bg-white'][class*='rounded-'], button[class~='bg-white'][class*='rounded-xl'], article[class~='bg-white'][class~='rounded-2xl']) {
+  transition: transform var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease), background-color var(--motion-quick) ease, border-color var(--motion-quick) ease;
+}
+@media (hover: hover) {
+  #root :is(.flown-card, a[class~='bg-white'][class*='rounded-'], button[class~='bg-white'][class*='rounded-xl']):hover { transform: translateY(-2px); }
+  html[data-theme='dark'] #root .flown-card:hover { border-color: rgb(255 255 255 / 0.14); }
+}
+#root .flown-card { cursor: grab; }
+#root .flown-card.is-dragging { opacity: 0.45; transform: scale(0.98); }
+#root .flown-column { transition: background-color var(--motion-quick) ease, box-shadow var(--motion-quick) ease; }
+#root .flown-column.is-drop-target { box-shadow: inset 0 0 0 2px rgb(var(--ember) / 0.55); }
+html[data-theme='dark'] #root .flown-column.is-drop-target { background-color: var(--ember-active); }
+#root [role='tab'], #root nav[aria-label] button { transition: background-color var(--motion-quick) var(--motion-ease), color var(--motion-quick) ease, border-color var(--motion-quick) ease; }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {

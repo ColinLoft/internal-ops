@@ -617,7 +617,7 @@ export const FormsPage: React.FC = () => {
                       <button type="button" disabled={!responses.length} onClick={() => buildCsv(responses, publications.filter((publication) => publication.form_id === activeForm.id), draft, draft.title)} className={buttonClass}><Table2 className="h-4 w-4" />Export CSV</button>
                     </div>
                     {isLoadingResponses ? <p className="py-10 text-center text-sm text-slate-500">Loading responses…</p>
-                      : responses.length === 0 ? <p className="rounded-md border border-dashed border-slate-300 px-4 py-8 text-center text-sm text-slate-600">There are no responses for this form yet.</p>
+                      : responses.length === 0 ? <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">There are no responses for this form yet.</p>
                         : responses.map((response) => {
                           const sourceSchema = response.publication_id ? publishedSchemas.get(response.publication_id) : draft;
                           const questions = sourceSchema?.questions.filter((question) => question.type !== 'section') ?? [];

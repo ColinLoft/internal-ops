@@ -6,8 +6,8 @@
   grid-template-columns: minmax(380px, 42%) 1fr;
   gap: 12px;
   padding: 12px;
-  background: #111111;
-  color: #f7f7f7;
+  background: #100e0c radial-gradient(90% 55% at 0% 0%, rgb(235 145 20 / 0.10), transparent 60%) no-repeat;
+  color: #f7f3ee;
   color-scheme: dark;
 }
 
@@ -22,7 +22,7 @@
   display: block;
   width: 120px;
   height: auto;
-  filter: brightness(0) invert(1);
+  filter: brightness(0) invert(1) drop-shadow(0 0 14px rgb(235 145 20 / 0.55));
 }
 
 .auth-form-wrap {
@@ -121,7 +121,7 @@
 }
 
 .auth-submit:hover:not(:disabled) {
-  background: #d9e5ff;
+  background: #ffe2b8;
 }
 
 .auth-submit:disabled,
@@ -153,8 +153,9 @@
 
 .auth-landscape {
   min-height: calc(100dvh - 24px);
-  border-radius: 8px;
+  border-radius: 14px;
   background: #b6c8d3 url('/login-mountains.svg') center / cover no-repeat;
+  box-shadow: 0 0 0 1px rgb(235 145 20 / 0.35), 0 0 60px -12px rgb(235 145 20 / 0.45);
 }
 
 @media (max-width: 767px) {

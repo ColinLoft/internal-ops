@@ -141,7 +141,7 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
                 <span className={`rounded-md px-2 py-1 text-xs font-bold ${review.status === 'decided' ? outcomeTone(review.outcome) : 'bg-amber-50 text-amber-700'}`}>{review.status === 'decided' ? review.outcome : review.status === 'in_review' ? 'In review' : 'Waiting for reviewers'}</span>
               </button>
             ))}
-            {!reviews.length && <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-xs text-slate-500">No reviews yet. Use Request review to send a file to the review team.</p>}
+            {!reviews.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No reviews yet. Use Request review to send a file to the review team.</p>}
           </div>
         )}
       </div>
@@ -181,7 +181,7 @@ const LogTab: React.FC<{ projectId: string; entries: EngEntry[]; name: (id: stri
           <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{entry.body}</p>
         </article>
       ))}
-      {!entries.length && <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-8 text-center text-xs text-slate-500">The project log is empty. Post the first update.</p>}
+      {!entries.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">The project log is empty. Post the first update.</p>}
     </div>
   );
 };

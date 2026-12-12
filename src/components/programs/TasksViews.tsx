@@ -7,6 +7,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { PanelLayout } from '../common/PanelLayout';
 import { TableSkeleton } from '../common/Feedback';
 import { navigate } from '../../lib/navigate';
+import { dueTone, overdueText } from '../finance/grantShared';
 import { AssignedField, assignedIds, formatTaskDate, plainTaskNotes, TaskDateField } from './taskFields';
 
 export type TaskRow = {
@@ -16,7 +17,7 @@ export type TaskRow = {
   notes?: string | null; grant_id?: string | null;
 };
 export const TASK_STATUS: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', in_review: 'In review', completed: 'Completed' };
-const statusDot: Record<string, string> = { not_started: 'bg-slate-300', in_progress: 'bg-brand-500', blocked: 'bg-rose-500', in_review: 'bg-amber-500', completed: 'bg-emerald-500' };
+const statusDot: Record<string, string> = { not_started: 'bg-slate-300', in_progress: 'bg-brand-500', blocked: 'bg-rose-500', in_review: 'bg-slate-400', completed: 'bg-emerald-500' };
 const field = 'mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs';
 
 interface Props {
@@ -30,6 +31,8 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
   const [openId, setOpenId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Partial<TaskRow>>>({});
   const [pending, setPending] = useState<Set<string>>(new Set());
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1024px)').matches);
   useEffect(() => {
     const media = window.matchMedia('(min-width: 1024px)');
@@ -67,16 +70,16 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
   const board = <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
     {Object.entries(TASK_STATUS).map(([status, label]) => {
       const column = visibleTasks.filter((task) => task.status === status);
-      return <section key={status} aria-label={label} onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
-        event.preventDefault();
+      return <section key={status} aria-label={label} onDragOver={(event) => { event.preventDefault(); if (dropTarget !== status) setDropTarget(status); }} onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropTarget(null); }} onDrop={(event) => {
+        event.preventDefault(); setDropTarget(null); setDragId(null);
         const task = visibleTasks.find((item) => item.id === event.dataTransfer.getData('text/plain'));
         if (task && task.status !== status) void patch(task, { status });
-      }} className="min-h-40 rounded-xl border border-slate-200 bg-slate-50/70 p-2">
+      }} className={`flown-column min-h-40 rounded-xl border border-slate-200 bg-slate-50/70 p-2 ${dropTarget === status ? 'is-drop-target' : ''}`}>
         <h2 className="mb-2 flex items-center justify-between px-1 text-xs font-semibold text-slate-600"><span className="flex items-center gap-2"><span className={`h-2 w-2 rounded-full ${statusDot[status]}`} />{label}</span><span>{column.length}</span></h2>
-        <div className="space-y-2">{column.map((task) => <article key={task.id} draggable={!pending.has(task.id)} onDragStart={(event) => event.dataTransfer.setData('text/plain', task.id)} className="rounded-lg border border-slate-200 bg-white p-3">
+        <div className="space-y-2">{column.map((task) => <article key={task.id} draggable={!pending.has(task.id)} onDragStart={(event) => { event.dataTransfer.setData('text/plain', task.id); setDragId(task.id); }} onDragEnd={() => { setDragId(null); setDropTarget(null); }} className={`flown-card rounded-lg border border-slate-200 bg-white p-3 ${dragId === task.id ? 'is-dragging' : ''}`}>
           <button type="button" onClick={() => setOpenId(task.id)} className="w-full text-left">
             <span className="block text-sm font-semibold text-slate-800">{task.title}</span>
-            <span className="mt-2 block text-xs text-slate-500">{formatTaskDate(task.due_date)}</span>
+            <span className={`mt-2 block text-xs ${task.status !== 'completed' ? dueTone(task.due_date) : 'text-slate-500'}`}>{formatTaskDate(task.due_date)}{task.status !== 'completed' && overdueText(task.due_date) ? ` · ${overdueText(task.due_date)}` : ''}</span>
             <span className="mt-1 block text-xs text-slate-500">Assigned: {assignedNames(task)}</span>
             <span className="mt-1 block text-xs capitalize text-slate-500">{task.priority} priority</span>
           </button>
@@ -102,7 +105,7 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
     {project && <button type="button" onClick={() => navigate(`/engineering/${project.discipline || 'software'}/${project.id}`)} className="mt-4 flex items-center gap-2 text-xs font-semibold text-brand-600"><ExternalLink className="h-4 w-4" />Open {project.name}</button>}
   </aside> : undefined;
   return <div className="space-y-3">
-    <div className="flex min-h-[420px] overflow-hidden rounded-xl"><PanelLayout storageKey="tasks" rightLabel="task details" rightWidth={360} right={wide ? panel : undefined}><div className="min-w-0 flex-1 overflow-auto pr-1">{loading ? <TableSkeleton rows={6} /> : visibleTasks.length ? board : <p className="p-10 text-center text-sm text-slate-500">No tasks match these filters.</p>}</div></PanelLayout></div>
+    <div className="flex min-h-[420px] overflow-hidden rounded-xl"><PanelLayout storageKey="tasks" rightLabel="task details" rightWidth={360} right={wide ? panel : undefined}><div className="min-w-0 flex-1 overflow-auto pr-1">{loading ? <TableSkeleton rows={6} /> : visibleTasks.length ? board : <p className="flown-empty m-1 rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No tasks match these filters.</p>}</div></PanelLayout></div>
     {!wide && panel && <div role="dialog" aria-modal="true" aria-label="Task details" className="fixed inset-0 z-50 bg-white">{panel}</div>}
   </div>;
 };

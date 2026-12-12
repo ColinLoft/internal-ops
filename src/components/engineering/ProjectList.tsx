@@ -80,7 +80,7 @@ export const ProjectList: React.FC<{ discipline: Discipline | 'all' }> = ({ disc
               );
             })}
           </div>
-        ) : <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">{projects.length ? 'No projects match your filters.' : `No ${def.label.toLowerCase()} projects yet. Create one to start logging work, tasks and files.`}</div>}
+        ) : <div className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">{projects.length ? 'No projects match your filters.' : `No ${def.label.toLowerCase()} projects yet. Create one to start logging work, tasks and files.`}</div>}
       </div>
       {creating && <NewProject discipline={discipline} onClose={() => setCreating(false)} onCreated={(id, createdDiscipline) => { setCreating(false); navigate(`/engineering/${createdDiscipline}/${id}`); }} />}
     </main>

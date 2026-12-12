@@ -6,8 +6,9 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { field } from '../work/EntityPanels';
 import { GrantImport } from './GrantImport';
-import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, stageLabel, typeLabel, nextGrantDate, dueTone, grantView, type GrantView } from './grantShared';
+import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, stageLabel, typeLabel, nextGrantDate, dueTone, overdueText, stageTone, grantView, type GrantView } from './grantShared';
 import { sumKnownAmounts } from '../../lib/amounts';
+import { EmptyState } from '../common/Feedback';
 
 type Template = { id: string; title: string; description: string | null; days_after_award: number; priority: string; assign_to: string; enabled: boolean; position: number };
 
@@ -86,25 +87,25 @@ export const GrantsPage: React.FC = () => {
         </div>
         {!loading && !error && <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>}
         {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : error ? <button type="button" onClick={() => void load()} className="text-sm text-brand-700">Retry loading grants</button> : shown.length ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <div className="hidden grid-cols-[minmax(0,2fr)_130px_100px_minmax(0,1fr)_110px_minmax(0,1.5fr)] gap-4 px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Cash amount</span><span>In-kind</span><span>Next date</span><span>Next action</span></div>
+          <div className="flown-list overflow-clip rounded-xl border border-slate-200 bg-white">
+            <div className="flown-list-head sticky top-0 z-10 hidden grid-cols-[minmax(0,2fr)_130px_100px_minmax(0,1fr)_110px_minmax(0,1.5fr)] gap-4 border-b border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Cash amount</span><span>In-kind</span><span>Next date</span><span>Next action</span></div>
             <ul className="divide-y divide-slate-100">{shown.map((grant) => (
-              <li key={grant.id} className="grid grid-cols-[minmax(124px,1fr)_minmax(0,2fr)] items-center gap-3 p-4 lg:grid-cols-[minmax(0,2fr)_130px_100px_minmax(0,1fr)_110px_minmax(0,1.5fr)] lg:gap-4">
+              <li key={grant.id} className="flown-row grid grid-cols-[minmax(124px,1fr)_minmax(0,2fr)] items-center gap-3 p-4 hover:bg-slate-50 lg:grid-cols-[minmax(0,2fr)_130px_100px_minmax(0,1fr)_110px_minmax(0,1.5fr)] lg:gap-4">
                 <a href={`/company/grants/${grant.id}`} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); goTo(`/company/grants/${grant.id}`); } }} className="col-span-2 min-w-0 rounded text-sm text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2 lg:col-span-1">
                   <span className="block font-semibold">{grant.name}</span><span className="mt-1 block text-sm text-slate-500">{grant.funder_name || 'No funder'}</span>
                 </a>
-                <CustomSelect aria-label={`Status for ${grant.name}`} value={grant.stage} disabled={updating === grant.id} onChange={(event) => void changeStage(grant.id, event.target.value)} className="workspace-control w-full rounded-lg border border-slate-200 px-2 text-sm text-slate-700">
+                <CustomSelect aria-label={`Status for ${grant.name}`} value={grant.stage} disabled={updating === grant.id} onChange={(event) => void changeStage(grant.id, event.target.value)} className={`min-h-9 w-full rounded-full px-3 text-sm font-semibold ${stageTone(grant.stage)}`}>
                   {!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}
                   {GRANT_STAGES.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
                 </CustomSelect>
                 <p className="text-right text-sm tabular-nums text-slate-900"><span className="sr-only lg:hidden">Cash amount </span>{grant.grant_type === 'product' ? 'Not applicable' : money(grantView(grant.stage) === 'awarded' ? grant.amount_awarded : grant.amount_requested)}</p>
                 <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">In-kind </span>{grant.grant_type === 'money' ? '—' : (grantView(grant.stage) === 'awarded' ? grant.in_kind_awarded : grant.in_kind_requested) || 'Unknown'}</p>
-                <p className={`text-sm ${dueTone(nextGrantDate(grant))}`}><span className="sr-only lg:hidden">Next date </span>{nextGrantDate(grant) ? new Date(`${nextGrantDate(grant)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}{dueTone(nextGrantDate(grant)).includes('rose') && <span className="block">Overdue</span>}</p>
+                <p className={`text-sm ${dueTone(nextGrantDate(grant))}`}><span className="sr-only lg:hidden">Next date </span>{nextGrantDate(grant) ? new Date(`${nextGrantDate(grant)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}{overdueText(nextGrantDate(grant)) && <span className="block">{overdueText(nextGrantDate(grant))}</span>}</p>
                 <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Next action </span>{grant.next_action || '—'}</p>
               </li>
             ))}</ul>
           </div>
-        ) : <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">{grants.length ? 'No grants match your filters.' : 'No grants yet. Add the first funder you are pursuing.'}</div>}
+        ) : <EmptyState text={grants.length ? 'No grants match these filters.' : 'No grants yet. Add the first funder you are pursuing.'} action={grants.length ? 'Show all grants' : 'New grant'} onClick={grants.length ? () => { setView('all'); setStage('all'); setQuery(''); } : () => setCreating(true)} />}
       </div>
       {creating && <NewGrantModal userId={currentUser.id} onClose={() => setCreating(false)} onCreated={(id) => goTo(`/company/grants/${id}`)} />}
       {importing && <GrantImport userId={currentUser.id} existing={grants} onClose={() => setImporting(false)} onDone={() => void load()} />}

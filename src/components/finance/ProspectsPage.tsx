@@ -69,7 +69,7 @@ export const ProspectsPage: React.FC = () => {
               </div>
             </button>
           ))}</div>
-        ) : <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">No opportunities yet. Add one, or paste a funding announcement and let AI fill it in.</div>}
+        ) : <div className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No opportunities yet. Add one, or paste a funding announcement and let AI fill it in.</div>}
       </div>
       {researching && <ResearchModal userId={currentUser.id} onClose={() => setResearching(false)} onAdded={() => void load()} />}
       {open && <ProspectModal prospect={open === 'new' ? null : open} userId={currentUser.id} users={users} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load(); }} onConvert={convert} />}

@@ -118,7 +118,7 @@ export const ResourcesPage: React.FC = () => {
               <button type="button" onClick={() => setEditing(row)} className="ml-auto text-slate-500 hover:text-brand-600">Edit</button>
             </div>
           </article>
-        ))}</div> : !loading && !error && <div className="rounded-xl border border-dashed border-slate-200 bg-white p-10 text-center text-sm text-slate-500">{rows.length ? 'No resources match.' : 'No resources yet.'}</div>}
+        ))}</div> : !loading && !error && <div className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">{rows.length ? 'No resources match.' : 'No resources yet.'}</div>}
       </div>
       {editing && <ResourceModal resource={editing === 'new' ? null : editing} userId={currentUser.id} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }} />}
     </main>

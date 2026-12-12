@@ -129,7 +129,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
                   setOpenGroups((current) => ({ ...current, [id]: !open }));
                   // Bring a newly opened group's pages into view so they are not hidden below the fold.
                   if (!open) window.requestAnimationFrame(() => document.getElementById(`rail-group-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
-                }} className="flex min-h-10 w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-sm font-semibold text-white/80 hover:text-white transition-colors">
+                }} className="rail-section-label flex min-h-10 w-full items-center justify-between px-2.5 pb-1 pt-2.5 text-sm font-semibold text-white/80 hover:text-white transition-colors">
                   {title}
                   <ChevronsUpDown className="h-3 w-3 opacity-75" />
                 </button>

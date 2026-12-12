@@ -82,7 +82,7 @@ const ReviewQueue: React.FC = () => {
                 </button>
               );
             })}
-            {!shown.length && <p className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center text-xs text-slate-500">{reviews.length ? 'No reviews match.' : 'No reviews yet. Open a project and choose Request review.'}</p>}
+            {!shown.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">{reviews.length ? 'No reviews match.' : 'No reviews yet. Open a project and choose Request review.'}</p>}
           </div>
         )}
       </div>

@@ -30,7 +30,8 @@ export const GRANT_STAGES = [
   ['submitted', 'Submitted'], ['under_review', 'Under review'], ['awarded', 'Awarded'], ['declined', 'Declined'], ['closed_out', 'Closed out'],
 ] as const;
 export const stageLabel = (stage: string) => GRANT_STAGES.find(([value]) => value === stage)?.[1] || ({ prospect: 'Spotted', applied: 'Submitted', reporting: 'Reporting', closed: 'Closed out' } as Record<string, string>)[stage] || stage;
-export const stageTone = (stage: string) => (['awarded', 'reporting'].includes(stage) ? 'bg-emerald-50 text-emerald-700' : stage === 'declined' ? 'bg-rose-50 text-rose-700' : stage === 'closed' ? 'bg-slate-100 text-slate-800' : ['applied', 'under_review'].includes(stage) ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700');
+// Colour means status only: green done, blue in progress with someone else, everything else neutral. Red and amber are kept for overdue and due soon.
+export const stageTone = (stage: string) => (['awarded', 'reporting'].includes(stage) ? 'bg-emerald-50 text-emerald-700' : ['applied', 'submitted', 'under_review'].includes(stage) ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700');
 export const SOURCES = ['Research / search', 'Referral', 'Board member', 'Staff connection', 'Funder outreach', 'Event / conference', 'Newsletter / listing', 'Previous funder', 'Other'];
 export const money = (value: unknown) => formatMoney(value, 'USD', 0);
 export const csvEscape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
@@ -61,4 +62,5 @@ export const daysFromNow = (date: string | null | undefined) => {
   const now = new Date();
   return Math.round((Date.UTC(target.getFullYear(), target.getMonth(), target.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
 };
+export const overdueText = (date: string | null | undefined) => { const days = daysFromNow(date); return days != null && days < 0 ? `${-days} ${days === -1 ? 'day' : 'days'} overdue` : null; };
 export const dueTone = (date: string | null | undefined) => { const days = daysFromNow(date); return days == null ? 'text-slate-500' : days < 0 ? 'font-semibold text-rose-600' : days <= 7 ? 'font-semibold text-amber-600' : 'text-slate-500'; };
