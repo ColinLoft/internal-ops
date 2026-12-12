@@ -52,7 +52,10 @@
   --motion-quick: 140ms;
   --motion-enter: 180ms;
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
-  --ember: 235 145 20;
+  --accent: 86 149 250;
+  --blue-grad: linear-gradient(135deg, #5695fa 0%, #2569f5 100%);
+  --blue-glow: 0 4px 18px rgb(37 105 245 / 0.40), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  --link: #78abff;
   --brand-50: 239 246 255;
   --brand-100: 224 238 255;
   --brand-200: 191 219 254;
@@ -189,7 +192,7 @@ html[data-theme='dark'] summary:focus-visible,
 html[data-theme='dark'] [role='button']:focus-visible,
 html[data-theme='dark'] [role='tab']:focus-visible,
 html[data-theme='dark'] [tabindex]:not([tabindex='-1']):focus-visible {
-  outline-color: rgb(var(--ember)) !important;
+  outline-color: rgb(var(--accent) / 0.55) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -241,13 +244,13 @@ html[data-theme='dark'] {
   --card-line: rgb(140 170 255 / 0.10);
   --card-line-hover: rgb(140 170 255 / 0.24);
   --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px rgb(0 0 0 / 0.5);
-  --ember-active: rgb(var(--ember) / 0.13);
-  --ember-edge: rgb(var(--ember) / 0.35);
+  --active: rgb(var(--accent) / 0.14);
+  --row-hover: rgb(var(--accent) / 0.05);
   --info-surface: #142036;
   --text-strong: #eef2fa;
   --text-body: #d2d9e6;
   --text-muted: #939eb4;
-  --text-brand: rgb(var(--brand-400));
+  --text-brand: var(--link);
   --danger-surface: #2a1319;
   --danger-text: #fda4af;
   --danger-line: #5b2430;
@@ -597,7 +600,7 @@ html[data-motion='reduced'] *::after {
   scroll-behavior: auto !important;
 }
 
-html[data-theme='dark'] #root .rail-active-bar { background-color: rgb(var(--ember)); box-shadow: none; }
+html[data-theme='dark'] #root .rail-active-bar { width: 2px; height: 1.25rem; border-radius: 0 2px 2px 0; background-color: #5695fa; box-shadow: none; }
 
 html[data-theme='dark'] #root [class~='bg-black'],
 html[data-theme='dark'] #root [class~='bg-slate-950'],
@@ -659,40 +662,40 @@ html[data-theme='dark'] #root :is(input:not([type='checkbox']):not([type='radio'
   border-color: var(--line-control);
 }
 
-/* One ember accent means "you are here": current page, selected tab, pressed filter. Blue stays for actions. */
+/* One accent: blue marks actions and "you are here" (current page, selected tab, pressed filter). */
 html[data-theme='dark'] #root :is([aria-current='page'], [role='tab'][aria-selected='true'], button[aria-pressed='true']) {
-  background-color: var(--ember-active);
+  background-color: var(--active);
   color: var(--text-strong);
 }
 html[data-theme='dark'] #root nav [aria-current='page'][class*='border-b'] {
-  border-bottom-color: rgb(var(--ember));
+  border-bottom-color: #5695fa;
 }
 
 /* Titles and section labels. */
 #root :is(h1, h2) { letter-spacing: -0.02em; }
 html[data-theme='dark'] #root .rail-section-label {
-  font-variant-caps: all-small-caps;
-  letter-spacing: 0.04em;
-  font-size: 0.9375rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-size: 11px;
 }
 
-/* Home: the "Needs attention" card is the headline, with a faint ember glow behind the page. */
+/* Home: the "Needs attention" card is the headline. */
 html[data-theme='dark'] #root main.flown-home {
   background-color: var(--surface-canvas);
-  background-image: radial-gradient(120% 60% at 50% 0%, rgb(var(--ember) / 0.055), transparent 60%);
+  background-image: radial-gradient(120% 60% at 50% 0%, rgb(var(--accent) / 0.05), transparent 60%);
   background-repeat: no-repeat;
 }
 #root .flown-hero {
-  border: 1px solid rgb(var(--ember) / 0.35);
+  border: 1px solid rgb(var(--accent) / 0.35);
 }
 html[data-theme='dark'] #root .flown-hero {
-  border-color: var(--ember-edge);
-  box-shadow: inset 0 1px 0 rgb(var(--ember) / 0.22), var(--card-shadow);
+  border-color: rgb(var(--accent) / 0.35);
+  box-shadow: inset 0 1px 0 rgb(var(--accent) / 0.22), var(--card-shadow);
 }
 
 /* Lists people read: row hover tint, header stays put while scrolling. */
 #root .flown-row { transition: background-color var(--motion-quick) ease, transform var(--motion-quick) var(--motion-ease); }
-html[data-theme='dark'] #root .flown-row:hover { background-color: rgb(86 149 250 / 0.05); }
+html[data-theme='dark'] #root .flown-row:hover { background-color: var(--row-hover); }
 @media (hover: hover) { #root .flown-row:hover { transform: translateX(3px); } }
 html[data-theme='dark'] #root .flown-list-head { background-color: var(--surface-raised); }
 html[data-theme='dark'] #root .flown-row [class~='bg-slate-100'] { background-color: var(--surface-hover); }
@@ -712,9 +715,30 @@ html[data-theme='dark'] #root .flown-empty { background-color: var(--surface-tin
 #root .flown-card { cursor: grab; }
 #root .flown-card.is-dragging { opacity: 0.45; transform: scale(0.98); }
 #root .flown-column { transition: background-color var(--motion-quick) ease, box-shadow var(--motion-quick) ease; }
-#root .flown-column.is-drop-target { box-shadow: inset 0 0 0 2px rgb(var(--ember) / 0.55); }
-html[data-theme='dark'] #root .flown-column.is-drop-target { background-color: var(--ember-active); }
+#root .flown-column.is-drop-target { box-shadow: inset 0 0 0 2px rgb(var(--accent) / 0.55); }
+html[data-theme='dark'] #root .flown-column.is-drop-target { background-color: var(--active); }
 #root [role='tab'], #root nav[aria-label] button { transition: background-color var(--motion-quick) var(--motion-ease), color var(--motion-quick) ease, border-color var(--motion-quick) ease; }
+
+/* Primary actions: blue gradient with a soft glow. */
+html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600'] {
+  background-image: var(--blue-grad);
+  box-shadow: var(--blue-glow);
+  color: #ffffff;
+}
+html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { filter: brightness(1.08); }
+html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:disabled { box-shadow: none; }
+html[data-theme='dark'] #root a:not([class*='bg-']):not([class*='text-']) { color: var(--link); }
+
+/* Title tick: a short blue rule under every screen title. */
+html[data-theme='dark'] #root main h1:is([class~='text-xl'], [class~='text-2xl'], [class~='text-3xl'])::after {
+  content: '';
+  display: block;
+  width: 72px;
+  height: 3px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #5695fa, #2569f5, transparent);
+}
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {
