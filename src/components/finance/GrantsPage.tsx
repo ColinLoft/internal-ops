@@ -11,6 +11,8 @@ import { sumKnownAmounts } from '../../lib/amounts';
 import { EmptyState } from '../common/Feedback';
 import { FunderMark } from './FunderMark';
 import { shortDate } from '../../lib/dates';
+import { GrantGapFiller } from './GrantGapFiller';
+import { grantsWithGaps } from './grantGaps';
 
 type Template = { id: string; title: string; description: string | null; days_after_award: number; priority: string; assign_to: string; enabled: boolean; position: number };
 
@@ -29,6 +31,7 @@ export const GrantsPage: React.FC = () => {
   const [creating, setCreating] = useState(false);
   const [settings, setSettings] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [filling, setFilling] = useState(false);
 
   const load = useCallback(async () => {
     const records: Grant[] = [];
@@ -45,6 +48,7 @@ export const GrantsPage: React.FC = () => {
   const shown = useMemo(() => grants.filter((grant) => (view === 'all' || grantView(grant.stage) === view) && (stage === 'all' || grant.stage === stage) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query, view]);
   const awardedCash = sumKnownAmounts(grants.filter((grant) => grantView(grant.stage) === 'awarded' && grant.grant_type !== 'product').map((grant) => grant.amount_awarded));
+  const gapCount = useMemo(() => grantsWithGaps(grants).length, [grants]);
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Unassigned';
   const exportCsv = () => downloadCsv('grants.csv', [['Name', 'Funder', 'Stage', 'Requested', 'Awarded', 'Type', 'Product', 'Source', 'Secured by', 'Submitted', 'Decision', 'Next date', 'Next action'], ...shown.map((g) => [g.name, g.funder_name, stageLabel(g.stage), g.amount_requested, g.amount_awarded, typeLabel(g.grant_type), g.in_kind_awarded || g.in_kind_requested, g.source, userName(g.secured_by_id), g.application_submitted_at, g.decision_at, nextGrantDate(g), g.next_action])]);
   const canConfigure = currentUser.systemRole === 'admin';
@@ -74,6 +78,7 @@ export const GrantsPage: React.FC = () => {
               {canConfigure && <button type="button" onClick={() => setSettings(true)} className="workspace-control w-full rounded-lg px-3 text-left text-sm hover:bg-slate-50">Award checklist</button>}
             </div>
           </details>
+          {!loading && gapCount > 0 && <button type="button" onClick={() => setFilling(true)} className="workspace-control inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm text-slate-700">Fill the gaps <span className="tabular-nums text-slate-500">{gapCount}</span></button>}
           <button type="button" onClick={() => setCreating(true)} className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white md:min-h-0 md:py-2"><Plus className="h-3.5 w-3.5" />New grant</button>
         </div>
       </header>
@@ -113,6 +118,7 @@ export const GrantsPage: React.FC = () => {
       {creating && <NewGrantModal userId={currentUser.id} onClose={() => setCreating(false)} onCreated={(id) => goTo(`/company/grants/${id}`)} />}
       {importing && <GrantImport userId={currentUser.id} existing={grants} onClose={() => setImporting(false)} onDone={() => void load()} />}
       {settings && <TemplatesModal onClose={() => setSettings(false)} />}
+      {filling && <GrantGapFiller grants={grants} onSaved={(saved) => setGrants((rows) => rows.map((row) => row.id === saved.id ? saved : row))} onClose={() => setFilling(false)} />}
     </main>
   );
 };
