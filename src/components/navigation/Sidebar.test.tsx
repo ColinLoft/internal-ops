@@ -7,17 +7,15 @@ const mock = vi.hoisted(() => ({
   setActiveTab: vi.fn(),
   markNotificationRead: vi.fn(),
   markAllNotificationsRead: vi.fn(),
-  setActiveConversationId: vi.fn(),
 }));
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => ({
     ...mock,
     activeTab: 'home',
-    conversations: [],
     currentUser: { id: 'test-staff', name: 'Test staff', role: 'Staff', avatar: '/brand-icon.png', status: 'online' },
     logout: vi.fn(),
     unreadNotificationCount: 2,
-    notifications: [{ id: 'notice-1', title: 'Team update', description: 'New message', timestamp: 'Now', type: 'message', isRead: false, linkTab: 'messages', targetId: 'chat-1' }],
+    notifications: [{ id: 'notice-1', title: 'Team update', description: 'New message', timestamp: 'Now', type: 'calendar', isRead: false, linkTab: 'calendar' }],
   }),
 }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 1, finance: 1, engineering: 1 }) }));
@@ -105,7 +103,7 @@ describe('permanent desktop navigation rail', () => {
     await act(async () => rail().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     await act(async () => rail().dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
     await act(async () => {
-      window.history.pushState({}, '', '/messages');
+      window.history.pushState({}, '', '/calendar');
       window.dispatchEvent(new PopStateEvent('popstate'));
       window.dispatchEvent(new Event('flown-onboarding-tour-finished'));
     });
@@ -134,11 +132,10 @@ describe('permanent desktop navigation rail', () => {
     const message = [...dialog.querySelectorAll('button')].find(button => button.textContent?.includes('Team update'))!;
     await act(async () => message.click());
     expect(mock.markNotificationRead).toHaveBeenCalledWith('notice-1');
-    expect(mock.setActiveTab).toHaveBeenCalledWith('messages');
-    expect(mock.setActiveConversationId).toHaveBeenCalledWith('chat-1');
+    expect(mock.setActiveTab).toHaveBeenCalledWith('calendar');
     expect(container.querySelector('[role="dialog"]')).toBeNull();
     await act(async () => {
-      window.history.pushState({}, '', '/messages');
+      window.history.pushState({}, '', '/calendar');
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     expect(rail().classList.contains('md:visible')).toBe(true);

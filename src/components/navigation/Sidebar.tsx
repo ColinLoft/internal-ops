@@ -16,7 +16,7 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMobile }) => {
-  const { activeTab, setActiveTab, conversations, currentUser, workspaceSettings, logout, unreadNotificationCount } = useWorkspace();
+  const { activeTab, setActiveTab, currentUser, workspaceSettings, logout, unreadNotificationCount } = useWorkspace();
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>(() => { try { return JSON.parse(localStorage.getItem('flown-sidebar-groups') || '{}'); } catch { return {}; } });
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
@@ -147,7 +147,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
                 const pages = flownAreaItems(area).filter((page) => !pinnedFlownItems.some((pin) => pin.path === page.path) && flownItemAllowed(page, access, isVisible));
                 return <li key={area}>{section(area, area, pages.some((page) => isFlownItemSelected(page.path, routePath)), pages.map((child) => {
                   const selected = isFlownItemSelected(child.path, routePath);
-                  const badge = child.key === 'support' ? supportUnread : child.key === 'messages' ? conversations.reduce((sum, item) => sum + (item.unreadCount || 0), 0) : 0;
+                  const badge = child.key === 'support' ? supportUnread : 0;
                   return (
                     <li key={child.path}>
                       <button type="button" aria-current={selected ? 'page' : undefined} onClick={() => goTo(child.path)} className={rowClass(selected)}>

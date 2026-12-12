@@ -358,7 +358,7 @@ export const CallOverlay: React.FC = () => {
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-bold">{incomingCall.caller?.name || 'A teammate'} is calling</p>
-              <p className="text-xs text-slate-400">{incomingCall.channel_id ? 'Channel call' : 'Direct/group call'}</p>
+              <p className="text-xs text-slate-400">{incomingCall.participant_ids.length > 2 ? 'Group call' : 'Direct call'}</p>
             </div>
           </div>
           <div className="mt-4 flex justify-end gap-2">
@@ -402,7 +402,7 @@ export const CallOverlay: React.FC = () => {
               <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${connectionState === ConnectionState.Connected ? 'bg-emerald-400' : connectionState === ConnectionState.Disconnected ? 'bg-rose-400' : 'animate-pulse bg-amber-300'}`} />
               <div className="min-w-0">
                 <h2 className="truncate text-sm font-bold">
-                  {callSession.targetChannel ? `#${callSession.targetChannel.name}` : callSession.peerUser?.name || 'Team call'}
+                  {callSession.peerUser?.name || 'Team call'}
                 </h2>
                 <p className="text-xs text-[#b8b9bc]">
                   {connectionState === ConnectionState.Connected

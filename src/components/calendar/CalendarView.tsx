@@ -547,7 +547,7 @@ export const CalendarView: React.FC = () => {
                     <button type="button" onClick={() => { void deleteCalendarEvent(evt.id); setSelectedEvent(null); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50 md:min-h-0 md:py-2"><Trash2 className="h-4 w-4" />Delete</button>
                   ) : <span />}
                   {evt.isCall && (
-                    <button type="button" onClick={() => { void startCall('video', undefined, undefined, evt.attendees); setSelectedEvent(null); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white hover:bg-brand-700 md:min-h-0 md:py-2"><Video className="h-4 w-4" />Start call</button>
+                    <button type="button" onClick={() => { void startCall('video', undefined, evt.attendees); setSelectedEvent(null); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-600 px-4 text-xs font-bold text-white hover:bg-brand-700 md:min-h-0 md:py-2"><Video className="h-4 w-4" />Start call</button>
                   )}
                 </div>
               </div>

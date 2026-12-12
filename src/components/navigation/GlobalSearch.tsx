@@ -5,62 +5,12 @@ import { useRecordSearch } from '../../lib/useRecordSearch';
 
 export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void }> = ({ className = '', onRequestOpen }) => {
   const {
-    channels, conversations, messages, users, calendarEvents, searchQuery, setSearchQuery,
-    setActiveTab, setActiveConversationId, setActiveChannelId, openUserProfile,
+    users, calendarEvents, searchQuery, setSearchQuery, setActiveTab, openUserProfile,
   } = useWorkspace();
   const query = searchQuery.trim().toLowerCase();
   const recordHits = useRecordSearch(searchQuery);
   const allResults = query
     ? [
-        ...channels
-          .filter((channel) => `${channel.name} ${channel.description}`.toLowerCase().includes(query))
-          .map((channel) => ({
-            id: `channel-${channel.id}`,
-            type: 'Channel' as const,
-            title: `#${channel.name}`,
-            detail: channel.description,
-            onSelect: () => {
-              setActiveTab('channels');
-              setActiveChannelId(channel.id);
-            },
-          })),
-        ...conversations
-          .filter((conversation) =>
-            `${conversation.name} ${conversation.lastMessage?.text || ''}`.toLowerCase().includes(query)
-          )
-          .map((conversation) => ({
-            id: `conversation-${conversation.id}`,
-            type: 'Direct message' as const,
-            title: conversation.name,
-            detail: conversation.lastMessage?.text || 'Open conversation',
-            onSelect: () => {
-              setActiveTab('messages');
-              setActiveConversationId(conversation.id);
-            },
-          })),
-        ...Object.entries(messages).flatMap(([targetId, targetMessages]) => {
-          const isChannel = channels.some((channel) => channel.id === targetId);
-          const conversation = conversations.find((item) => item.id === targetId);
-          if (!isChannel && !conversation) return [];
-
-          return targetMessages
-            .filter((message) => message.text.toLowerCase().includes(query))
-            .map((message) => ({
-              id: `message-${message.id}`,
-              type: 'Message' as const,
-              title: message.senderName,
-              detail: message.text,
-              onSelect: () => {
-                if (isChannel) {
-                  setActiveTab('channels');
-                  setActiveChannelId(targetId);
-                } else {
-                  setActiveTab('messages');
-                  setActiveConversationId(targetId);
-                }
-              },
-            }));
-        }),
         ...users
           .filter((user) => `${user.name} ${user.role} ${user.email}`.toLowerCase().includes(query))
           .map((user) => ({
@@ -79,31 +29,19 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
             detail: `${event.date}${event.location ? ` · ${event.location}` : ''}`,
             onSelect: () => setActiveTab('calendar'),
           })),
-        ...recordHits
-          .filter((hit) => !(hit.type === 'Message' && Object.values(messages).some((list) => list.some((message) => message.id === hit.recordId))))
-          .map((hit) => ({
-            id: hit.id,
-            type: hit.type,
-            title: hit.title,
-            detail: hit.detail,
-            onSelect: () => {
-              if (hit.conversationId) {
-                if (channels.some((channel) => channel.id === hit.conversationId)) {
-                  setActiveTab('channels');
-                  setActiveChannelId(hit.conversationId);
-                } else {
-                  setActiveTab('messages');
-                  setActiveConversationId(hit.conversationId);
-                }
-                return;
-              }
-              window.history.pushState({}, '', hit.path);
-              window.dispatchEvent(new PopStateEvent('popstate'));
-            },
-          })),
+        ...recordHits.map((hit) => ({
+          id: hit.id,
+          type: hit.type,
+          title: hit.title,
+          detail: hit.detail,
+          onSelect: () => {
+            window.history.pushState({}, '', hit.path);
+            window.dispatchEvent(new PopStateEvent('popstate'));
+          },
+        })),
       ]
     : [];
-  // Cap each result type so one busy source (usually messages) cannot hide tasks, events or records.
+  // Cap each result type so one busy source cannot hide tasks, events or records.
   const perType = new Map<string, number>();
   const searchResults = allResults.filter((result) => {
     const count = perType.get(result.type) ?? 0;

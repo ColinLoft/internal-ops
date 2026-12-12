@@ -14,7 +14,6 @@ import {
   ImagePlus,
   Lightbulb,
   LoaderCircle,
-  MessageSquare,
   Settings,
   Network,
   UserRound,
@@ -27,7 +26,7 @@ import { PROFILE_BANNERS, ProfileBanner } from '../../types';
 type TourStep = {
   title: string;
   description: string;
-  tab?: 'home' | 'messages' | 'calendar' | 'programs' | 'customers' | 'company' | 'engineering' | 'insights' | 'settings' | 'systems';
+  tab?: 'home' | 'calendar' | 'programs' | 'customers' | 'company' | 'engineering' | 'insights' | 'settings' | 'systems';
   target: string;
   icon: React.ComponentType<{ className?: string }>;
   action: string;
@@ -38,18 +37,10 @@ type SpotlightRect = { top: number; left: number; width: number; height: number 
 const TOUR_STEPS: TourStep[] = [
   {
     title: 'Flown Ops at a glance',
-    description: 'Home brings your tasks, calendar, messages, and updates together. The navigation rail stays visible on desktop. On mobile, use Menu at the bottom. Use dashboard shortcuts to jump into your work.',
+    description: 'Home brings your tasks, calendar, and updates together. The navigation rail stays visible on desktop. On mobile, use Menu at the bottom. Use dashboard shortcuts to jump into your work.',
     tab: 'home',
     target: 'home-overview',
     icon: Building2,
-    action: 'Explore messages',
-  },
-  {
-    title: 'Messages and channels',
-    description: 'Direct messages and channels live together. Search people, channels, and message text, start a new conversation, share files, or open a channel to post.',
-    tab: 'messages',
-    target: 'conversation-list',
-    icon: MessageSquare,
     action: 'See tasks and projects',
   },
   {
@@ -237,7 +228,7 @@ export const FirstLoginOnboarding: React.FC = () => {
         setStage('policy');
       } else {
         setStage('tour');
-        setActiveTab(tourSteps[0].tab || 'channels');
+        setActiveTab(tourSteps[0].tab || 'home');
       }
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save your profile.');
@@ -280,7 +271,7 @@ export const FirstLoginOnboarding: React.FC = () => {
           setDocumentIndex((index) => index + 1);
         } else {
           setStage('tour');
-          setActiveTab(tourSteps[0].tab || 'channels');
+          setActiveTab(tourSteps[0].tab || 'home');
         }
       }}
     />;

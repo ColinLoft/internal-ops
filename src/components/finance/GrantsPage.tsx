@@ -17,9 +17,9 @@ export const GrantsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [view, setView] = useState<GrantView>(() => {
+  const [view, setView] = useState<GrantView | 'all'>(() => {
     const saved = new URLSearchParams(window.location.search).get('view');
-    return saved === 'applying' || saved === 'awarded' ? saved : 'discover';
+    return saved === 'discover' || saved === 'applying' || saved === 'awarded' ? saved : 'all';
   });
   const [stage, setStage] = useState('all');
   const [updating, setUpdating] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export const GrantsPage: React.FC = () => {
   }, []);
   useEffect(() => { void load(); }, [load]);
 
-  const shown = useMemo(() => grants.filter((grant) => grantView(grant.stage) === view && (stage === 'all' || grant.stage === stage) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
+  const shown = useMemo(() => grants.filter((grant) => (view === 'all' || grantView(grant.stage) === view) && (stage === 'all' || grant.stage === stage) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query, view]);
   const awardedCash = sumKnownAmounts(grants.filter((grant) => grantView(grant.stage) === 'awarded' && grant.grant_type !== 'product').map((grant) => grant.amount_awarded));
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Unassigned';
@@ -76,13 +76,13 @@ export const GrantsPage: React.FC = () => {
       </header>
       <div className="workspace-page-body mx-auto w-full max-w-7xl space-y-5">
         {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</p>}
-        <nav aria-label="Grant views" className="flex gap-2 border-b border-slate-200">
-          {(['discover', 'applying', 'awarded'] as const).map((tab) => <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined} onClick={() => { setView(tab); setStage('all'); const url = new URL(window.location.href); url.searchParams.set('view', tab); window.history.replaceState({}, '', url); }} className={`min-h-11 px-4 text-sm capitalize ${view === tab ? 'border-b-2 border-brand-600 font-semibold text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>{tab}</button>)}
+        <nav aria-label="Grant views" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+          {(['all', 'discover', 'applying', 'awarded'] as const).map((tab) => <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined} onClick={() => { setView(tab); setStage('all'); const url = new URL(window.location.href); url.searchParams.set('view', tab); window.history.replaceState({}, '', url); }} className={`min-h-11 shrink-0 px-3 text-sm capitalize sm:px-4 ${view === tab ? 'border-b-2 border-brand-600 font-semibold text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>{tab} <span className="tabular-nums text-slate-500">{loading ? '' : tab === 'all' ? grants.length : grants.filter((grant) => grantView(grant.stage) === tab).length}</span></button>)}
         </nav>
         {view === 'awarded' && !loading && !error && <p className="text-sm text-slate-700">Awarded cash: <strong>{money(awardedCash.total)}</strong>{awardedCash.unknownCount > 0 && <span> · {awardedCash.unknownCount} award amounts unknown{awardedCash.knownCount > 0 ? ` · ${money(awardedCash.knownTotal)} known subtotal` : ''}</span>}</p>}
         <div className="workspace-toolbar flex flex-wrap items-center gap-3">
           <div className="relative min-w-[180px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input aria-label="Search grants" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search grants" className={`${field} workspace-control pl-9`} /></div>
-          <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="all">All statuses</option>{GRANT_STAGES.filter(([value]) => grantView(value) === view).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
+          <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="all">All statuses</option>{GRANT_STAGES.filter(([value]) => view === 'all' || grantView(value) === view).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
         </div>
         {!loading && !error && <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>}
         {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : error ? <button type="button" onClick={() => void load()} className="text-sm text-brand-700">Retry loading grants</button> : shown.length ? (

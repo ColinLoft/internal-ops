@@ -16,9 +16,6 @@ vi.mock('./components/programs/ProgramsPage', () => ({ ProgramsPage: () => <main
 vi.mock('./components/profile/ProfileModal', () => ({ ProfileModal: () => null }));
 vi.mock('./components/profile/EditProfileModal', () => ({ EditProfileModal: () => null }));
 vi.mock('./components/common/ShortcutsHelp', () => ({ ShortcutsHelp: () => null }));
-vi.mock('./components/modals/CreateChannelModal', () => ({ CreateChannelModal: () => null }));
-vi.mock('./components/modals/CreatePollModal', () => ({ CreatePollModal: () => null }));
-vi.mock('./components/modals/NewMessageModal', () => ({ NewMessageModal: () => null }));
 vi.mock('./components/modals/AddEventModal', () => ({ AddEventModal: () => null }));
 vi.mock('./components/modals/AddTeammateModal', () => ({ AddTeammateModal: () => null }));
 vi.mock('./components/modals/InviteReadyModal', () => ({ InviteReadyModal: () => null }));
@@ -64,6 +61,15 @@ describe('public workspace routes', () => {
     expect(view.container.textContent).toContain('Tasks list');
     expect(view.container.textContent).not.toContain('Home dashboard');
     expect(window.location.pathname).toBe('/programs/tasks');
+    await view.cleanup();
+  });
+
+  it.each(['/messages', '/channels'])('sends the retired chat route %s to Home', async (path) => {
+    session.isAuthenticated = true;
+    session.isAuthLoading = false;
+    const view = await renderAt(path);
+    expect(view.container.textContent).toContain('Home dashboard');
+    expect(window.location.pathname).toBe('/home');
     await view.cleanup();
   });
 

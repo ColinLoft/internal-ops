@@ -4,7 +4,6 @@ import {
   Phone,
   Mail,
   MapPin,
-  MessageSquare,
   Video,
   Clock,
   ShieldCheck,
@@ -16,7 +15,6 @@ export const ProfileModal: React.FC = () => {
   const {
     activeProfileModalUser,
     closeUserProfile,
-    createConversation,
     startCall,
     currentUser,
   } = useWorkspace();
@@ -24,11 +22,6 @@ export const ProfileModal: React.FC = () => {
   if (!activeProfileModalUser) return null;
 
   const isSelf = activeProfileModalUser.id === currentUser.id;
-
-  const handleStartMessage = () => {
-    createConversation([activeProfileModalUser.id]);
-    closeUserProfile();
-  };
 
   const handleVoiceCall = () => {
     startCall('audio', activeProfileModalUser);
@@ -73,13 +66,6 @@ export const ProfileModal: React.FC = () => {
             {/* Quick action buttons if not self */}
             {!isSelf && (
               <div className="flex items-center gap-2">
-                <button
-                  onClick={handleStartMessage}
-                  className="p-2.5 rounded-2xl bg-brand-50 hover:bg-brand-100 text-brand-600 transition-colors shadow-xs"
-                  title="Direct Message"
-                >
-                  <MessageSquare className="w-4 h-4" />
-                </button>
                 <button
                   onClick={handleVoiceCall}
                   className="p-2.5 rounded-2xl bg-brand-50 hover:bg-brand-100 text-brand-600 transition-colors shadow-xs"

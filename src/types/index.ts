@@ -74,13 +74,10 @@ export interface WorkspaceSettings {
   fontSize: 'small' | 'default' | 'large';
   reduceMotion: boolean;
   keyboardShortcuts: boolean;
-  notifyMessages: boolean;
   notifyMentions: boolean;
   notifyCalendar: boolean;
   notifyAnnouncements: boolean;
   desktopNotifications: boolean;
-  pinnedConversations: string[];
-  pinnedChannels: string[];
 }
 
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
@@ -95,109 +92,11 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   fontSize: 'default',
   reduceMotion: false,
   keyboardShortcuts: true,
-  notifyMessages: true,
   notifyMentions: true,
   notifyCalendar: true,
   notifyAnnouncements: true,
   desktopNotifications: false,
-  pinnedConversations: [],
-  pinnedChannels: [],
 };
-
-export interface Attachment {
-  id: string;
-  name: string;
-  url: string;
-  size: string;
-  type: 'image' | 'file' | 'audio' | 'location';
-  previewUrl?: string;
-  storagePath?: string;
-  storageBucket?: string;
-  locationData?: {
-    label: string;
-    latitude: number;
-    longitude: number;
-  };
-}
-
-export interface Reaction {
-  emoji: string;
-  users: string[]; // user IDs
-}
-
-export interface PollOption {
-  id: string;
-  text: string;
-  votes: string[]; // array of user IDs
-}
-
-export interface Poll {
-  id: string;
-  question: string;
-  options: PollOption[];
-  totalVotes: number;
-  createdBy: string;
-  isClosed?: boolean;
-}
-
-export interface Message {
-  id: string;
-  conversationId: string;
-  senderId: string;
-  senderName: string;
-  senderAvatar: string;
-  senderRole?: string;
-  text: string;
-  timestamp: string;
-  createdAt?: string;
-  seenBy: string[]; // user IDs who read it
-  reactions: Reaction[];
-  attachments?: Attachment[];
-  threadCount?: number;
-  lastThreadReplyAt?: string;
-  isCallRecord?: boolean;
-  callDuration?: string;
-  poll?: Poll;
-  parentId?: string; // if in a thread
-  sendStatus?: 'sending' | 'sent' | 'failed';
-  isDeleted?: boolean;
-}
-
-export interface Conversation {
-  id: string;
-  type: 'direct' | 'group';
-  name: string;
-  avatar?: string;
-  description?: string;
-  participants: string[]; // user IDs
-  isPinned?: boolean;
-  unreadCount: number;
-  lastMessage?: {
-    text: string;
-    timestamp: string;
-    senderId: string;
-  };
-}
-
-export interface Channel {
-  id: string;
-  name: string;
-  description: string;
-  type: 'standard' | 'announcement';
-  isPrivate: boolean;
-  imageUrl?: string;
-  createdBy?: string;
-  members: string[]; // user IDs
-  postingRoles: UserRole[]; // e.g. ['admin'] for announcements, or ['admin', 'member']
-  isPinned?: boolean;
-  unreadCount: number;
-  category: 'General' | 'Projects' | 'Departments' | 'Outreach';
-  lastPost?: {
-    text: string;
-    timestamp: string;
-    senderName: string;
-  };
-}
 
 export type CalendarScope = 'team' | 'personal';
 
@@ -231,8 +130,8 @@ export interface NotificationItem {
   description: string;
   timestamp: string;
   isRead: boolean;
-  linkTab: 'messages' | 'channels' | 'calendar' | 'programs';
-  targetId?: string; // conversation or channel id
+  linkTab: 'home' | 'calendar' | 'programs';
+  targetId?: string;
   linkPath?: string;
   createdAt?: string;
   persisted?: boolean;
@@ -247,7 +146,6 @@ export interface CallSession {
   participantIds?: string[];
   callerId?: string;
   peerUser?: User;
-  targetChannel?: Channel;
   isMuted: boolean;
   isCameraOff: boolean;
   isScreenSharing: boolean;

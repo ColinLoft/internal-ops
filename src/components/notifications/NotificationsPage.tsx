@@ -33,7 +33,7 @@ export const NotificationsPage: React.FC = () => {
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-white">Notifications</h1>
-            <p className="mt-1 text-sm text-slate-400">Direct messages, mentions, task assignments and calendar invites.</p>
+            <p className="mt-1 text-sm text-slate-400">Mentions, task assignments and calendar invites.</p>
           </div>
           <button type="button" onClick={markAllNotificationsRead} disabled={!unreadNotificationCount} className="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/15 disabled:opacity-40">
             <CheckCheck className="h-4 w-4" aria-hidden="true" /> Mark all read

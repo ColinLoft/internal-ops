@@ -3,10 +3,6 @@ import { useOverlayA11y } from './hooks/useOverlayA11y';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { Sidebar } from './components/navigation/Sidebar';
 import { MobileTabBar } from './components/navigation/MobileTabBar';
-import { ConversationList } from './components/chat/ConversationList';
-import { ChatFeed } from './components/chat/ChatFeed';
-import { ThreadPanel } from './components/chat/ThreadPanel';
-import { RightDrawer } from './components/chat/RightDrawer';
 import { CalendarView } from './components/calendar/CalendarView';
 
 // Auth & Modals
@@ -16,9 +12,6 @@ import { FirstLoginOnboarding } from './components/auth/FirstLoginOnboarding';
 import { ProfileModal } from './components/profile/ProfileModal';
 import { EditProfileModal } from './components/profile/EditProfileModal';
 import { ShortcutsHelp } from './components/common/ShortcutsHelp';
-import { CreateChannelModal } from './components/modals/CreateChannelModal';
-import { CreatePollModal } from './components/modals/CreatePollModal';
-import { NewMessageModal } from './components/modals/NewMessageModal';
 import { AddEventModal } from './components/modals/AddEventModal';
 import { AddTeammateModal } from './components/modals/AddTeammateModal';
 import { InviteReadyModal } from './components/modals/InviteReadyModal';
@@ -71,8 +64,6 @@ const WorkspaceShell: React.FC = () => {
     callSession,
     incomingCall,
     callError,
-    activeThreadMessageId,
-    isRightDrawerOpen,
     isAddTeammateOpen,
     setIsAddTeammateOpen,
     inviteReadyData,
@@ -83,11 +74,9 @@ const WorkspaceShell: React.FC = () => {
   const [routeHash, setRouteHash] = useState(() => window.location.hash);
   const activeTab = new URLSearchParams(window.location.search).get('mail_oauth') === 'callback' ? 'settings' : workspaceTabFromPath(routePath) ?? selectedTab;
   const [isNavOpen, setIsNavOpen] = useState(false);
-  const [mobileChatPane, setMobileChatPane] = useState<'list' | 'feed'>('list');
 
   useEffect(() => {
     setIsNavOpen(false);
-    if (activeTab !== 'messages' && activeTab !== 'channels') setMobileChatPane('list');
   }, [activeTab]);
 
   useEffect(() => {
@@ -181,39 +170,7 @@ const WorkspaceShell: React.FC = () => {
           {activeTab === 'systems' && <SystemsPage />}
           {activeTab === 'engineering' && <EngineeringPage />}
           {activeTab === 'wildfire' && <WildfirePage />}
-          {(['messages', 'channels', 'calendar'].includes(activeTab)) && (workspaceLoadError ? <section className="flex-1 p-6"><p role="alert" className="text-sm text-slate-400">{workspaceLoadError}</p><button type="button" className="mt-4 text-brand-500 underline" onClick={() => window.location.reload()}>Reload messages and calendar</button></section> : isWorkspaceLoading ? <div className="flex-1 p-6"><TableSkeleton /></div> : null)}
-          {activeTab === 'messages' && !isWorkspaceLoading && !workspaceLoadError && (
-            <>
-              {/* Combined channels and direct messages sidebar */}
-              <div className={`${mobileChatPane === 'list' ? 'flex' : 'hidden'} w-full md:w-auto md:flex`}>
-                <ConversationList onSelect={() => setMobileChatPane('feed')} />
-              </div>
-              {/* Chat Feed */}
-              <div className={`${mobileChatPane === 'feed' ? 'flex' : 'hidden'} min-w-0 flex-1 md:flex`}>
-                <ChatFeed onBack={() => setMobileChatPane('list')} />
-              </div>
-              {/* Thread Side Panel or Info Drawer */}
-              {activeThreadMessageId && <ThreadPanel />}
-              {isRightDrawerOpen && !activeThreadMessageId && <RightDrawer />}
-            </>
-          )}
-
-          {activeTab === 'channels' && !isWorkspaceLoading && !workspaceLoadError && (
-            <>
-              {/* Combined channels and direct messages sidebar */}
-              <div className={`${mobileChatPane === 'list' ? 'flex' : 'hidden'} w-full md:w-auto md:flex`}>
-                <ConversationList onSelect={() => setMobileChatPane('feed')} />
-              </div>
-              {/* Channel Feed */}
-              <div className={`${mobileChatPane === 'feed' ? 'flex' : 'hidden'} min-w-0 flex-1 md:flex`}>
-                <ChatFeed onBack={() => setMobileChatPane('list')} />
-              </div>
-              {/* Thread Side Panel or Info Drawer */}
-              {activeThreadMessageId && <ThreadPanel />}
-              {isRightDrawerOpen && !activeThreadMessageId && <RightDrawer />}
-            </>
-          )}
-
+          {activeTab === 'calendar' && (workspaceLoadError ? <section className="flex-1 p-6"><p role="alert" className="text-sm text-slate-400">{workspaceLoadError}</p><button type="button" className="mt-4 text-brand-500 underline" onClick={() => window.location.reload()}>Reload calendar</button></section> : isWorkspaceLoading ? <div className="flex-1 p-6"><TableSkeleton /></div> : null)}
           {activeTab === 'calendar' && !isWorkspaceLoading && !workspaceLoadError && <CalendarView />}
           </>}
           </Suspense>
@@ -234,9 +191,6 @@ const WorkspaceShell: React.FC = () => {
       {/* Modals & Dialogs */}
       <ProfileModal />
       <EditProfileModal />
-      <CreateChannelModal onCreated={() => setMobileChatPane('feed')} />
-      <CreatePollModal />
-      <NewMessageModal />
       <AddEventModal />
       <AddTeammateModal
         isOpen={isAddTeammateOpen}

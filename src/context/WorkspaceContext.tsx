@@ -1,16 +1,11 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from 'react';
 import type { User as SupabaseAuthUser } from '@supabase/supabase-js';
 import {
   User,
-  Conversation,
-  Channel,
-  Message,
   CalendarEvent,
   NotificationItem,
   CallSession,
   IncomingCall,
-  Attachment,
-  Poll,
   UserRole,
   WorkspaceSettings,
   DEFAULT_WORKSPACE_SETTINGS,
@@ -49,14 +44,6 @@ interface WorkspaceContextType {
   
   // Navigation & Views
   activeTab: WorkspaceTab;
-  activeConversationId: string;
-  activeChannelId: string;
-  activeThreadMessageId: string | null;
-  isRightDrawerOpen: boolean;
-  conversations: Conversation[];
-  channels: Channel[];
-  messages: Record<string, Message[]>;
-  threadReplies: Record<string, Message[]>;
   calendarEvents: CalendarEvent[];
   notifications: NotificationItem[];
   unreadNotificationCount: number;
@@ -69,9 +56,6 @@ interface WorkspaceContextType {
   activeProfileModalUser: User | null;
   isProfileSettingsOpen: boolean;
   isWorkspaceSettingsOpen: boolean;
-  isCreateChannelOpen: boolean;
-  isCreatePollOpen: boolean;
-  isNewMessageOpen: boolean;
   isAddEventOpen: boolean;
   isAddTeammateOpen: boolean;
   inviteReadyData: {
@@ -92,48 +76,8 @@ interface WorkspaceContextType {
   
   // Navigation actions
   setActiveTab: (tab: WorkspaceTab) => void;
-  setActiveConversationId: (id: string) => void;
-  setActiveChannelId: (id: string) => void;
-  openThread: (messageId: string) => void;
-  closeThread: () => void;
-  toggleRightDrawer: () => void;
-  setRightDrawerOpen: (open: boolean) => void;
   setSearchQuery: (query: string) => void;
   
-  // Messaging actions
-  sendMessage: (text: string, attachments?: Attachment[], poll?: Poll, targetConversationId?: string) => Promise<void>;
-  markMessagesSeen: (conversationId: string) => Promise<void>;
-  retryMessage: (messageId: string) => Promise<void>;
-  postChannelMessage: (channelId: string, text: string, attachments?: Attachment[]) => Promise<void>;
-  sendThreadReply: (parentId: string, text: string, attachments?: Attachment[]) => Promise<void>;
-  votePoll: (messageId: string, optionId: string, parentId?: string) => void;
-  deleteMessage: (message: Message) => Promise<void>;
-  toggleReaction: (messageId: string, emoji: string, parentId?: string) => void;
-  togglePinConversation: (id: string) => void;
-  togglePinChannel: (id: string) => void;
-  
-  createChannel: (channel: {
-    name: string;
-    description: string;
-    type: 'standard' | 'announcement';
-    postingRoles: UserRole[];
-    isPrivate: boolean;
-    category?: Channel['category'];
-    imageUrl?: string;
-    memberIds?: string[];
-  }) => Promise<void>;
-  deleteChannel: (id: string) => Promise<void>;
-  updateChannel: (id: string, changes: {
-    name: string;
-    description: string;
-    type: 'standard' | 'announcement';
-    postingRoles: UserRole[];
-    isPrivate: boolean;
-    imageUrl?: string;
-    memberIds: string[];
-  }) => Promise<void>;
-  
-  createConversation: (participantIds: string[], name?: string, isGroup?: boolean) => string;
   createCalendarEvent: (event: Omit<CalendarEvent, 'id' | 'createdBy'>, recurrence?: { days: number[]; count: number }) => Promise<void>;
   deleteCalendarEvent: (id: string) => void;
   
@@ -143,7 +87,7 @@ interface WorkspaceContextType {
   toggleSound: () => void;
   
   // Calling
-  startCall: (type: 'audio' | 'video', peerUser?: User, channel?: Channel, participantIds?: string[]) => Promise<void>;
+  startCall: (type: 'audio' | 'video', peerUser?: User, participantIds?: string[]) => Promise<void>;
   endCall: () => void;
   acceptIncomingCall: () => void;
   dismissIncomingCall: () => void;
@@ -172,9 +116,6 @@ interface WorkspaceContextType {
   
   setIsProfileSettingsOpen: (open: boolean) => void;
   setIsWorkspaceSettingsOpen: (open: boolean) => void;
-  setIsCreateChannelOpen: (open: boolean) => void;
-  setIsCreatePollOpen: (open: boolean) => void;
-  setIsNewMessageOpen: (open: boolean) => void;
   setIsAddEventOpen: (open: boolean) => void;
   setIsAddTeammateOpen: (open: boolean) => void;
   setInviteReadyData: (data: WorkspaceContextType['inviteReadyData']) => void;
@@ -193,8 +134,6 @@ const pathForTab = (tab: WorkspaceTab) => ({
   insights: '/insights',
   programs: '/programs/tasks',
   wildfire: '/wildfire/opportunities',
-  messages: '/messages',
-  channels: '/channels',
   calendar: '/calendar',
   admin: '/settings',
   systems: '/systems',
@@ -259,54 +198,6 @@ const formatLastSeen = (iso: string) => {
   const when = new Date(then);
   const days = Math.round(hours / 24);
   return days < 7 ? `${days} day${days === 1 ? '' : 's'} ago` : when.toLocaleDateString([], { month: 'short', day: 'numeric' });
-};
-
-const mergeMessages = (previous: Message[], incoming: Message[]) => {
-  const byId = new Map(previous.map((message) => [message.id, message]));
-  for (const message of incoming) {
-    const existing = byId.get(message.id);
-    byId.set(message.id, existing ? { ...existing, ...message } : message);
-  }
-  return [...byId.values()];
-};
-
-const mapSupabaseMessage = async (row: Record<string, unknown>, existing?: Message): Promise<Message> => {
-  const attachmentRows = Array.isArray(row.attachments) ? row.attachments as Attachment[] : [];
-  const attachments = await Promise.all(attachmentRows.map(async (attachment) => {
-    if (!attachment.storagePath) return attachment;
-    const cachedAttachment = existing?.attachments?.find((item) =>
-      item.id === attachment.id && item.storagePath === attachment.storagePath
-    );
-    if (cachedAttachment?.url) return cachedAttachment;
-    const { data, error } = await supabase.storage
-      .from(attachment.storageBucket || 'channel-attachments')
-      .createSignedUrl(attachment.storagePath, 60 * 60);
-    if (error) throw new Error(`Attachment "${attachment.name}" could not be opened: ${error.message}`);
-    return { ...attachment, url: data.signedUrl };
-  }));
-  const createdAt = typeof row.created_at === 'string' ? row.created_at : new Date().toISOString();
-  return {
-    id: String(row.id || ''),
-    conversationId: String(row.conversation_id || ''),
-    senderId: String(row.sender_id || ''),
-    senderName: String(row.sender_name || 'Staff member'),
-    senderAvatar: typeof row.sender_avatar === 'string' ? row.sender_avatar : '',
-    senderRole: typeof row.sender_role === 'string' ? row.sender_role : undefined,
-    text: typeof row.text === 'string' ? row.text : '',
-    createdAt: typeof row.created_at === 'string' ? row.created_at : undefined,
-    timestamp: typeof row.timestamp === 'string' && row.timestamp
-      ? row.timestamp
-      : new Date(createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-    seenBy: Array.isArray(row.seen_by) ? row.seen_by.filter((userId): userId is string => typeof userId === 'string') : [],
-    reactions: Array.isArray(row.reactions) ? row.reactions as Message['reactions'] : [],
-    attachments,
-    poll: row.poll && typeof row.poll === 'object' ? row.poll as Poll : undefined,
-    isCallRecord: Boolean(row.is_call_record),
-    callDuration: typeof row.call_duration === 'string' ? row.call_duration : undefined,
-    parentId: typeof row.parent_id === 'string' ? row.parent_id : undefined,
-    sendStatus: 'sent',
-    isDeleted: Boolean(row.deleted_at),
-  };
 };
 
 // Presence is automatic: a recent heartbeat means online; otherwise offline with a last-seen time.
@@ -387,19 +278,12 @@ const mapWorkspaceSettings = (row: { preferences?: unknown }): WorkspaceSettings
     fontSize: typeof preferences.fontSize === 'string' && ['small', 'default', 'large'].includes(preferences.fontSize) ? preferences.fontSize as WorkspaceSettings['fontSize'] : 'default',
     reduceMotion: preferences.reduceMotion === true,
     keyboardShortcuts: preferences.keyboardShortcuts !== false,
-    notifyMessages: preferences.notifyMessages !== false,
     notifyMentions: preferences.notifyMentions !== false,
     notifyCalendar: preferences.notifyCalendar !== false,
     notifyAnnouncements: preferences.notifyAnnouncements !== false,
     desktopNotifications: preferences.desktopNotifications === true,
-    pinnedConversations: stringList(preferences.pinnedConversations),
-    pinnedChannels: stringList(preferences.pinnedChannels),
   };
 };
-
-const stringList = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string').slice(0, 200) : [];
-
-const withPins = <T extends { id: string; isPinned?: boolean }>(items: T[], pinned: string[]) => items.map((item) => ({ ...item, isPinned: pinned.includes(item.id) }));
 
 const loadSupabaseProfiles = async (authUser: SupabaseAuthUser) => {
   const [{ data: existingProfile, error: profileError }, { data: profileRows, error: rosterError }] = await Promise.all([
@@ -431,82 +315,10 @@ const loadSupabaseProfiles = async (authUser: SupabaseAuthUser) => {
   };
 };
 
-const hydrateConversation = (conversation: Conversation, currentUserId: string, users: User[]): Conversation => {
-  if (conversation.type === 'group') {
-    return { ...conversation, description: `${conversation.participants.length} members`, avatar: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=150&auto=format&fit=crop&q=80' };
-  }
-  const peer = users.find((user) => user.id !== currentUserId && conversation.participants.includes(user.id));
-  return { ...conversation, name: peer?.name || 'Direct message', avatar: peer?.avatar, description: peer?.role };
-};
-
-const loadSupabaseWorkspaceData = async (userIds: string[]) => {
-    const [initialChannelResult, memberResult, messageResult, eventResult, conversationResult, metaResult] = await Promise.all([
-      supabase.from('channels').select('*').order('created_at', { ascending: true }),
-      supabase.from('channel_members').select('channel_id, user_id'),
-      supabase.from('messages').select('*').order('created_at', { ascending: true }),
-      supabase.from('calendar_events').select('*').order('date', { ascending: true }),
-      supabase.from('conversation_participants').select('conversation_id, user_id'),
-      supabase.from('conversations').select('id, type, name'),
-    ]);
-    const channelResult = initialChannelResult;
-    if (channelResult.error) throw channelResult.error;
-
-    if (memberResult.error) throw memberResult.error;
-    if (messageResult.error) throw messageResult.error;
-
-    const membersByChannel = new Map<string, string[]>();
-    for (const member of memberResult.data) {
-      const members = membersByChannel.get(member.channel_id) || [];
-      members.push(member.user_id);
-      membersByChannel.set(member.channel_id, members);
-    }
-
-    const channels: Channel[] = channelResult.data.map((row) => ({
-      id: row.id,
-      name: row.name,
-      description: row.description || '',
-      type: row.type === 'announcement' ? 'announcement' : 'standard',
-      isPrivate: Boolean(row.is_private),
-      imageUrl: row.image_url || undefined,
-      createdBy: row.created_by || undefined,
-      members: row.is_private
-        ? membersByChannel.get(row.id) || []
-        : userIds,
-      postingRoles: Array.isArray(row.posting_roles) ? row.posting_roles : ['admin', 'member'],
-      unreadCount: 0,
-      category: ['General', 'Projects', 'Departments', 'Outreach'].includes(row.category) ? row.category : 'General',
-    }));
-
-    const messages: Record<string, Message[]> = {};
-    const threadReplies: Record<string, Message[]> = {};
-    const repliesByParent = new Map<string, Message[]>();
-
-    for (const message of await Promise.all(messageResult.data.map((row) => mapSupabaseMessage(row)))) {
-      if (message.parentId) {
-        const replies = repliesByParent.get(message.parentId) || [];
-        replies.push(message);
-        repliesByParent.set(message.parentId, replies);
-        continue;
-      }
-      const targetMessages = messages[message.conversationId] || [];
-      targetMessages.push(message);
-      messages[message.conversationId] = targetMessages;
-    }
-
-    for (const [parentId, replies] of repliesByParent) {
-      threadReplies[parentId] = replies;
-      for (const targetMessages of Object.values(messages)) {
-        const parent = targetMessages.find((message) => message.id === parentId);
-        if (parent) {
-          parent.threadCount = replies.length;
-          parent.lastThreadReplyAt = replies[replies.length - 1]?.timestamp;
-          break;
-        }
-      }
-    }
-
-  if (eventResult.error) console.error('Unable to load calendar events:', eventResult.error);
-  const calendarEvents: CalendarEvent[] | null = eventResult.error ? null : eventResult.data.map((row) => ({
+const loadSupabaseCalendarEvents = async (): Promise<CalendarEvent[]> => {
+  const { data, error } = await supabase.from('calendar_events').select('*').order('date', { ascending: true });
+  if (error) throw error;
+  return data.map((row) => ({
     id: row.id,
     title: row.title,
     description: row.description || undefined,
@@ -523,30 +335,6 @@ const loadSupabaseWorkspaceData = async (userIds: string[]) => {
     recurrenceId: row.recurrence_id || undefined,
     createdBy: row.created_by,
   }));
-
-  if (conversationResult.error) throw conversationResult.error;
-  if (metaResult.error) throw metaResult.error;
-  const conversationMeta = new Map<string, { type?: string; name?: string }>((metaResult.error ? [] : metaResult.data).map((row) => [row.id, row]));
-  const participantsByConversation = new Map<string, string[]>();
-  for (const row of conversationResult.data) {
-    participantsByConversation.set(row.conversation_id, [...(participantsByConversation.get(row.conversation_id) || []), row.user_id]);
-  }
-  const conversations: Conversation[] = [...participantsByConversation.entries()].map(([id, participants]) => {
-    const meta = conversationMeta.get(id);
-    const isGroup = meta?.type === 'group' || participants.length > 2;
-    const history = messages[id] || [];
-    const last = history[history.length - 1];
-    return {
-      id,
-      type: isGroup ? 'group' : 'direct',
-      name: meta?.name || (isGroup ? 'Group Chat' : ''),
-      participants,
-      unreadCount: 0,
-      lastMessage: last ? { text: last.isDeleted ? 'Message deleted' : last.text, timestamp: last.timestamp, senderId: last.senderId } : undefined,
-    };
-  });
-
-  return { channels, messages, threadReplies, calendarEvents, conversations };
 };
 
 export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
@@ -586,21 +374,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     return tabFromPath(window.location.pathname)
       || 'home';
   });
-  const [activeConversationId, setActiveConversationId] = useState<string>('');
-  const [activeChannelId, setActiveChannelId] = useState<string>('chan-announcements');
-  const [activeThreadMessageId, setActiveThreadMessageId] = useState<string | null>(null);
-  const [isRightDrawerOpen, setIsRightDrawerOpen] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
-
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-
-  const [channels, setChannels] = useState<Channel[]>([]);
-
-  const [messages, setMessages] = useState<Record<string, Message[]>>({});
-
-  const [threadReplies, setThreadReplies] = useState<Record<string, Message[]>>({});
-  const messageCacheRef = React.useRef({ messages, threadReplies });
-  messageCacheRef.current = { messages, threadReplies };
 
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
 
@@ -614,9 +388,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const [activeProfileModalUser, setActiveProfileModalUser] = useState<User | null>(null);
   const [isProfileSettingsOpen, setIsProfileSettingsOpen] = useState<boolean>(false);
   const [isWorkspaceSettingsOpen, setIsWorkspaceSettingsOpen] = useState<boolean>(false);
-  const [isCreateChannelOpen, setIsCreateChannelOpen] = useState<boolean>(false);
-  const [isCreatePollOpen, setIsCreatePollOpen] = useState<boolean>(false);
-  const [isNewMessageOpen, setIsNewMessageOpen] = useState<boolean>(false);
   const [isAddEventOpen, setIsAddEventOpen] = useState<boolean>(false);
   const [isAddTeammateOpen, setIsAddTeammateOpen] = useState<boolean>(false);
   const [inviteReadyData, setInviteReadyData] = useState<WorkspaceContextType['inviteReadyData']>(null);
@@ -692,10 +463,9 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     const alertForNotification = (item: NotificationItem, type: string) => {
       const settings = notificationSettingsRef.current;
       const enabled = type === 'mention' ? settings.notifyMentions
-        : type === 'message' ? settings.notifyMessages
-          : type === 'calendar' ? settings.notifyCalendar
-            : type === 'announcement' ? settings.notifyAnnouncements
-              : true;
+        : type === 'calendar' ? settings.notifyCalendar
+          : type === 'announcement' ? settings.notifyAnnouncements
+            : true;
       if (!enabled) return;
       sounds.playNotification();
       if (!settings.desktopNotifications || typeof window === 'undefined' || !('Notification' in window)) return;
@@ -718,7 +488,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       id: string; type: string; title: string; body: string | null; link_tab: string | null;
       link_path: string | null; target_id: string | null; read_at: string | null; created_at: string;
     };
-    const linkTabs = ['messages', 'channels', 'calendar', 'programs'] as const;
+    const linkTabs = ['home', 'calendar', 'programs'] as const;
     const toItem = (row: NotificationRow): NotificationItem => ({
       id: row.id,
       type: (['message', 'mention', 'calendar', 'announcement', 'task', 'system'].includes(row.type) ? row.type : 'system') as NotificationItem['type'],
@@ -727,7 +497,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       timestamp: formatRelativeNotificationTime(row.created_at),
       createdAt: row.created_at,
       isRead: Boolean(row.read_at),
-      linkTab: (linkTabs as readonly string[]).includes(row.link_tab || '') ? row.link_tab as NotificationItem['linkTab'] : 'messages',
+      linkTab: (linkTabs as readonly string[]).includes(row.link_tab || '') ? row.link_tab as NotificationItem['linkTab'] : 'home',
       linkPath: row.link_path || undefined,
       targetId: row.target_id || undefined,
       persisted: true,
@@ -865,151 +635,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     };
   }, [currentUser.id, users, callSession.active, callSession.sessionId, dismissedCallIds]);
 
-  useEffect(() => {
-    const conversationId = activeTab === 'channels'
-      ? activeChannelId
-      : activeTab === 'messages' ? activeConversationId : '';
-    if (!isAuthenticated || !currentUser.id || !conversationId) return;
-
-    let active = true;
-    let loading = false;
-    let lastError = '';
-    const mergeIncoming = async (rows: Record<string, unknown>[]) => {
-      try {
-        const existingById = new Map([
-          ...(messageCacheRef.current.messages[conversationId] || []),
-          ...Object.values(messageCacheRef.current.threadReplies).flat(),
-        ].map((message) => [message.id, message]));
-        const mapped = await Promise.all(rows.map((row) =>
-          mapSupabaseMessage(row, existingById.get(String(row.id || '')))
-        ));
-        if (!active) return;
-        const topLevel = mapped.filter((message) => !message.parentId);
-        const replies = mapped.filter((message) => message.parentId);
-        if (topLevel.length) {
-          setMessages((previous) => ({
-            ...previous,
-            [conversationId]: mergeMessages(previous[conversationId] || [], topLevel),
-          }));
-        }
-        for (const reply of replies) {
-          setThreadReplies((previous) => ({
-            ...previous,
-            [reply.parentId!]: mergeMessages(previous[reply.parentId!] || [], [reply]),
-          }));
-        }
-      } catch (error) {
-        console.error('Unable to update live messages:', error);
-      }
-    };
-    const refreshMessages = async () => {
-      if (loading || document.visibilityState === 'hidden') return;
-      loading = true;
-      const { data, error } = await supabase
-        .from('messages')
-        .select('*')
-        .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: false })
-        .limit(75);
-      if (error) {
-        if (lastError !== error.message) {
-          console.error('Unable to refresh active conversation:', error);
-          lastError = error.message;
-        }
-      } else {
-        lastError = '';
-        await mergeIncoming((data || []).reverse());
-      }
-      loading = false;
-    };
-
-    void refreshMessages();
-    const poll = window.setInterval(() => void refreshMessages(), 5000);
-    const channel = supabase
-      .channel(`messages:${currentUser.id}:${conversationId}`)
-      .on('postgres_changes', {
-        event: '*',
-        schema: 'public',
-        table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`,
-      }, (payload) => {
-        if (payload.eventType === 'DELETE') {
-          const deletedId = String((payload.old as Record<string, unknown>).id || '');
-          if (deletedId) {
-            setMessages((previous) => ({
-              ...previous,
-              [conversationId]: (previous[conversationId] || []).filter((message) => message.id !== deletedId),
-            }));
-          }
-          return;
-        }
-        const row = payload.new as Record<string, unknown>;
-        if (row.conversation_id === conversationId) void mergeIncoming([row]);
-      })
-      .subscribe((status, error) => {
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.error('Message realtime subscription failed:', error);
-        }
-      });
-
-    return () => {
-      active = false;
-      window.clearInterval(poll);
-      void supabase.removeChannel(channel);
-    };
-  }, [activeTab, activeChannelId, activeConversationId, currentUser.id, isAuthenticated]);
-
-  useEffect(() => {
-    if (!isAuthenticated || !currentUser.id) return;
-    let active = true;
-    let running = false;
-    let queued = false;
-    let reportedIssue = false;
-    const refreshUnread = async () => {
-      if (!active || document.visibilityState === 'hidden') return;
-      if (running) { queued = true; return; }
-      running = true;
-      try {
-        const { data, error } = await supabase.rpc('channel_unread_counts');
-        if (error) {
-          if (!reportedIssue) {
-            console.error('Channel unread counts could not be loaded:', error);
-            setBackendIssue(error.code === 'PGRST202'
-              ? 'Channel unread indicators are unavailable. Apply the round 3 database update, then reload.'
-              : 'Channel unread indicators could not be refreshed. Check your connection and reload.');
-            reportedIssue = true;
-          }
-          return;
-        }
-        reportedIssue = false;
-        if (!active) return;
-        if (!Array.isArray(data)) {
-          console.error('Channel unread counts returned an invalid response.');
-          setBackendIssue('Channel unread indicators returned an invalid response. Reload and check the database update.');
-          return;
-        }
-        const counts = new Map(data.map((row: { channel_id: string; unread_count: number }) => [row.channel_id, Number(row.unread_count)]));
-        setChannels(previous => previous.map(channel => ({ ...channel, unreadCount: counts.get(channel.id) ?? 0 })));
-      } finally {
-        running = false;
-        if (queued) { queued = false; void refreshUnread(); }
-      }
-    };
-    void refreshUnread();
-    const subscription = supabase.channel(`channel-unread:${currentUser.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, () => void refreshUnread())
-      .subscribe();
-    const timer = window.setInterval(() => void refreshUnread(), 15000);
-    const onVisible = () => void refreshUnread();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-      void supabase.removeChannel(subscription);
-    };
-  }, [isAuthenticated, currentUser.id]);
-
   // Call timer
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
@@ -1083,23 +708,19 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
           }, profileData.currentUser).catch(error => console.error('Sign-in activity could not be recorded:', error));
           sounds.playNotification();
         }
-        let workspaceData: Awaited<ReturnType<typeof loadSupabaseWorkspaceData>>;
+        let loadedEvents: CalendarEvent[];
         try {
-          workspaceData = await loadSupabaseWorkspaceData(profileData.users.map((user) => user.id));
+          loadedEvents = await loadSupabaseCalendarEvents();
         } catch (error) {
-          console.error('Workspace hydration failed:', error);
+          console.error('Calendar hydration failed:', error);
           if (active && request === restoration) {
-            setWorkspaceLoadError(userFacingError(error, 'Messages and calendar could not be loaded. Reload to retry; other pages are still available.'));
+            setWorkspaceLoadError(userFacingError(error, 'The calendar could not be loaded. Reload to retry; other pages are still available.'));
             setIsWorkspaceLoading(false);
           }
           return;
         }
         if (active && request === restoration) {
-          setChannels(withPins(workspaceData.channels, profileData.settings.pinnedChannels));
-          setMessages(workspaceData.messages);
-          setThreadReplies(workspaceData.threadReplies);
-          if (workspaceData.calendarEvents) setCalendarEvents(workspaceData.calendarEvents);
-          setConversations(withPins(workspaceData.conversations.map((conversation) => hydrateConversation(conversation, profileData.currentUser.id, profileData.users)), profileData.settings.pinnedConversations));
+          setCalendarEvents(loadedEvents);
           setIsWorkspaceLoading(false);
         }
       } catch (error) {
@@ -1139,7 +760,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     localStorage.removeItem(`${STORAGE_PREFIX}is_auth`);
     localStorage.removeItem(`${STORAGE_PREFIX}current_user`);
     localStorage.removeItem(`${STORAGE_PREFIX}users`);
-    // Chat and notification content must not persist in the browser.
+    // Clear chat and notification caches left by older versions; this content must not persist in the browser.
     ['conversations', 'channels', 'messages', 'thread_replies', 'notifications'].forEach((key) => localStorage.removeItem(`${STORAGE_PREFIX}${key}`));
   }, []);
 
@@ -1183,8 +804,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       }
       await supabase.auth.signOut();
     });
-    setMessages({});
-    setThreadReplies({});
     setIsAuthenticated(false);
     setUsers([]);
     setCurrentUser({ id: '', name: '', email: '', avatar: '', role: '', department: '', phone: '', status: 'offline', systemRole: 'member' });
@@ -1250,10 +869,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     if (typeof window === 'undefined') return undefined;
     const handlePopState = () => {
       const tab = tabFromPath(window.location.pathname);
-      if (tab) {
-        setActiveTabState(tab);
-        setActiveThreadMessageId(null);
-      }
+      if (tab) setActiveTabState(tab);
     };
     window.addEventListener('popstate', handlePopState);
     if (!tabFromPath(window.location.pathname) && window.location.pathname === '/') {
@@ -1264,32 +880,10 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
 
   const setActiveTab = (tab: WorkspaceTab) => {
     setActiveTabState(tab);
-    setActiveThreadMessageId(null);
     if (typeof window !== 'undefined' && window.location.pathname !== pathForTab(tab)) {
       window.history.pushState({}, '', `${pathForTab(tab)}${window.location.search}${window.location.hash}`);
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
-  };
-
-  const openThread = (messageId: string) => {
-    setActiveThreadMessageId(messageId);
-    setIsRightDrawerOpen(false);
-  };
-
-  const closeThread = () => {
-    setActiveThreadMessageId(null);
-  };
-
-  const toggleRightDrawer = () => {
-    setIsRightDrawerOpen((prev) => !prev);
-    if (!isRightDrawerOpen) {
-      setActiveThreadMessageId(null);
-    }
-  };
-
-  const setRightDrawerOpen = (open: boolean) => {
-    setIsRightDrawerOpen(open);
-    if (open) setActiveThreadMessageId(null);
   };
 
   const openUserProfile = (user: User) => {
@@ -1335,8 +929,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       ...requested,
       theme: requested.theme === 'light' ? 'light' : 'dark',
       accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
-      pinnedConversations: notificationSettingsRef.current.pinnedConversations,
-      pinnedChannels: notificationSettingsRef.current.pinnedChannels,
     };
     const { data, error } = await supabase
       .from('profiles')
@@ -1437,14 +1029,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         isCurrentUser: false,
       },
     ]);
-    setChannels((prevChans) =>
-      prevChans.map((channel) =>
-        !channel.isPrivate && !channel.members.includes(data.userId)
-          ? { ...channel, members: [...channel.members, data.userId] }
-          : channel
-      )
-    );
-
     setInviteReadyData({
       name: user.name,
       email: user.email,
@@ -1459,12 +1043,12 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     setNotifications((prev) => [
       {
         id: `notif-user-${Date.now()}`,
-        type: 'message',
+        type: 'system',
         title: 'Staff Registered',
         description: `${user.name} was added to the workspace.`,
         timestamp: 'Just now',
         isRead: false,
-        linkTab: 'messages',
+        linkTab: 'home',
       },
       ...prev,
     ]);
@@ -1581,7 +1165,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         description: `${target?.name || 'User'} was removed from the workspace.`,
         timestamp: 'Just now',
         isRead: false,
-        linkTab: 'channels',
+        linkTab: 'home',
       }, ...previous]);
     }
   };
@@ -1617,8 +1201,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   };
 
   const visibleNotifications = notifications.filter((n) => (
-    (n.type !== 'message' || workspaceSettings.notifyMessages)
-    && (n.type !== 'mention' || workspaceSettings.notifyMentions)
+    (n.type !== 'mention' || workspaceSettings.notifyMentions)
     && (n.type !== 'calendar' || workspaceSettings.notifyCalendar)
     && (n.type !== 'announcement' || workspaceSettings.notifyAnnouncements)
   ));
@@ -1643,28 +1226,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         .then(({ error }) => { if (error) console.error('Unable to mark notifications read:', error); });
     }
   };
-  const openConversationId = activeTab === 'channels' ? activeChannelId : activeTab === 'messages' ? activeConversationId : '';
-  const [isPageVisible, setIsPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState === 'visible');
-  useEffect(() => {
-    const onVisibility = () => setIsPageVisible(document.visibilityState === 'visible');
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
-
-  // Viewing a conversation reads its message and mention notifications.
-  useEffect(() => {
-    if (!openConversationId || !isPageVisible) return;
-    const matches = notifications.filter((n) => !n.isRead && n.targetId === openConversationId && (n.type === 'message' || n.type === 'mention'));
-    if (!matches.length) return;
-    const ids = new Set(matches.map((n) => n.id));
-    setNotifications((previous) => previous.map((n) => ids.has(n.id) ? { ...n, isRead: true } : n));
-    const persistedIds = matches.filter((n) => n.persisted).map((n) => n.id);
-    if (persistedIds.length) {
-      void supabase.from('user_notifications').update({ read_at: new Date().toISOString() }).in('id', persistedIds)
-        .then(({ error }) => { if (error) console.error('Unable to mark conversation notifications read:', error); });
-    }
-  }, [openConversationId, isPageVisible, notifications]);
-
   const addNotification = (notification: Omit<NotificationItem, 'id' | 'timestamp' | 'isRead'>) => {
     setNotifications((previous) => [{
       ...notification,
@@ -1672,777 +1233,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       timestamp: new Date().toISOString(),
       isRead: false,
     }, ...previous]);
-  };
-
-  // Messaging
-  const persistAttachments = async (conversationId: string, messageId: string, attachments: Attachment[] = []) => {
-    const persisted = await Promise.all(attachments.map(async (attachment) => {
-      if (attachment.storagePath || !attachment.url.startsWith('blob:') || attachment.type === 'location') {
-        return attachment;
-      }
-      const response = await fetch(attachment.url);
-      if (!response.ok) throw new Error(`Attachment "${attachment.name}" could not be read.`);
-      const blob = await response.blob();
-      const safeName = attachment.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const storagePath = `${currentUser.id}/${conversationId}/${messageId}/${attachment.id.replace(/[^a-zA-Z0-9_-]/g, '_')}-${safeName}`;
-      const { error } = await supabase.storage.from('message-attachments').upload(storagePath, blob, {
-        contentType: blob.type || 'application/octet-stream',
-        upsert: true,
-      });
-      if (error) throw new Error(`Attachment "${attachment.name}" could not be saved: ${error.message}`);
-      const { data: signedUrl, error: signedUrlError } = await supabase.storage
-        .from('message-attachments')
-        .createSignedUrl(storagePath, 60 * 60);
-      if (signedUrlError) throw new Error(`Attachment "${attachment.name}" could not be opened: ${signedUrlError.message}`);
-      return { ...attachment, url: signedUrl.signedUrl, storagePath, storageBucket: 'message-attachments' };
-    }));
-    // Keep every source blob available if any file in the batch fails, so Retry works.
-    attachments.forEach((attachment, index) => {
-      if (attachment.url.startsWith('blob:') && persisted[index].storagePath) URL.revokeObjectURL(attachment.url);
-    });
-    return persisted;
-  };
-
-  const sendMessage = async (text: string, attachments?: Attachment[], poll?: Poll, targetConversationId?: string) => {
-    const isChannelMessage = !targetConversationId && activeTab === 'channels';
-    const targetId = targetConversationId || (isChannelMessage ? activeChannelId : activeConversationId);
-    if (!targetId || (!text.trim() && !attachments?.length && !poll)) return;
-    if (!currentUser.id) throw new Error('Sign in before sending messages.');
-
-    const newMsg: Message = {
-      id: `msg-${crypto.randomUUID()}`,
-      conversationId: targetId,
-      senderId: currentUser.id,
-      senderName: currentUser.name,
-      senderAvatar: currentUser.avatar,
-      senderRole: currentUser.role,
-      text: text.trim(),
-      createdAt: new Date().toISOString(),
-      timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      seenBy: [currentUser.id],
-      reactions: [],
-      attachments: attachments || [],
-      poll: poll,
-      sendStatus: 'sending',
-    };
-
-    const messageTarget = isChannelMessage
-      ? channels.find((channel) => channel.id === targetId)
-      : conversations.find((conversation) => conversation.id === targetId);
-    sounds.playMessageSent();
-    setMessages((previous) => ({
-      ...previous,
-      [targetId]: mergeMessages(previous[targetId] || [], [newMsg]),
-    }));
-
-    if (!isChannelMessage) {
-      setConversations((prev) =>
-        prev.map((conv) => {
-          if (conv.id === targetId) {
-            return {
-              ...conv,
-              lastMessage: {
-                text: poll ? `📊 Poll: ${poll.question}` : text || 'Shared an attachment',
-                timestamp: 'Just now',
-                senderId: currentUser.id,
-              },
-            };
-          }
-          return conv;
-        })
-      );
-    } else {
-      setChannels((prev) =>
-        prev.map((ch) => {
-          if (ch.id === targetId) {
-            return {
-              ...ch,
-              lastPost: {
-                text: poll ? `📊 Poll: ${poll.question}` : text || 'Shared an attachment',
-                timestamp: 'Just now',
-                senderName: currentUser.name,
-              },
-            };
-          }
-          return ch;
-        })
-      );
-    }
-
-    try {
-      const persistedAttachments = await persistAttachments(targetId, newMsg.id, attachments);
-      setMessages((previous) => ({
-        ...previous,
-        [targetId]: (previous[targetId] || []).map((message) =>
-          message.id === newMsg.id ? { ...message, attachments: persistedAttachments } : message
-        ),
-      }));
-      const { error } = await supabase.from('messages').insert({
-        id: newMsg.id,
-        conversation_id: targetId,
-        sender_id: currentUser.id,
-        sender_name: currentUser.name,
-        sender_avatar: currentUser.avatar,
-        sender_role: currentUser.role,
-        text: newMsg.text,
-        timestamp: newMsg.timestamp,
-        attachments: persistedAttachments,
-        poll: newMsg.poll,
-        reactions: newMsg.reactions,
-        seen_by: newMsg.seenBy,
-        is_call_record: false,
-      });
-      if (error) throw error;
-      setMessages((previous) => ({
-        ...previous,
-        [targetId]: (previous[targetId] || []).map((message) =>
-          message.id === newMsg.id ? { ...message, sendStatus: 'sent' } : message
-        ),
-      }));
-      void recordSystemActivity({
-        eventType: poll ? 'poll_created' : 'message_sent',
-        summary: isChannelMessage
-          ? `${poll ? 'Created a poll' : 'Sent a message'} in #${messageTarget?.name || 'channel'}.`
-          : `${poll ? 'Sent a poll' : 'Sent a message'} to ${messageTarget?.name || 'a conversation'}.`,
-        targetType: isChannelMessage ? 'channel' : 'conversation',
-        targetId,
-        targetName: messageTarget?.name || 'Conversation',
-        metadata: { attachmentCount: attachments?.length || 0, includesPoll: Boolean(poll) },
-      });
-    } catch (error) {
-      setMessages((previous) => ({
-        ...previous,
-        [targetId]: (previous[targetId] || []).map((message) =>
-          message.id === newMsg.id ? { ...message, sendStatus: 'failed' } : message
-        ),
-      }));
-      throw error;
-    }
-  };
-
-  const retryMessage = async (messageId: string) => {
-    const message = Object.values(messages).flat().find((item) => item.id === messageId)
-      || Object.values(threadReplies).flat().find((item) => item.id === messageId);
-    if (!message || message.senderId !== currentUser.id || message.sendStatus !== 'failed') return;
-    const updateStatus = (status: Message['sendStatus'], attachments?: Attachment[]) => {
-      if (message.parentId) {
-        setThreadReplies((previous) => ({
-          ...previous,
-          [message.parentId!]: (previous[message.parentId!] || []).map((item) =>
-            item.id === messageId ? { ...item, attachments: attachments || item.attachments, sendStatus: status } : item
-          ),
-        }));
-      } else {
-        setMessages((previous) => ({
-          ...previous,
-          [message.conversationId]: (previous[message.conversationId] || []).map((item) =>
-            item.id === messageId ? { ...item, attachments: attachments || item.attachments, sendStatus: status } : item
-          ),
-        }));
-      }
-    };
-    updateStatus('sending');
-    try {
-      const persistedAttachments = await persistAttachments(message.conversationId, message.id, message.attachments);
-      const { error } = await supabase.from('messages').upsert({
-        id: message.id,
-        conversation_id: message.conversationId,
-        parent_id: message.parentId || null,
-        sender_id: message.senderId,
-        sender_name: message.senderName,
-        sender_avatar: message.senderAvatar,
-        sender_role: message.senderRole,
-        text: message.text,
-        timestamp: message.timestamp,
-        attachments: persistedAttachments,
-        poll: message.poll,
-        reactions: message.reactions,
-        seen_by: message.seenBy,
-        is_call_record: Boolean(message.isCallRecord),
-      }, { onConflict: 'id' });
-      if (error) throw error;
-      updateStatus('sent', persistedAttachments);
-    } catch (error) {
-      updateStatus('failed');
-      console.error('Unable to retry message:', error);
-    }
-  };
-
-  const markMessagesSeen = useCallback(async (conversationId: string) => {
-    if (!currentUser.id || !conversationId) return;
-    const unseen = [...(messages[conversationId] ?? []), ...Object.values(threadReplies).flat().filter(message => message.conversationId === conversationId)].some((message) =>
-      message.senderId !== currentUser.id && !message.seenBy.includes(currentUser.id)
-    );
-    if (!unseen && !(channels.find(channel => channel.id === conversationId)?.unreadCount)) return;
-    const { error } = await supabase.rpc('mark_messages_seen', { p_conversation_id: conversationId });
-    if (error) {
-      console.error('Unable to mark messages as seen:', error);
-      return;
-    }
-    setChannels(previous => previous.map(channel => channel.id === conversationId ? { ...channel, unreadCount: 0 } : channel));
-    setMessages((previous) => ({
-      ...previous,
-      [conversationId]: (previous[conversationId] || []).map((message) =>
-        message.senderId !== currentUser.id
-          ? { ...message, seenBy: message.seenBy.includes(currentUser.id) ? message.seenBy : [...message.seenBy, currentUser.id] }
-          : message
-      ),
-    }));
-    setThreadReplies((previous) => Object.fromEntries(
-      Object.entries(previous).map(([parentId, replies]) => [
-        parentId,
-        replies.map((message) => message.conversationId === conversationId && message.senderId !== currentUser.id
-          ? { ...message, seenBy: message.seenBy.includes(currentUser.id) ? message.seenBy : [...message.seenBy, currentUser.id] }
-          : message),
-      ])
-    ));
-  }, [currentUser.id, messages, threadReplies, channels]);
-
-  const postChannelMessage = async (channelId: string, text: string, attachments: Attachment[] = []) => {
-    const channel = channels.find((item) => item.id === channelId);
-    if (!channel) throw new Error('The selected channel could not be found.');
-    if (channel.isPrivate && !channel.members.includes(currentUser.id)) {
-      throw new Error('You do not have access to that channel.');
-    }
-    if (!channel.postingRoles.includes(currentUser.systemRole)) {
-      throw new Error('You do not have permission to post in that channel.');
-    }
-    if (!text.trim() && attachments.length === 0) return;
-    if (!currentUser.id) throw new Error('Sign in before sending messages.');
-
-    const messageId = `msg-${crypto.randomUUID()}`;
-    const persistedAttachments = await persistAttachments(channelId, messageId, attachments);
-    const newMsg: Message = {
-      id: messageId,
-      conversationId: channelId,
-      senderId: currentUser.id,
-      senderName: currentUser.name,
-      senderAvatar: currentUser.avatar,
-      senderRole: currentUser.role,
-      text: text.trim(),
-      createdAt: new Date().toISOString(),
-      timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      seenBy: [currentUser.id],
-      reactions: [],
-      attachments: persistedAttachments,
-    };
-    const { error } = await supabase.from('messages').insert({
-      id: newMsg.id,
-      conversation_id: channelId,
-      sender_id: currentUser.id,
-      sender_name: currentUser.name,
-      sender_avatar: currentUser.avatar,
-      sender_role: currentUser.role,
-      text: newMsg.text,
-      timestamp: newMsg.timestamp,
-      attachments: persistedAttachments,
-      reactions: [],
-      seen_by: [currentUser.id],
-      is_call_record: false,
-    });
-    if (error) throw error;
-
-    setMessages((previous) => ({ ...previous, [channelId]: [...(previous[channelId] || []), newMsg] }));
-    setChannels((previous) => previous.map((item) => item.id === channelId
-      ? { ...item, lastPost: { text: newMsg.text || 'Shared an attachment', timestamp: 'Just now', senderName: currentUser.name } }
-      : item));
-    await recordSystemActivity({
-      eventType: 'email_shared_to_channel',
-      summary: `Shared an email to #${channel.name}.`,
-      targetType: 'channel',
-      targetId: channelId,
-      targetName: channel.name,
-      metadata: { attachmentCount: attachments.length },
-    });
-  };
-
-  // Thread reply
-  const sendThreadReply = async (parentId: string, text: string, attachments?: Attachment[]) => {
-    if (!text.trim() && !attachments?.length) return;
-    if (!currentUser.id) throw new Error('Sign in before sending messages.');
-
-    const targetId = activeTab === 'channels' ? activeChannelId : activeConversationId;
-    const newReply: Message = {
-      id: `msg-${crypto.randomUUID()}`,
-      conversationId: targetId,
-      parentId,
-      senderId: currentUser.id,
-      senderName: currentUser.name,
-      senderAvatar: currentUser.avatar,
-      senderRole: currentUser.role,
-      text: text.trim(),
-      createdAt: new Date().toISOString(),
-      timestamp: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      seenBy: [currentUser.id],
-      reactions: [],
-      attachments: attachments || [],
-      sendStatus: 'sending',
-    };
-
-    const threadTarget = activeTab === 'channels'
-      ? channels.find((channel) => channel.id === targetId)
-      : conversations.find((conversation) => conversation.id === targetId);
-    sounds.playMessageSent();
-    setThreadReplies((prev) => ({
-      ...prev,
-      [parentId]: mergeMessages(prev[parentId] || [], [newReply]),
-    }));
-    setMessages((prev) => ({
-      ...prev,
-      [targetId]: (prev[targetId] || []).map((message) =>
-        message.id === parentId
-          ? { ...message, threadCount: (message.threadCount || 0) + 1, lastThreadReplyAt: 'Just now' }
-          : message
-      ),
-    }));
-
-    try {
-      const persistedAttachments = await persistAttachments(targetId, newReply.id, attachments);
-      setThreadReplies((previous) => ({
-        ...previous,
-        [parentId]: (previous[parentId] || []).map((reply) =>
-          reply.id === newReply.id ? { ...reply, attachments: persistedAttachments } : reply
-        ),
-      }));
-      const { error } = await supabase.from('messages').insert({
-        id: newReply.id,
-        conversation_id: targetId,
-        parent_id: parentId,
-        sender_id: currentUser.id,
-        sender_name: currentUser.name,
-        sender_avatar: currentUser.avatar,
-        sender_role: currentUser.role,
-        text: newReply.text,
-        timestamp: newReply.timestamp,
-        attachments: persistedAttachments,
-        reactions: newReply.reactions,
-        seen_by: newReply.seenBy,
-      });
-      if (error) throw error;
-      setThreadReplies((previous) => ({
-        ...previous,
-        [parentId]: (previous[parentId] || []).map((reply) =>
-          reply.id === newReply.id ? { ...reply, sendStatus: 'sent' } : reply
-        ),
-      }));
-      void recordSystemActivity({
-        eventType: 'thread_reply_sent',
-        summary: activeTab === 'channels' ? `Replied in a thread in #${threadTarget?.name || 'channel'}.` : `Replied in a thread with ${threadTarget?.name || 'a conversation'}.`,
-        targetType: activeTab === 'channels' ? 'channel' : 'conversation',
-        targetId,
-        targetName: threadTarget?.name || 'Conversation',
-        metadata: { attachmentCount: attachments?.length || 0 },
-      });
-    } catch (error) {
-      setThreadReplies((previous) => ({
-        ...previous,
-        [parentId]: (previous[parentId] || []).map((reply) =>
-          reply.id === newReply.id ? { ...reply, sendStatus: 'failed' } : reply
-        ),
-      }));
-      throw error;
-    }
-  };
-
-  const votePoll = (messageId: string, optionId: string, parentId?: string) => {
-    sounds.playReaction();
-    void recordSystemActivity({
-      eventType: 'poll_vote_changed',
-      summary: 'Cast or changed a vote in a poll.',
-      targetType: 'poll',
-      targetId: messageId,
-    });
-
-    const updatePollInList = (list: Message[]) =>
-      list.map((msg) => {
-        if (msg.id === messageId && msg.poll) {
-          const poll = msg.poll;
-          const userAlreadyVotedThisOption = poll.options
-            .find((o) => o.id === optionId)
-            ?.votes.includes(currentUser.id);
-
-          const updatedOptions = poll.options.map((opt) => {
-            if (opt.id === optionId) {
-              return {
-                ...opt,
-                votes: userAlreadyVotedThisOption
-                  ? opt.votes.filter((id) => id !== currentUser.id)
-                  : [...opt.votes, currentUser.id],
-              };
-            } else {
-              return {
-                ...opt,
-                votes: opt.votes.filter((id) => id !== currentUser.id),
-              };
-            }
-          });
-
-          const newTotalVotes = updatedOptions.reduce((acc, curr) => acc + curr.votes.length, 0);
-
-          return {
-            ...msg,
-            poll: {
-              ...poll,
-              options: updatedOptions,
-              totalVotes: newTotalVotes,
-            },
-          };
-        }
-        return msg;
-      });
-
-    const targetId = activeTab === 'channels' ? activeChannelId : activeConversationId;
-    const previousPoll = (parentId ? threadReplies[parentId] : messages[targetId])?.find((msg) => msg.id === messageId)?.poll;
-    if (parentId) {
-      setThreadReplies((prev) => ({
-        ...prev,
-        [parentId]: updatePollInList(prev[parentId] || []),
-      }));
-    } else {
-      setMessages((prev) => ({
-        ...prev,
-        [targetId]: updatePollInList(prev[targetId] || []),
-      }));
-    }
-
-    void supabase.rpc('vote_message_poll', { p_message_id: messageId, p_option_id: optionId }).then(({ data, error }) => {
-      const poll = error ? previousPoll : (data as Poll | null) ?? previousPoll;
-      if (error) reportBackendIssue(`Your poll vote was not saved: ${error.message}`);
-      patchStoredMessage(messageId, targetId, parentId, { poll });
-    });
-  };
-
-  const patchStoredMessage = (messageId: string, targetId: string, parentId: string | undefined, patch: Partial<Message>) => {
-    const apply = (list: Message[]) => list.map((msg) => (msg.id === messageId ? { ...msg, ...patch } : msg));
-    if (parentId) {
-      setThreadReplies((prev) => ({ ...prev, [parentId]: apply(prev[parentId] || []) }));
-    } else {
-      setMessages((prev) => ({ ...prev, [targetId]: apply(prev[targetId] || []) }));
-    }
-  };
-
-  const deleteMessage = async (message: Message) => {
-    if (message.senderId !== currentUser.id) return;
-    const previous: Partial<Message> = { text: message.text, attachments: message.attachments, poll: message.poll, reactions: message.reactions, isDeleted: message.isDeleted };
-    patchStoredMessage(message.id, message.conversationId, message.parentId, { text: '', attachments: [], poll: undefined, reactions: [], isDeleted: true });
-    if (!message.parentId) {
-      setConversations((previous) => previous.map((conversation) => conversation.id === message.conversationId
-        && conversation.lastMessage?.senderId === message.senderId && conversation.lastMessage.timestamp === message.timestamp
-        ? { ...conversation, lastMessage: { ...conversation.lastMessage, text: 'Message deleted' } }
-        : conversation));
-    }
-    const { error } = await supabase.rpc('delete_own_message', { p_message_id: message.id });
-    if (error) {
-      patchStoredMessage(message.id, message.conversationId, message.parentId, previous);
-      reportBackendIssue(`The message could not be deleted: ${error.message}`);
-      return;
-    }
-    const storedFiles = (message.attachments || []).filter((attachment) => attachment.storagePath);
-    for (const attachment of storedFiles) {
-      void supabase.storage.from(attachment.storageBucket || 'channel-attachments').remove([attachment.storagePath as string]);
-    }
-    void recordSystemActivity({
-      eventType: 'message_deleted',
-      summary: 'Deleted one of their messages.',
-      targetType: channels.some((channel) => channel.id === message.conversationId) ? 'channel' : 'conversation',
-      targetId: message.conversationId,
-      targetName: channels.find((channel) => channel.id === message.conversationId)?.name || conversations.find((item) => item.id === message.conversationId)?.name || 'Conversation',
-    });
-  };
-
-  const toggleReaction = (messageId: string, emoji: string, parentId?: string) => {
-    sounds.playReaction();
-    const targetId = activeTab === 'channels' ? activeChannelId : activeConversationId;
-    void recordSystemActivity({
-      eventType: 'message_reaction_changed',
-      summary: 'Added or removed a reaction on a message.',
-      targetType: activeTab === 'channels' ? 'channel' : 'conversation',
-      targetId,
-      targetName: activeTab === 'channels'
-        ? channels.find((channel) => channel.id === targetId)?.name || 'Channel'
-        : conversations.find((conversation) => conversation.id === targetId)?.name || 'Conversation',
-      metadata: { messageId, isThreadReply: Boolean(parentId) },
-    });
-
-    const updateReactionInList = (list: Message[]) =>
-      list.map((msg) => {
-        if (msg.id === messageId) {
-          const current = msg.reactions || [];
-          const reactions = current.some((r) => r.emoji === emoji)
-            ? current.map((r) => (r.emoji !== emoji ? r : {
-              ...r,
-              users: r.users.includes(currentUser.id) ? r.users.filter((u) => u !== currentUser.id) : [...r.users, currentUser.id],
-            }))
-            : [...current, { emoji, users: [currentUser.id] }];
-
-          return {
-            ...msg,
-            reactions: reactions.filter((r) => r.users.length > 0),
-          };
-        }
-        return msg;
-      });
-
-    const previousReactions = (parentId ? threadReplies[parentId] : messages[targetId])?.find((msg) => msg.id === messageId)?.reactions;
-    if (parentId) {
-      setThreadReplies((prev) => ({
-        ...prev,
-        [parentId]: updateReactionInList(prev[parentId] || []),
-      }));
-    } else {
-      setMessages((prev) => ({
-        ...prev,
-        [targetId]: updateReactionInList(prev[targetId] || []),
-      }));
-    }
-
-    void supabase.rpc('toggle_message_reaction', { p_message_id: messageId, p_emoji: emoji }).then(({ data, error }) => {
-      if (error) reportBackendIssue(`Your reaction was not saved: ${error.message}`);
-      const reactions = error || !Array.isArray(data) ? previousReactions : data as Message['reactions'];
-      patchStoredMessage(messageId, targetId, parentId, { reactions });
-    });
-  };
-
-  const persistPin = (key: 'pinnedConversations' | 'pinnedChannels', id: string) => {
-    const current = notificationSettingsRef.current;
-    const list = current[key].includes(id) ? current[key].filter((item) => item !== id) : [...current[key], id];
-    const next = { ...current, [key]: list };
-    notificationSettingsRef.current = next;
-    setWorkspaceSettings(next);
-    setCurrentUser((user) => ({ ...user, preferences: next }));
-    void supabase.from('profiles').update({ preferences: next }).eq('id', currentUser.id).then(({ error }) => {
-      if (error) reportBackendIssue(`Your pin could not be saved: ${error.message}`);
-    });
-  };
-
-  const togglePinConversation = (id: string) => {
-    const conversation = conversations.find((item) => item.id === id);
-    void recordSystemActivity({
-      eventType: conversation?.isPinned ? 'conversation_unpinned' : 'conversation_pinned',
-      summary: `${conversation?.isPinned ? 'Unpinned' : 'Pinned'} a conversation.`,
-      targetType: 'conversation',
-      targetId: id,
-      targetName: conversation?.name || 'Conversation',
-    });
-    setConversations((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, isPinned: !c.isPinned } : c))
-    );
-    persistPin('pinnedConversations', id);
-  };
-
-  const togglePinChannel = (id: string) => {
-    const channel = channels.find((item) => item.id === id);
-    void recordSystemActivity({
-      eventType: channel?.isPinned ? 'channel_unpinned' : 'channel_pinned',
-      summary: `${channel?.isPinned ? 'Unpinned' : 'Pinned'} a channel.`,
-      targetType: 'channel',
-      targetId: id,
-      targetName: channel?.name || 'Channel',
-    });
-    setChannels((prev) =>
-      prev.map((c) => (c.id === id ? { ...c, isPinned: !c.isPinned } : c))
-    );
-    persistPin('pinnedChannels', id);
-  };
-
-  // Create Channel
-  const createChannel = async ({
-    name,
-    description,
-    type,
-    postingRoles,
-    isPrivate,
-    category = 'General',
-    imageUrl,
-    memberIds: selectedMemberIds,
-  }: {
-    name: string;
-    description: string;
-    type: 'standard' | 'announcement';
-    postingRoles: UserRole[];
-    isPrivate: boolean;
-    category?: Channel['category'];
-    imageUrl?: string;
-    memberIds?: string[];
-  }) => {
-    if (!currentUser.id) throw new Error('Sign in before creating a channel.');
-    const memberIds = [...new Set([currentUser.id, ...(isPrivate ? selectedMemberIds || [] : users.map((user) => user.id))])];
-    const cleanName = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-_]/g, '');
-    const newChan: Channel = {
-      id: `chan-${crypto.randomUUID()}`,
-      name: cleanName,
-      description,
-      type,
-      isPrivate,
-      imageUrl,
-      createdBy: currentUser.id,
-      members: memberIds,
-      postingRoles,
-      unreadCount: 0,
-      category,
-      isPinned: false,
-    };
-
-    const { error: channelError } = await supabase.from('channels').insert({
-      id: newChan.id,
-      name: newChan.name,
-      description: newChan.description,
-      type: newChan.type,
-      is_private: newChan.isPrivate,
-      posting_roles: newChan.postingRoles,
-      category: newChan.category,
-      image_url: imageUrl || null,
-      created_by: currentUser.id,
-    });
-    if (channelError) throw channelError;
-
-    if (memberIds.length) {
-      const { error: membersError } = await supabase.from('channel_members').upsert(
-        memberIds.map((userId) => ({ channel_id: newChan.id, user_id: userId })),
-        { onConflict: 'channel_id,user_id' }
-      );
-      if (membersError) {
-        const { error: rollbackError } = await supabase.from('channels').delete().eq('id', newChan.id);
-        if (rollbackError) {
-          throw new Error(`Channel was created, but its members could not be saved: ${membersError.message}. Cleanup also failed: ${rollbackError.message}`);
-        }
-        throw membersError;
-      }
-    }
-
-    setChannels((prev) => [newChan, ...prev]);
-    setActiveChannelId(newChan.id);
-    setActiveTab('channels');
-    sounds.playNotification();
-    await recordSystemActivity({
-      eventType: 'channel_created',
-      summary: `Created channel #${newChan.name}.`,
-      targetType: 'channel',
-      targetId: newChan.id,
-      targetName: newChan.name,
-      metadata: { private: newChan.isPrivate, announcement: newChan.type === 'announcement' },
-    });
-  };
-
-  const deleteChannel = async (id: string) => {
-    const channel = channels.find((item) => item.id === id);
-    if (!channel) return;
-    const { error: messagesError } = await supabase.from('messages').delete().eq('conversation_id', id);
-    if (messagesError) throw messagesError;
-    const { error: channelError } = await supabase.from('channels').delete().eq('id', id);
-    if (channelError) throw channelError;
-    const remaining = channels.filter((item) => item.id !== id);
-    setChannels(remaining);
-    setActiveChannelId(remaining[0]?.id || '');
-    await recordSystemActivity({ eventType: 'channel_deleted', summary: `Deleted channel #${channel.name}.`, targetType: 'channel', targetId: id, targetName: channel.name, metadata: {} });
-  };
-
-  const updateChannel: WorkspaceContextType['updateChannel'] = async (id, changes) => {
-    const channel = channels.find((item) => item.id === id);
-    if (!channel) throw new Error('That channel could not be found.');
-    const cleanName = changes.name.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^a-z0-9-_]/g, '');
-    if (!cleanName) throw new Error('Enter a channel name.');
-    if (channels.some((item) => item.id !== id && item.name === cleanName)) throw new Error(`A channel named #${cleanName} already exists.`);
-    const { error: channelError } = await supabase.from('channels').update({
-      name: cleanName,
-      description: changes.description,
-      type: changes.type,
-      is_private: changes.isPrivate,
-      posting_roles: changes.postingRoles,
-      image_url: changes.imageUrl || null,
-    }).eq('id', id);
-    if (channelError) throw channelError;
-
-    const ownerId = channel.createdBy || currentUser.id;
-    const nextMembers = [...new Set([ownerId, ...changes.memberIds])];
-    if (changes.isPrivate) {
-      const { error: upsertError } = await supabase.from('channel_members').upsert(
-        nextMembers.map((userId) => ({ channel_id: id, user_id: userId })),
-        { onConflict: 'channel_id,user_id' }
-      );
-      if (upsertError) throw upsertError;
-      const removed = channel.members.filter((userId) => !nextMembers.includes(userId));
-      if (removed.length) {
-        const { error: removeError } = await supabase.from('channel_members').delete().eq('channel_id', id).in('user_id', removed);
-        if (removeError) throw removeError;
-      }
-    }
-    setChannels((previous) => previous.map((item) => item.id === id ? {
-      ...item,
-      name: cleanName,
-      description: changes.description,
-      type: changes.type,
-      isPrivate: changes.isPrivate,
-      postingRoles: changes.postingRoles,
-      imageUrl: changes.imageUrl,
-      members: changes.isPrivate ? nextMembers : users.map((user) => user.id),
-    } : item));
-    await recordSystemActivity({
-      eventType: 'channel_updated',
-      summary: `Updated channel #${cleanName}.`,
-      targetType: 'channel',
-      targetId: id,
-      targetName: cleanName,
-      metadata: { private: changes.isPrivate },
-    });
-  };
-
-  // Create conversation
-  const createConversation = (participantIds: string[], name?: string, isGroup?: boolean): string => {
-    const isSingle = !isGroup && participantIds.length === 1;
-    const peer = users.find((u) => u.id === participantIds[0]);
-
-    if (isSingle) {
-      const existing = conversations.find(
-        (c) => c.type === 'direct' && c.participants.includes(participantIds[0])
-      );
-      if (existing) {
-        setActiveConversationId(existing.id);
-        setActiveTab('messages');
-        return existing.id;
-      }
-    }
-
-    const newId = `conv-${Date.now()}`;
-    const newConv: Conversation = {
-      id: newId,
-      type: isGroup ? 'group' : 'direct',
-      name: isGroup ? (name || 'New Group Chat') : (peer?.name || 'New Message'),
-      avatar: isGroup
-        ? 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?w=150&auto=format&fit=crop&q=80'
-        : peer?.avatar,
-      description: isGroup ? `${participantIds.length + 1} members` : peer?.role,
-      participants: [currentUser.id, ...participantIds],
-      isPinned: false,
-      unreadCount: 0,
-    };
-
-    void (async () => {
-      const { error: conversationError } = await supabase
-        .from('conversations')
-        .insert({ id: newId, type: newConv.type, name: isGroup ? newConv.name : null, created_by: currentUser.id });
-      if (conversationError) console.error('Unable to save conversation:', conversationError);
-      const { error: ownerError } = await supabase
-        .from('conversation_participants')
-        .insert({ conversation_id: newId, user_id: currentUser.id });
-      if (ownerError) { console.error('Unable to persist conversation owner:', ownerError); return; }
-      const { error: participantError } = await supabase
-        .from('conversation_participants')
-        .insert(participantIds.map((userId) => ({ conversation_id: newId, user_id: userId })));
-      if (participantError) console.error('Unable to persist conversation participants:', participantError);
-    })();
-    setConversations((prev) => [newConv, ...prev]);
-    setActiveConversationId(newId);
-    setActiveTab('messages');
-    void recordSystemActivity({
-      eventType: isGroup ? 'group_conversation_created' : 'direct_conversation_created',
-      summary: isGroup ? 'Created a group conversation.' : 'Started a direct conversation.',
-      targetType: 'conversation',
-      targetId: newId,
-      targetName: isGroup ? newConv.name : peer?.name || 'Direct conversation',
-      metadata: { participantCount: newConv.participants.length },
-    });
-    return newId;
   };
 
   // Calendar Event
@@ -2528,7 +1318,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   };
 
   // Calls
-  const startCall = async (type: 'audio' | 'video', peerUser?: User, channel?: Channel, participantIds?: string[]) => {
+  const startCall = async (type: 'audio' | 'video', peerUser?: User, participantIds?: string[]) => {
     setCallError('');
     if (callSession.active) {
       setCallError('You are already in a call.');
@@ -2539,23 +1329,14 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       return;
     }
 
-    const isChannelCall = Boolean(channel) || (!peerUser && activeTab === 'channels');
-    const targetChannel = channel || (isChannelCall ? channels.find((item) => item.id === activeChannelId) : undefined);
-    const conversation = conversations.find((item) => item.id === activeConversationId);
     const participants = participantIds
       ? [...new Set([currentUser.id, ...participantIds])]
-      : isChannelCall && targetChannel
-      ? [...new Set([currentUser.id, ...targetChannel.members])]
       : peerUser
-        ? conversation?.participants.includes(peerUser.id)
-          ? [...new Set([currentUser.id, ...conversation.participants])]
-          : [currentUser.id, peerUser.id]
-        : conversation
-          ? [...new Set([currentUser.id, ...conversation.participants])]
-          : [];
+        ? [currentUser.id, peerUser.id]
+        : [];
 
-    if (!participantIds && !targetChannel && !peerUser && !conversation) {
-      setCallError('Open a direct message or channel before starting a call.');
+    if (!participantIds && !peerUser) {
+      setCallError('Choose a teammate or calendar event before starting a call.');
       return;
     }
     if (participants.length > 8) {
@@ -2563,7 +1344,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       return;
     }
     if (participants.length < 2) {
-      setCallError('Add at least one teammate to this conversation before starting a call.');
+      setCallError('Add at least one teammate before starting a call.');
       return;
     }
     if (callStartInProgressRef.current) {
@@ -2575,8 +1356,8 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     const row = {
       id: sessionId,
       room_name: sessionId,
-      conversation_id: targetChannel || participantIds ? null : conversation?.id || null,
-      channel_id: targetChannel?.id || null,
+      conversation_id: null,
+      channel_id: null,
       caller_id: currentUser.id,
       participant_ids: participants,
       call_type: type,
@@ -2590,14 +1371,12 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         return;
       }
 
-      const callTarget = targetChannel?.name
-        ? `#${targetChannel.name}`
-        : peerUser?.name || conversation?.name || 'a conversation';
+      const callTarget = peerUser?.name || 'a group call';
       await recordSystemActivity({
         eventType: 'call_started',
-        summary: `Started a ${type} call in ${callTarget}.`,
-        targetType: targetChannel ? 'channel' : 'conversation',
-        targetId: targetChannel?.id || conversation?.id,
+        summary: `Started a ${type} call with ${callTarget}.`,
+        targetType: 'call',
+        targetId: sessionId,
         targetName: callTarget,
         metadata: { callType: type, participantCount: participants.length },
       });
@@ -2613,7 +1392,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         participantIds: participants,
         callerId: currentUser.id,
         peerUser: peerUser || users.find((user) => participants.includes(user.id) && user.id !== currentUser.id),
-        targetChannel,
         isMuted: false,
         isCameraOff: false,
         isScreenSharing: false,
@@ -2638,9 +1416,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         summary: `Ended a ${callSession.type} call.`,
         targetType: 'call',
         targetId: endedSession,
-        targetName: callSession.targetChannel?.name
-          ? `#${callSession.targetChannel.name}`
-          : callSession.peerUser?.name || 'Workspace call',
+        targetName: callSession.peerUser?.name || 'Workspace call',
       });
     }
     if (endedSession) {
@@ -2670,9 +1446,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       participantIds: incomingCall.participant_ids,
       callerId: incomingCall.caller_id,
       peerUser: incomingCall.caller,
-      targetChannel: incomingCall.channel_id
-        ? channels.find((channel) => channel.id === incomingCall.channel_id)
-        : undefined,
       isMuted: false,
       isCameraOff: false,
       isScreenSharing: false,
@@ -2685,9 +1458,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       summary: 'Accepted an incoming call.',
       targetType: 'call',
       targetId: acceptedCall.id,
-      targetName: acceptedCall.channel_id
-        ? `#${channels.find((channel) => channel.id === acceptedCall.channel_id)?.name || 'Channel'}`
-        : acceptedCall.caller?.name || 'Workspace call',
+      targetName: acceptedCall.caller?.name || 'Workspace call',
     });
   };
 
@@ -2701,9 +1472,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
       summary: 'Declined an incoming call.',
       targetType: 'call',
       targetId: declinedCall.id,
-      targetName: declinedCall.channel_id
-        ? `#${channels.find((channel) => channel.id === declinedCall.channel_id)?.name || 'Channel'}`
-        : declinedCall.caller?.name || 'Workspace call',
+      targetName: declinedCall.caller?.name || 'Workspace call',
     });
     void supabase.functions.invoke('livekit-token', {
       body: { action: 'decline-call', sessionId: declinedCall.id },
@@ -2731,9 +1500,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         summary: `Joined a ${callSession.type} call.`,
         targetType: 'call',
         targetId: sessionId,
-        targetName: callSession.targetChannel?.name
-          ? `#${callSession.targetChannel.name}`
-          : callSession.peerUser?.name || 'Workspace call',
+        targetName: callSession.peerUser?.name || 'Workspace call',
     });
   };
 
@@ -2743,7 +1510,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         summary: callSession.isMuted ? 'Unmuted their microphone during a call.' : 'Muted their microphone during a call.',
         targetType: 'call',
         targetId: callSession.sessionId,
-        targetName: callSession.targetChannel?.name || callSession.peerUser?.name || 'Workspace call',
+        targetName: callSession.peerUser?.name || 'Workspace call',
     });
     setCallSession((prev) => ({ ...prev, isMuted: !prev.isMuted }));
   };
@@ -2754,7 +1521,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         summary: callSession.isCameraOff ? 'Enabled their camera during a call.' : 'Disabled their camera during a call.',
         targetType: 'call',
         targetId: callSession.sessionId,
-        targetName: callSession.targetChannel?.name || callSession.peerUser?.name || 'Workspace call',
+        targetName: callSession.peerUser?.name || 'Workspace call',
     });
     setCallSession((prev) => ({ ...prev, isCameraOff: !prev.isCameraOff }));
   };
@@ -2765,7 +1532,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         summary: callSession.isScreenSharing ? 'Stopped screen sharing during a call.' : 'Started screen sharing during a call.',
         targetType: 'call',
         targetId: callSession.sessionId,
-        targetName: callSession.targetChannel?.name || callSession.peerUser?.name || 'Workspace call',
+        targetName: callSession.peerUser?.name || 'Workspace call',
     });
     setCallSession((prev) => ({ ...prev, isScreenSharing: !prev.isScreenSharing }));
   };
@@ -2796,14 +1563,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         recordSystemActivity,
         isSupabaseConnected,
         activeTab,
-        activeConversationId,
-        activeChannelId,
-        activeThreadMessageId,
-        isRightDrawerOpen,
-        conversations,
-        channels,
-        messages,
-        threadReplies,
         calendarEvents,
         notifications: visibleNotifications,
         unreadNotificationCount,
@@ -2814,9 +1573,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         activeProfileModalUser,
         isProfileSettingsOpen,
         isWorkspaceSettingsOpen,
-        isCreateChannelOpen,
-        isCreatePollOpen,
-        isNewMessageOpen,
         isAddEventOpen,
         isAddTeammateOpen,
         inviteReadyData,
@@ -2826,27 +1582,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         setPassword,
         completeOnboarding,
         setActiveTab,
-        setActiveConversationId,
-        setActiveChannelId,
-        openThread,
-        closeThread,
-        toggleRightDrawer,
-        setRightDrawerOpen,
         setSearchQuery,
-        sendMessage,
-        markMessagesSeen,
-        retryMessage,
-        postChannelMessage,
-        sendThreadReply,
-        votePoll,
-        deleteMessage,
-        toggleReaction,
-        togglePinConversation,
-        togglePinChannel,
-        createChannel,
-        updateChannel,
-        deleteChannel,
-        createConversation,
         createCalendarEvent,
         deleteCalendarEvent,
         markNotificationRead,
@@ -2874,9 +1610,6 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         resetWorkspace,
         setIsProfileSettingsOpen,
         setIsWorkspaceSettingsOpen,
-        setIsCreateChannelOpen,
-        setIsCreatePollOpen,
-        setIsNewMessageOpen,
         setIsAddEventOpen,
         setIsAddTeammateOpen,
         setInviteReadyData,

@@ -27,14 +27,17 @@ describe('simple grant tracker', () => {
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
-  it('separates Discover and Applying while preserving known zero amounts', async () => {
+  it('opens on every grant, then separates Discover and Applying while preserving known zero amounts', async () => {
     await act(async () => root.render(<GrantsPage />));
+    expect(host.querySelectorAll('li a')).toHaveLength(5);
+    const tab = (name: string) => [...host.querySelectorAll<HTMLButtonElement>('nav button')].find((button) => button.textContent?.toLowerCase().startsWith(name))!;
+    await act(async () => tab('discover').click());
     expect([...host.querySelectorAll('li a')].map((link) => link.textContent)).toEqual(['Later grantFoundation']);
     expect(host.textContent).toContain('Prepare budget');
     expect(host.textContent).toContain('$0');
     expect(host.textContent).not.toContain('Old closed grant');
     expect(host.textContent).not.toContain('Upcoming deadlines & follow-ups');
-    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('nav button')].find((button) => button.textContent === 'applying')!.click());
+    await act(async () => tab('applying').click());
     expect([...host.querySelectorAll('li a')].map((link) => link.textContent)).toEqual(['Sooner grantCity fund']);
   });
   it('does not substitute the ask or zero for an unknown award', async () => {
