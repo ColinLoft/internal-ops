@@ -700,6 +700,23 @@ html[data-theme='dark'] #root .flown-hero {
   background-position: right top;
 }
 
+/* Funder logo chip */
+#root .flown-funder-mark {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 8px;
+  background-color: #0d1220;
+  border: 1px solid rgb(140 170 255 / 0.25);
+  color: #ffffff;
+  font-weight: 700;
+  line-height: 1;
+}
+#root .flown-funder-mark.is-monogram { background-image: var(--blue-grad); border-color: rgb(140 170 255 / 0.35); }
+#root .flown-funder-mark.is-monogram::before { content: attr(data-letter); }
+#root .flown-funder-mark img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
+
 /* Home stat strip */
 #root .flown-stat {
   padding: 16px 20px;

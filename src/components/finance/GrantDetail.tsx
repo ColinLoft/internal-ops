@@ -10,6 +10,7 @@ import { RichNotes } from '../work/RichNotes';
 import { AiTab, FunderPicker, PeopleTab, RequirementsTab } from './GrantExtras';
 import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, goTo, money, stageLabel, stageTone, daysFromNow } from './grantShared';
 import { useConfirm } from '../common/useConfirm';
+import { FunderMark } from './FunderMark';
 
 type GrantEvent = { id: string; event_type: string; title: string; body: string | null; event_date: string; email_message_id: string | null; email_from: string | null; email_to: string | null; email_subject: string | null; created_by: string | null };
 type Payment = { id: string; amount: number; status: string; expected_date: string | null; received_date: string | null; method: string | null; reference: string | null; notes: string | null };
@@ -107,9 +108,12 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
       <header className="border-b border-slate-200 bg-white px-5 py-4 sm:px-8">
         <button type="button" onClick={() => goTo('/company/grants')} className="mb-2 inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-brand-600"><ArrowLeft className="h-3.5 w-3.5" />Grants</button>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 basis-full sm:flex-1 sm:basis-auto">
-            <h1 className="text-xl font-semibold text-slate-900">{grant.name}</h1>
-            <p className="mt-1 text-sm text-slate-500">{grant.funder_name || 'No funder set'}</p>
+          <div className="flex min-w-0 basis-full items-start gap-3 sm:flex-1 sm:basis-auto">
+            <FunderMark name={grant.funder_name || grant.name} logoUrl={grant.logo_url} size={40} />
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold text-slate-900">{grant.name}</h1>
+              <p className="mt-1 text-sm text-slate-500">{grant.funder_name || 'No funder set'}</p>
+            </div>
           </div>
             <div className="flex items-center gap-2">
               <label className="sr-only" htmlFor="grant-stage">Grant stage</label>
@@ -145,7 +149,7 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
             <Fold title="Funder & contact details"><div className="space-y-3">
               {text('funder_name', 'Funder / organization')}
               <FunderPicker grant={grant} onLink={(values) => void patch(values, 'linked a CRM funder')} onError={setError} />
-              <div className="grid gap-3 sm:grid-cols-2">{text('contact_name', 'Contact name')}{text('contact_email', 'Contact email', 'email')}{text('contact_phone', 'Contact phone')}{text('website_url', 'Website', 'url')}{text('portal_url', 'Funder portal', 'url')}{text('application_url', 'Application link', 'url')}</div>
+              <div className="grid gap-3 sm:grid-cols-2">{text('contact_name', 'Contact name')}{text('contact_email', 'Contact email', 'email')}{text('contact_phone', 'Contact phone')}{text('website_url', 'Website', 'url')}{text('logo_url', 'Funder logo URL (https)', 'url')}{text('portal_url', 'Funder portal', 'url')}{text('application_url', 'Application link', 'url')}</div>
               <label className={label}>Other funder email addresses (comma separated, used to match emails)<input value={grant.funder_emails.join(', ')} onChange={(event) => setGrant({ ...grant, funder_emails: event.target.value.split(',').map((item) => item.trim()) })} onBlur={() => void patch({ funder_emails: grant.funder_emails.filter(Boolean).map((item) => item.toLowerCase()) })} className={field} /></label>
               <div className="flex flex-wrap gap-3 text-xs font-semibold text-brand-600">{[['Website', grant.website_url], ['Portal', grant.portal_url], ['Application', grant.application_url]].map(([name, url]) => url && /^https?:\/\//i.test(url) ? <a key={name} href={url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1"><ExternalLink className="h-3 w-3" />{name}</a> : null)}</div>
             </div></Fold>

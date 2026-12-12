@@ -9,6 +9,7 @@ export type Grant = {
   award_date: string | null; term_start: string | null; term_end: string | null; next_follow_up_at: string | null; funder_response: string | null; decision_notes: string | null; notes: string | null;
   project_id: string | null; grant_type: string; created_at: string; updated_at: string;
   next_action: string | null;
+  logo_url?: string | null;
 };
 
 export const nextGrantDate = (grant: Pick<Grant, 'stage' | 'next_follow_up_at' | 'decision_due_at' | 'term_end'>) => {
@@ -31,7 +32,10 @@ export const GRANT_STAGES = [
 ] as const;
 export const stageLabel = (stage: string) => GRANT_STAGES.find(([value]) => value === stage)?.[1] || ({ prospect: 'Spotted', applied: 'Submitted', reporting: 'Reporting', closed: 'Closed out' } as Record<string, string>)[stage] || stage;
 // Colour means status only: green done, blue in progress with someone else, everything else neutral. Red and amber are kept for overdue and due soon.
-export const stageTone = (stage: string) => (['awarded', 'reporting'].includes(stage) ? 'bg-emerald-50 text-emerald-700' : ['applied', 'submitted', 'under_review'].includes(stage) ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700');
+/** Pipeline tint: slate while discovering, blue while applying, green once awarded. Closed and declined stay neutral. */
+export const stageTone = (stage: string) => (['declined', 'closed', 'closed_out'].includes(stage) ? 'bg-slate-100 text-slate-700' : grantView(stage) === 'awarded' ? 'bg-emerald-50 text-emerald-700' : grantView(stage) === 'applying' ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-700');
+/** Next-date colour on the Grants list: red when overdue, blue inside a week, muted after. */
+export const nextDateTone = (date: string | null | undefined) => { const days = daysFromNow(date); return days == null ? 'text-slate-500' : days < 0 ? 'font-semibold text-rose-600' : days <= 7 ? 'font-semibold text-[#78abff]' : 'text-slate-500'; };
 export const SOURCES = ['Research / search', 'Referral', 'Board member', 'Staff connection', 'Funder outreach', 'Event / conference', 'Newsletter / listing', 'Previous funder', 'Other'];
 export const money = (value: unknown) => formatMoney(value, 'USD', 0);
 export const csvEscape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
