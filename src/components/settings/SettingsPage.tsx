@@ -179,12 +179,7 @@ export const SettingsPage: React.FC = () => {
             {section === 'appearance' && (
               <section className={card}>
                 <h2 className="text-lg font-bold text-slate-900">Appearance</h2>
-                <p className="mt-3 text-sm text-slate-500">Choose a light or dark workspace. Flown blue highlights actions and keyboard focus in both.</p>
-                <div className="mt-3 flex gap-2">{(['light', 'dark'] as const).map((theme) => <button key={theme} type="button" aria-pressed={draft.theme === theme} onClick={() => update('theme', theme)} className={`min-h-11 rounded-lg px-4 text-sm capitalize ${draft.theme === theme ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-800'}`}>{theme}</button>)}</div>
-                <div className="mt-4 rounded-lg bg-slate-50 p-4">
-                  <p className="font-semibold text-slate-900">Flown Operations</p>
-                  <p className="mt-1 text-sm text-brand-600">People, products, and systems in one place.</p>
-                </div>
+                <p className="mt-3 text-sm text-slate-500">Flown Ops uses one dark "blue hour" theme. Flown blue marks actions, where you are, and keyboard focus.</p>
                 <h3 className="mt-6 text-xs font-bold uppercase tracking-wide text-slate-400">Text size</h3>
                 <div className="mt-2 inline-flex rounded-xl border border-slate-200 p-0.5">
                   {(['small', 'default', 'large'] as const).map((size) => (

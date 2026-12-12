@@ -259,7 +259,7 @@ const mapWorkspaceSettings = (row: { preferences?: unknown }): WorkspaceSettings
 
   return {
     ...DEFAULT_WORKSPACE_SETTINGS,
-    theme: preferences.theme === 'light' ? 'light' : 'dark',
+    theme: 'dark',
     accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
     microphoneDeviceId: typeof preferences.microphoneDeviceId === 'string' ? preferences.microphoneDeviceId : '',
     cameraDeviceId: typeof preferences.cameraDeviceId === 'string' ? preferences.cameraDeviceId : '',
@@ -927,7 +927,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
   const saveWorkspaceSettings = async (requested: WorkspaceSettings) => {
     const settings: WorkspaceSettings = {
       ...requested,
-      theme: requested.theme === 'light' ? 'light' : 'dark',
+      theme: 'dark',
       accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
     };
     const { data, error } = await supabase
