@@ -8,7 +8,8 @@ import { field } from '../work/EntityPanels';
 import { GrantImport } from './GrantImport';
 import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, cashText, stageLabel, typeLabel, nextGrantDate, nextDateTone, overdueText, stageTone, grantView, type GrantView } from './grantShared';
 import { sumKnownAmounts } from '../../lib/amounts';
-import { EmptyState } from '../common/Feedback';
+import { EmptyState, TableSkeleton } from '../common/Feedback';
+import { TabIndicator } from '../common/TabIndicator';
 import { FunderMark } from './FunderMark';
 import { shortDate } from '../../lib/dates';
 import { GrantGapFiller } from './GrantGapFiller';
@@ -84,16 +85,16 @@ export const GrantsPage: React.FC = () => {
       </header>
       <div className="workspace-page-body mx-auto w-full max-w-7xl space-y-5">
         {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</p>}
-        <nav aria-label="Grant views" className="flex gap-1 overflow-x-auto border-b border-slate-200">
+        <nav aria-label="Grant views" className="flown-tabbar relative flex gap-1 overflow-x-auto border-b border-slate-200">
           {(['all', 'discover', 'applying', 'awarded'] as const).map((tab) => <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined} onClick={() => { setView(tab); setStage('all'); const url = new URL(window.location.href); url.searchParams.set('view', tab); window.history.replaceState({}, '', url); }} className={`min-h-11 shrink-0 px-3 text-sm capitalize sm:px-4 ${view === tab ? 'border-b-2 border-brand-600 font-semibold text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>{tab} <span className="tabular-nums text-slate-500">{loading ? '' : tab === 'all' ? grants.length : grants.filter((grant) => grantView(grant.stage) === tab).length}</span></button>)}
-        </nav>
+        <TabIndicator activeKey={view} /></nav>
         {view === 'awarded' && !loading && !error && <p className="text-sm text-slate-700">Awarded cash: <strong>{awardedCash.total != null ? money(awardedCash.total) : `${money(awardedCash.knownTotal)} recorded`}</strong>{awardedCash.unknownCount > 0 && <span> · {awardedCash.unknownCount} {awardedCash.unknownCount === 1 ? 'amount' : 'amounts'} not recorded</span>}</p>}
         <div className="workspace-toolbar flex flex-wrap items-center gap-3">
           <div className="relative min-w-[180px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input aria-label="Search grants" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search grants" className={`${field} workspace-control pl-9`} /></div>
           <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="all">All statuses</option>{GRANT_STAGES.filter(([value]) => view === 'all' || grantView(value) === view).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
         </div>
         {!loading && !error && <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'grant' : 'grants'}</p>}
-        {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : error ? <button type="button" onClick={() => void load()} className="text-sm text-brand-700">Retry loading grants</button> : shown.length ? (
+        {loading ? <TableSkeleton /> : error ? <button type="button" onClick={() => void load()} className="text-sm text-brand-700">Retry loading grants</button> : shown.length ? (
           <div className="flown-list overflow-clip rounded-xl border border-slate-200 bg-white">
             <div className="flown-list-head sticky top-0 z-10 hidden grid-cols-[minmax(0,2fr)_130px_100px_minmax(0,1fr)_110px_minmax(0,1.5fr)] gap-4 border-b border-slate-200 bg-white px-4 py-3 text-sm text-slate-500 lg:grid"><span>Grant / funder</span><span>Status</span><span className="text-right">Cash amount</span><span>In-kind</span><span>Next date</span><span>Next action</span></div>
             <ul className="divide-y divide-slate-100">{shown.map((grant) => (

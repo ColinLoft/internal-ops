@@ -6,7 +6,7 @@ export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) =
 );
 
 export const TableSkeleton: React.FC<{ rows?: number }> = ({ rows = 5 }) => (
-  <div role="status" aria-label="Loading" className="space-y-2 rounded-xl bg-black p-3">
+  <div role="status" aria-label="Loading" className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
     {Array.from({ length: rows }, (_, index) => <Skeleton key={index} className="h-8 w-full" />)}
   </div>
 );

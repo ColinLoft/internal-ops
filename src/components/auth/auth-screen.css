@@ -114,14 +114,17 @@
   margin-top: 20px;
   border: 0;
   border-radius: 6px;
-  background: #f5f5f5;
-  color: #151515;
+  background: linear-gradient(135deg, #5695fa 0%, #2569f5 100%);
+  color: #ffffff;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
+  box-shadow: 0 4px 18px rgb(37 105 245 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.22);
+  transition: filter 0.14s ease, box-shadow 0.14s ease;
 }
 
 .auth-submit:hover:not(:disabled) {
-  background: #ffe2b8;
+  filter: brightness(1.08);
+  box-shadow: 0 6px 22px rgb(37 105 245 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.22);
 }
 
 .auth-submit:disabled,

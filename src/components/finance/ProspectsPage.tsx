@@ -6,7 +6,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { card, field } from '../work/EntityPanels';
 import { GRANT_TYPES, SOURCES, askGrantAi, daysFromNow, dueTone, goTo, money } from './grantShared';
-import { EmptyState } from '../common/Feedback';
+import { EmptyState, TableSkeleton } from '../common/Feedback';
 import { useConfirm } from '../common/useConfirm';
 
 type Prospect = {
@@ -59,7 +59,7 @@ export const ProspectsPage: React.FC = () => {
           <div className="w-52"><CustomSelect value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Opportunity status" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="open">Open opportunities</option><option value="all">All opportunities</option>{STATUSES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
         </div>
         <p className="text-xs text-slate-500">{shown.length} {shown.length === 1 ? 'opportunity' : 'opportunities'}</p>
-        {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : shown.length ? (
+        {loading ? <TableSkeleton /> : shown.length ? (
           <div className="space-y-3">{shown.map((row) => (
             <button type="button" key={row.id} onClick={() => setOpen(row)} className={`${card} grid w-full gap-3 text-left hover:border-brand-400 sm:grid-cols-[minmax(0,1fr)_auto]`}>
               <div><div className="flex items-start gap-3"><h3 className="text-sm font-bold text-slate-900">{row.name}</h3>{row.fit_score != null && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${scoreTone(row.fit_score)}`}>{row.fit_score}% fit</span>}</div>

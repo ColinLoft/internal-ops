@@ -1,4 +1,5 @@
 import { userFacingError } from '../../lib/userFacingError';
+import { TableSkeleton } from '../common/Feedback';
 import { CustomSelect } from "../common/CustomSelect";
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, Download, UserPlus, X } from 'lucide-react';
@@ -65,7 +66,7 @@ const ReviewQueue: React.FC = () => {
           <Dropdown<Filter> value={filter} onChange={setFilter} ariaLabel="Filter reviews" className="min-w-36" options={[{ id: 'open', label: 'Open reviews' }, { id: 'decided', label: 'Decided' }, { id: 'all', label: 'All reviews' }]} />
           <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((value) => !value)} className={`workspace-control inline-flex items-center gap-2 border px-3 text-sm font-medium ${mineOnly ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}><UserPlus className="h-4 w-4" />Waiting for me{awaiting > 0 && <span className="tabular-nums">{awaiting}</span>}</button>
         </div>
-        {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : (
+        {loading ? <TableSkeleton /> : (
           <div className="space-y-2">
             {shown.map((review) => {
               const parent = project(review.project_id);

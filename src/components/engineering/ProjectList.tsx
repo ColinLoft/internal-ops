@@ -1,4 +1,5 @@
 import { userFacingError } from '../../lib/userFacingError';
+import { TableSkeleton } from '../common/Feedback';
 import { CustomSelect } from "../common/CustomSelect";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
@@ -63,7 +64,7 @@ export const ProjectList: React.FC<{ discipline: Discipline | 'all' }> = ({ disc
           <div className="relative min-w-0 flex-1 sm:max-w-xs"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search projects" className={`${inputClass} pl-9`} /></div>
           <Dropdown value={status} onChange={setStatus} ariaLabel="Filter by status" className="min-w-40" options={[{ id: 'all', label: 'All statuses' }, ...Object.entries(PROJECT_STATUS).map(([id, label]) => ({ id, label }))]} />
         </div>
-        {loading ? <p className="py-10 text-center text-xs text-slate-400">Loading…</p> : shown.length ? (
+        {loading ? <TableSkeleton /> : shown.length ? (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {shown.map((project) => {
               const { done, total } = progress(project);

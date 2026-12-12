@@ -300,7 +300,7 @@ html[data-theme='dark'] #root [class~='bg-slate-100/50'] {
 }
 
 /* Page canvases stay on the ground colour; nested cards retain their raised surface tokens. */
-html[data-theme='dark'] #root main,
+html[data-theme='dark'] #root main:not(.auth-screen),
 html[data-theme='dark'] #root [data-workspace-content] > :is(div, main, section),
 html[data-theme='dark'] #root [data-workspace-content] > :is(div, main, section) > header,
 html[data-theme='dark'] #root main > header,
@@ -733,7 +733,7 @@ html[data-theme='dark'] #root .flown-stat span:last-child { color: rgb(210 217 2
 /* Lists people read: row hover tint, header stays put while scrolling. */
 #root .flown-row { transition: background-color var(--motion-quick) ease, transform var(--motion-quick) var(--motion-ease); }
 html[data-theme='dark'] #root .flown-row:hover { background-color: var(--row-hover); }
-@media (hover: hover) { #root .flown-row:hover { transform: translateX(3px); } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { html:not([data-motion='reduced']) #root .flown-row:hover { transform: translateX(3px); } }
 html[data-theme='dark'] #root .flown-list-head { background-color: var(--surface-raised); }
 html[data-theme='dark'] #root .flown-row [class~='bg-slate-100'] { background-color: var(--surface-hover); }
 
@@ -812,6 +812,20 @@ html[data-theme='dark'] #root main h1:is([class~='text-xl'], [class~='text-2xl']
 @keyframes flown-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes flown-skeleton-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
 @media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduced']) #root main :is(.flown-list, .flown-empty, [role='status']) { animation: flown-rise var(--motion-enter) var(--motion-ease) 60ms both; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(-n+12) { animation: flown-rise var(--motion-enter) var(--motion-ease) both; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(2) { animation-delay: 30ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(3) { animation-delay: 60ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(4) { animation-delay: 90ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(5) { animation-delay: 120ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(6) { animation-delay: 150ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(7) { animation-delay: 180ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(8) { animation-delay: 210ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(9) { animation-delay: 240ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(10) { animation-delay: 270ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(11) { animation-delay: 300ms; }
+  html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(12) { animation-delay: 330ms; }
+  html:not([data-motion='reduced']) #root .flown-tab-indicator { transition: transform var(--motion-enter) var(--motion-ease); }
   html:not([data-motion='reduced']) #root main :is(section, .flown-stat) { animation: flown-rise var(--motion-enter) var(--motion-ease) both; }
   html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(2) { animation-delay: 30ms; }
   html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(3) { animation-delay: 60ms; }
@@ -822,6 +836,10 @@ html[data-theme='dark'] #root main h1:is([class~='text-xl'], [class~='text-2xl']
 }
 #root .flown-skeleton { background-image: linear-gradient(100deg, transparent 30%, rgb(86 149 250 / 0.06) 50%, transparent 70%); background-size: 200% 100%; }
 #root [role='tab'] { transition: background-color var(--motion-enter) var(--motion-ease), color var(--motion-quick) ease, box-shadow var(--motion-enter) var(--motion-ease); }
+
+/* Tab bars with a sliding underline: the indicator replaces each tab's own border. */
+#root .flown-tab-indicator { position: absolute; left: 0; bottom: 0; width: 1px; height: 2px; transform-origin: left center; background-color: #5695fa; pointer-events: none; }
+html[data-theme='dark'] #root .flown-tabbar > [aria-current='page'] { border-bottom-color: transparent; }
 
 /* Task cards: a 3px left edge in the status colour. */
 #root .flown-task-card { border-left-width: 3px; border-left-color: rgb(148 163 184 / 0.7); }
