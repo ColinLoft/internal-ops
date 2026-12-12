@@ -94,7 +94,7 @@ export const GrantsPage: React.FC = () => {
             <ul className="divide-y divide-slate-100">{shown.map((grant) => (
               <li key={grant.id} className="flown-row grid grid-cols-[minmax(124px,1fr)_minmax(0,2fr)] items-center gap-3 p-4 hover:bg-slate-50 lg:grid-cols-[minmax(0,2fr)_130px_100px_minmax(0,1fr)_110px_minmax(0,1.5fr)] lg:gap-4">
                 <a href={`/company/grants/${grant.id}`} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); goTo(`/company/grants/${grant.id}`); } }} className="col-span-2 flex min-w-0 items-center gap-3 rounded text-sm text-slate-900 hover:text-brand-600 focus-visible:outline focus-visible:outline-2 lg:col-span-1">
-                  <FunderMark name={grant.funder_name || grant.name} logoUrl={grant.logo_url} />
+                  <FunderMark name={grant.funder_name || grant.name} logoUrl={grant.logo_url} domain={grant.funder_domain} />
                   <span className="min-w-0"><span className="block font-semibold">{grant.name}</span><span className="mt-1 block text-sm text-slate-500">{grant.funder_name || 'No funder'}</span></span>
                 </a>
                 <CustomSelect aria-label={`Status for ${grant.name}`} value={grant.stage} disabled={updating === grant.id} onChange={(event) => void changeStage(grant.id, event.target.value)} className={`min-h-9 w-full rounded-full px-3 text-sm font-semibold ${stageTone(grant.stage)}`}>

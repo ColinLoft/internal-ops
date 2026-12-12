@@ -10,6 +10,7 @@ export type Grant = {
   project_id: string | null; grant_type: string; created_at: string; updated_at: string;
   next_action: string | null;
   logo_url?: string | null;
+  funder_domain?: string | null;
 };
 
 export const nextGrantDate = (grant: Pick<Grant, 'stage' | 'next_follow_up_at' | 'decision_due_at' | 'term_end'>) => {
