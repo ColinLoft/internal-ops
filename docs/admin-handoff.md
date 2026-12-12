@@ -1,0 +1,62 @@
+# Flown Ops admin handoff
+
+This page is for whoever looks after ops.flown.org when Colin is away. Production runs on the Supabase project
+`rquiihdtxelqkgnzisek` (Season Report Internal Ops). The frontend is the Vite app in this repository, served as a
+single-page app (`vercel.json`).
+
+## People
+
+- **Invite:** go to Settings, then Administration, then Add staff member. The person gets an email, sets a password
+  and lands on Home. Only admins see Administration, Test data and Slack reminders.
+- **Check the invite worked:** with the new person signed in, open Home, Grants and Tasks, then create and finish
+  one task. They should not see Administration.
+- **Remove:** go to Settings, then Administration, and use Suspend (reversible) or Remove (permanent). The app will
+  not let you suspend yourself or the last active admin.
+- **Slack mentions:** add the person's Slack member ID under Settings, then Slack reminders.
+
+## Jobs that run on their own (pg_cron)
+
+| Job | When | What it does |
+| --- | --- | --- |
+| `flown-daily-housekeeping` | daily | Empties trash older than 30 days and expires lapsed gates |
+| `flown-nightly-check` | nightly | Writes record counts to Backup status |
+| `flown-slack-reminders` | 15:00 UTC (7:00 Pacific) | Posts overdue grant follow-ups and due tasks to Slack |
+
+If Slack goes quiet, open Settings, then Slack reminders. It shows whether a webhook is set and what Slack answered
+last time. "Send today’s reminders now" proves delivery on demand.
+
+## Rules the database enforces
+
+- A buy request or purchase over $250, or one with no amount, needs approval from someone other than the requester.
+  The amount is set in `flown_purchase_approval_threshold()`.
+- Test data is flagged `is_test` and hidden from everyone. Archive it from Settings, then Test data. Archiving never
+  deletes anything.
+
+## Backups and restore
+
+- **Today:** in Library, Export everything downloads a ZIP of the records and files. Files over the cap are listed
+  but not included. Library, then Backup status, logs each export and each nightly count.
+- **Gap:** the Supabase organization is on the free plan, which keeps no restorable daily backups. Until the plan is
+  upgraded (Pro adds daily backups), the ZIP is the only copy. Take one every week and store it in the team drive.
+- **Restore drill:** after upgrading, restore the latest backup from the Supabase dashboard (Database, then
+  Backups). Then sign in and check the grant and task counts against Backup status. Last successful drill:
+  _not yet done_.
+
+## Deploying
+
+1. Run `npm run check`. Types, lint, tests and the build must all pass.
+2. Database changes go in `supabase/migrations/`. Apply them before deploying the frontend that needs them.
+3. After every deploy, spend two minutes checking on a phone and a laptop:
+   - **Home** opens on Needs attention. Each item says what happened, who is handling it and what is next.
+   - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
+   - **Tasks** loads, and the discipline filter narrows the list. Open one task.
+4. If any of the three fails, redeploy the previous build and write down what broke.
+
+## What lives outside the app
+
+- **Slack:** conversation and reminders
+- **Hack Club:** money
+- **Google Drive or Dropbox:** CAD, imagery, footage and any large file
+- **GitHub:** code
+- **Onshape:** CAD
+- **One shared password manager:** team logins

@@ -9,8 +9,9 @@ import { sounds } from '../../lib/sound';
 import { AdminPage } from '../admin/AdminPage';
 import { OutlookSettings } from './OutlookSettings';
 import { TestDataPage } from './TestDataPage';
+import { SlackRemindersPage } from './SlackRemindersPage';
 
-type Section = 'profile' | 'general' | 'appearance' | 'notifications' | 'calls' | 'ai' | 'security' | 'privacy' | 'admin' | 'email' | 'test-data';
+type Section = 'profile' | 'general' | 'appearance' | 'notifications' | 'calls' | 'ai' | 'security' | 'privacy' | 'admin' | 'email' | 'slack' | 'test-data';
 
 const card = 'rounded-xl border border-slate-200 bg-white p-5';
 const input = 'w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-brand-500';
@@ -109,12 +110,13 @@ export const SettingsPage: React.FC = () => {
     { id: 'privacy', label: 'Privacy & data', icon: Download },
     ...(isAdmin ? [{ id: 'admin' as Section, label: 'Administration', icon: Users }] : []),
     ...(isAdmin ? [{ id: 'email' as Section, label: 'Email', icon: SlidersHorizontal }] : []),
+    ...(isAdmin ? [{ id: 'slack' as Section, label: 'Slack reminders', icon: Bell }] : []),
     ...(isAdmin ? [{ id: 'test-data' as Section, label: 'Test data', icon: ShieldCheck }] : []),
   ];
 
   const audioInputs = devices.filter((device) => device.kind === 'audioinput');
   const videoInputs = devices.filter((device) => device.kind === 'videoinput');
-  const prefsSection = section !== 'profile' && section !== 'security' && section !== 'privacy' && section !== 'admin' && section !== 'email' && section !== 'test-data';
+  const prefsSection = section !== 'profile' && section !== 'security' && section !== 'privacy' && section !== 'admin' && section !== 'email' && section !== 'slack' && section !== 'test-data';
 
   return (
     <main data-onboarding-target="settings-workspace" className="flex-1 overflow-y-auto">
@@ -133,6 +135,7 @@ export const SettingsPage: React.FC = () => {
           </nav>
 
           <div className="min-w-0 flex-1 space-y-4">
+            {section === 'slack' && isAdmin && <SlackRemindersPage />}
             {section === 'test-data' && isAdmin && <TestDataPage />}
             {section === 'email' && isAdmin && <OutlookSettings />}
             {section === 'profile' && (
