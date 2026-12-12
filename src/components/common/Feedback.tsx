@@ -2,7 +2,7 @@ import React from 'react';
 import { ArrowUpRight } from 'lucide-react';
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
-  <div aria-hidden className={`animate-pulse motion-reduce:animate-none rounded-md bg-white/10 ${className}`} />
+  <div aria-hidden className={`flown-skeleton rounded-md bg-white/10 ${className}`} />
 );
 
 export const TableSkeleton: React.FC<{ rows?: number }> = ({ rows = 5 }) => (

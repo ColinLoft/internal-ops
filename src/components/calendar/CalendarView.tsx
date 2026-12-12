@@ -169,7 +169,7 @@ export const CalendarView: React.FC = () => {
           return (
             <div
               key={idx}
-              className={`min-h-[96px] p-2 border-r border-b border-slate-200/80 flex flex-col justify-between transition-colors ${
+              className={`min-h-[96px] p-2 border-r border-b border-slate-200/80 flex flex-col justify-between transition-colors ${isToday ? 'flown-cal-today ' : ''}${
                 cell.isCurrentMonth ? 'bg-white/60 hover:bg-white' : 'bg-slate-50/50 text-slate-400'
               }`}
             >
@@ -197,8 +197,8 @@ export const CalendarView: React.FC = () => {
                       type="button"
                       key={evt.id}
                       onClick={() => setSelectedEvent(evt)}
-                      style={{ backgroundColor: `${group.color}1F`, borderColor: `${group.color}66` }}
-                      className="w-full px-2 py-1 rounded-lg text-xs font-semibold flex items-center justify-between gap-1 border text-left text-slate-800 hover:brightness-95"
+                      style={{ backgroundColor: `${group.color}1F`, borderColor: `${group.color}66`, borderLeftColor: group.color }}
+                      className="w-full px-2 py-1 rounded-lg border-l-[3px] text-xs font-semibold flex items-center justify-between gap-1 border text-left text-slate-800 hover:brightness-95"
                     >
                       <span className="flex items-center gap-1 min-w-0">
                         <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />

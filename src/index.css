@@ -807,3 +807,30 @@ html[data-theme='dark'] #root main h1:is([class~='text-xl'], [class~='text-2xl']
   main, [role='tabpanel'] { overscroll-behavior: contain; }
   .overflow-x-auto { -webkit-overflow-scrolling: touch; }
 }
+
+/* Blue hour 6: finishing motion and edges. */
+@keyframes flown-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes flown-skeleton-sweep { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduced']) #root main :is(section, .flown-stat) { animation: flown-rise var(--motion-enter) var(--motion-ease) both; }
+  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(2) { animation-delay: 30ms; }
+  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(3) { animation-delay: 60ms; }
+  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(4) { animation-delay: 90ms; }
+  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(5) { animation-delay: 120ms; }
+  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(n+6) { animation-delay: 150ms; }
+  html:not([data-motion='reduced']) #root .flown-skeleton { animation: flown-skeleton-sweep 1.6s linear infinite; }
+}
+#root .flown-skeleton { background-image: linear-gradient(100deg, transparent 30%, rgb(86 149 250 / 0.06) 50%, transparent 70%); background-size: 200% 100%; }
+#root [role='tab'] { transition: background-color var(--motion-enter) var(--motion-ease), color var(--motion-quick) ease, box-shadow var(--motion-enter) var(--motion-ease); }
+
+/* Task cards: a 3px left edge in the status colour. */
+#root .flown-task-card { border-left-width: 3px; border-left-color: rgb(148 163 184 / 0.7); }
+#root .flown-task-card[data-status='in_progress'] { border-left-color: #5695fa; }
+#root .flown-task-card[data-status='blocked'] { border-left-color: #f87171; }
+#root .flown-task-card[data-status='completed'] { border-left-color: rgb(52 211 153 / 0.5); }
+
+/* Active filter: blue tint, with an x to clear. */
+html[data-theme='dark'] #root .flown-filter-active { background-color: var(--active); border-color: #5695fa; color: var(--link); }
+
+/* Calendar: today gets a soft blue tint behind its blue dot. */
+html[data-theme='dark'] #root .flown-cal-today { background-color: rgb(86 149 250 / 0.08); box-shadow: inset 0 2px 0 #5695fa; }
