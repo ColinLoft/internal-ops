@@ -33,7 +33,7 @@ interface EmptyStateProps {
 export const EmptyState: React.FC<EmptyStateProps> = ({ icon: Icon, title, text, action, onClick, secondary, compact, large }) => (
   <div className={`flown-empty flex flex-col items-center justify-center rounded-xl bg-slate-50 text-center ${large ? 'is-large gap-2 px-6 py-10' : compact ? 'gap-1 p-3' : 'gap-2 px-6 py-8'}`}>
     <span aria-hidden className={`flown-beacon ${large ? 'h-[190px] w-[190px]' : compact ? 'h-[72px] w-[72px]' : 'h-[120px] w-[120px]'}`}>
-      <img src="/brand/beacon-disc.jpg" alt="" width={480} height={480} loading="lazy" decoding="async" />
+      <img src="/brand/beacon-disc.png" alt="" width={480} height={480} loading="lazy" decoding="async" />
       {Icon && <Icon className={large ? 'h-7 w-7' : compact ? 'h-4 w-4' : 'h-5 w-5'} />}
     </span>
     {title && <p className={`font-semibold text-slate-800 ${large ? 'text-base' : 'text-sm'}`}>{title}</p>}

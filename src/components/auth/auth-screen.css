@@ -6,7 +6,7 @@
   grid-template-columns: minmax(380px, 42%) 1fr;
   gap: 12px;
   padding: 12px;
-  background: linear-gradient(90deg, rgb(11 14 20 / 0.92) 0%, rgb(11 14 20 / 0.55) 42%, rgb(11 14 20 / 0) 70%), #0b0e14 url('/brand/signin-mesh.jpg') center / cover no-repeat;
+  background: linear-gradient(90deg, rgb(11 14 20 / 0.92) 0%, rgb(11 14 20 / 0.55) 42%, rgb(11 14 20 / 0) 70%), #0b0e14 url('/brand/signin-mesh.png') center / cover no-repeat;
   color: #f2f5fb;
   color-scheme: dark;
 }

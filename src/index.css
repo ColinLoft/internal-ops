@@ -695,7 +695,7 @@ html[data-theme='dark'] #root .flown-hero {
   background-color: var(--surface-raised);
   background-image:
     linear-gradient(90deg, rgb(11 14 20 / 0.94) 0%, rgb(11 14 20 / 0.78) 45%, rgb(11 14 20 / 0.40) 100%),
-    url('/brand/hero-mesh.jpg');
+    url('/brand/hero-mesh.png');
   background-size: cover;
   background-position: right top;
 }
@@ -740,7 +740,7 @@ html[data-theme='dark'] #root .flown-row [class~='bg-slate-100'] { background-co
 /* Empty states: a soft tinted panel with one line and one action. */
 html[data-theme='dark'] #root .flown-empty { background-color: var(--surface-tint); color: var(--text-body); }
 #root .flown-beacon { position: relative; display: grid; place-items: center; flex-shrink: 0; color: var(--link); }
-#root .flown-beacon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; mix-blend-mode: screen; pointer-events: none; }
+#root .flown-beacon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 #root .flown-beacon svg { position: relative; }
 #root .flown-empty.is-large {
   min-height: 420px;
