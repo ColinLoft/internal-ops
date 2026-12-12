@@ -6,10 +6,11 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { field } from '../work/EntityPanels';
 import { GrantImport } from './GrantImport';
-import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, stageLabel, typeLabel, nextGrantDate, nextDateTone, overdueText, stageTone, grantView, type GrantView } from './grantShared';
+import { GRANT_STAGES, GRANT_TYPES, Grant, SOURCES, downloadCsv, goTo, money, cashText, stageLabel, typeLabel, nextGrantDate, nextDateTone, overdueText, stageTone, grantView, type GrantView } from './grantShared';
 import { sumKnownAmounts } from '../../lib/amounts';
 import { EmptyState } from '../common/Feedback';
 import { FunderMark } from './FunderMark';
+import { shortDate } from '../../lib/dates';
 
 type Template = { id: string; title: string; description: string | null; days_after_award: number; priority: string; assign_to: string; enabled: boolean; position: number };
 
@@ -81,7 +82,7 @@ export const GrantsPage: React.FC = () => {
         <nav aria-label="Grant views" className="flex gap-1 overflow-x-auto border-b border-slate-200">
           {(['all', 'discover', 'applying', 'awarded'] as const).map((tab) => <button key={tab} type="button" aria-current={view === tab ? 'page' : undefined} onClick={() => { setView(tab); setStage('all'); const url = new URL(window.location.href); url.searchParams.set('view', tab); window.history.replaceState({}, '', url); }} className={`min-h-11 shrink-0 px-3 text-sm capitalize sm:px-4 ${view === tab ? 'border-b-2 border-brand-600 font-semibold text-slate-900' : 'text-slate-600 hover:text-slate-900'}`}>{tab} <span className="tabular-nums text-slate-500">{loading ? '' : tab === 'all' ? grants.length : grants.filter((grant) => grantView(grant.stage) === tab).length}</span></button>)}
         </nav>
-        {view === 'awarded' && !loading && !error && <p className="text-sm text-slate-700">Awarded cash: <strong>{money(awardedCash.total)}</strong>{awardedCash.unknownCount > 0 && <span> · {awardedCash.unknownCount} award amounts unknown{awardedCash.knownCount > 0 ? ` · ${money(awardedCash.knownTotal)} known subtotal` : ''}</span>}</p>}
+        {view === 'awarded' && !loading && !error && <p className="text-sm text-slate-700">Awarded cash: <strong>{awardedCash.total != null ? money(awardedCash.total) : `${money(awardedCash.knownTotal)} recorded`}</strong>{awardedCash.unknownCount > 0 && <span> · {awardedCash.unknownCount} {awardedCash.unknownCount === 1 ? 'amount' : 'amounts'} not recorded</span>}</p>}
         <div className="workspace-toolbar flex flex-wrap items-center gap-3">
           <div className="relative min-w-[180px] flex-1 sm:max-w-sm"><Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><input aria-label="Search grants" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search grants" className={`${field} workspace-control pl-9`} /></div>
           <div className="w-44"><CustomSelect value={stage} onChange={(event) => setStage(event.target.value)} aria-label="Filter by stage" className="workspace-control rounded-lg border border-slate-200 bg-white px-3 text-sm"><option value="all">All statuses</option>{GRANT_STAGES.filter(([value]) => view === 'all' || grantView(value) === view).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</CustomSelect></div>
@@ -100,9 +101,9 @@ export const GrantsPage: React.FC = () => {
                   {!GRANT_STAGES.some(([value]) => value === grant.stage) && <option value={grant.stage}>{stageLabel(grant.stage)}</option>}
                   {GRANT_STAGES.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
                 </CustomSelect>
-                <p className="text-right text-sm tabular-nums text-slate-900"><span className="sr-only lg:hidden">Cash amount </span>{grant.grant_type === 'product' ? 'Not applicable' : money(grantView(grant.stage) === 'awarded' ? grant.amount_awarded : grant.amount_requested)}</p>
-                <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">In-kind </span>{grant.grant_type === 'money' ? '—' : (grantView(grant.stage) === 'awarded' ? grant.in_kind_awarded : grant.in_kind_requested) || 'Unknown'}</p>
-                <p className={`text-sm tabular-nums ${nextDateTone(nextGrantDate(grant))}`}><span className="sr-only lg:hidden">Next date </span>{nextGrantDate(grant) ? new Date(`${nextGrantDate(grant)}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}{overdueText(nextGrantDate(grant)) && <span className="block">{overdueText(nextGrantDate(grant))}</span>}</p>
+                <p className="text-right text-sm tabular-nums text-slate-900"><span className="sr-only lg:hidden">Cash amount </span>{grant.grant_type === 'product' ? 'Not applicable' : cashText(grantView(grant.stage) === 'awarded' ? grant.amount_awarded : grant.amount_requested)}</p>
+                <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">In-kind </span>{grant.grant_type === 'money' ? '—' : (grantView(grant.stage) === 'awarded' ? grant.in_kind_awarded : grant.in_kind_requested) || 'Not recorded'}</p>
+                <p className={`text-sm tabular-nums ${nextDateTone(nextGrantDate(grant))}`}><span className="sr-only lg:hidden">Next date </span>{nextGrantDate(grant) ? shortDate(nextGrantDate(grant)) : '—'}{overdueText(nextGrantDate(grant)) && <span className="block">{overdueText(nextGrantDate(grant))}</span>}</p>
                 <p className="break-words text-sm text-slate-700"><span className="sr-only lg:hidden">Next action </span>{grant.next_action || '—'}</p>
               </li>
             ))}</ul>

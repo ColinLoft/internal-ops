@@ -5,6 +5,7 @@ import { ArrowLeft, ExternalLink, Link2, Mail, Plus, Search, Trash2 } from 'luci
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { celebrateMilestone } from '../../lib/milestones';
+import { dateWithRelative, shortDate } from '../../lib/dates';
 import { AttachmentsPanel, CommentsPanel, LinksPanel, card, field, formatDateTime, logActivity } from '../work/EntityPanels';
 import { RichNotes } from '../work/RichNotes';
 import { AiTab, FunderPicker, PeopleTab, RequirementsTab } from './GrantExtras';
@@ -130,7 +131,7 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
           ['Follow-up', grant.next_follow_up_at],
           ['Decision expected', ['applied', 'submitted', 'under_review'].includes(grant.stage) ? grant.decision_due_at : null],
           ['Term end', ['awarded', 'active', 'reporting'].includes(grant.stage) ? grant.term_end : null],
-        ].map(([name, date]) => (daysFromNow(date) ?? 0) < 0 && <p key={name} role="status" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-800">{name} overdue · {date}{name === 'Follow-up' && grant.next_action ? ` · ${grant.next_action}` : ''}</p>)}
+        ].map(([name, date]) => (daysFromNow(date) ?? 0) < 0 && <p key={name} role="status" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-800">{name} overdue · {dateWithRelative(date)}{name === 'Follow-up' && grant.next_action ? ` · ${grant.next_action}` : ''}</p>)}
 
         {tab === 'Overview' && (
           <section className={`${card} mb-4 space-y-4`}>
@@ -331,7 +332,7 @@ const MoneyTab: React.FC<{ grantId: string; payments: Payment[]; reports: Report
           const late = row.status === 'upcoming' && row.due_date && row.due_date < today;
           return (
             <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs">
-              <div><p className="font-semibold text-slate-800">{row.title}</p><p className={late ? 'font-semibold text-rose-600' : 'text-slate-500'}>{row.due_date ? `Due ${row.due_date}` : 'No due date'}{late ? ' · overdue' : ''}</p></div>
+              <div><p className="font-semibold text-slate-800">{row.title}</p><p className={late ? 'font-semibold text-rose-600' : 'text-slate-500'}>{row.due_date ? `Due ${dateWithRelative(row.due_date)}` : 'No due date'}{late ? ' · overdue' : ''}</p></div>
               <div className="flex items-center gap-2"><CustomSelect value={row.status} onChange={(event) => void run(supabase.from('grant_reports').update({ status: event.target.value, submitted_at: ['submitted', 'accepted'].includes(event.target.value) ? today : null }).eq('id', row.id))} aria-label="Report status" className="rounded-lg border border-slate-200 px-2 py-1 text-base md:text-xs"><option value="upcoming">Upcoming</option><option value="submitted">Submitted</option><option value="accepted">Accepted</option><option value="overdue">Overdue</option></CustomSelect><button type="button" aria-label="Delete report" onClick={() => void run(supabase.from('grant_reports').delete().eq('id', row.id))} className="text-slate-300 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button></div>
             </li>
           );
@@ -364,7 +365,7 @@ const TasksTab: React.FC<{ grant: Grant; tasks: GrantTask[]; currentUserId: stri
     <section className={`${card} space-y-2`}>
       <h3 className="text-sm font-bold text-slate-900">Follow-ups & award tasks</h3>
       <p className="text-xs text-slate-500">Tasks created automatically when the grant is awarded appear here and in each person's task list. Edit the default checklist from the Grants page settings.</p>
-      <ul className="space-y-1">{tasks.map((task) => <li key={task.id} className="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs"><input type="checkbox" checked={task.status === 'completed'} onChange={() => void toggle(task)} className="h-4 w-4" aria-label={`Complete ${task.title}`} /><button type="button" onClick={() => goTo(`/programs/task/${task.id}`)} className={`min-w-0 flex-1 truncate text-left font-semibold hover:text-brand-600 ${task.status === 'completed' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{task.title}</button><span className="shrink-0 text-slate-500">{userName(task.assignee_id)}{task.due_date ? ` · ${task.due_date}` : ''}</span></li>)}{!tasks.length && <li className="text-xs text-slate-400">No tasks yet.</li>}</ul>
+      <ul className="space-y-1">{tasks.map((task) => <li key={task.id} className="flex items-center gap-2 rounded-lg border border-slate-100 px-3 py-2 text-xs"><input type="checkbox" checked={task.status === 'completed'} onChange={() => void toggle(task)} className="h-4 w-4" aria-label={`Complete ${task.title}`} /><button type="button" onClick={() => goTo(`/programs/task/${task.id}`)} className={`min-w-0 flex-1 truncate text-left font-semibold hover:text-brand-600 ${task.status === 'completed' ? 'text-slate-400 line-through' : 'text-slate-800'}`}>{task.title}</button><span className="shrink-0 text-slate-500">{userName(task.assignee_id)}{task.due_date ? ` · ${shortDate(task.due_date)}` : ''}</span></li>)}{!tasks.length && <li className="text-xs text-slate-400">No tasks yet.</li>}</ul>
       <div className="flex flex-wrap gap-2"><input value={title} onChange={(event) => setTitle(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') void add(); }} placeholder="Add a follow-up task" className={`${field} min-w-0 flex-1`} /><input type="date" value={due} onChange={(event) => setDue(event.target.value)} className={`${field} w-auto`} aria-label="Due date" /><button type="button" onClick={() => void add()} className="rounded-lg bg-brand-600 px-3 text-xs font-bold text-white">Add</button></div>
     </section>
   );

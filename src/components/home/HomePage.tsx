@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabase';
 import { EmptyState, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
-import { buildAttention, type AttentionItem, type AttentionSources, type AttentionTone } from './needsAttention';
+import { buildAttention, type AttentionItem, type AttentionSources, type AttentionTone, attentionSummary } from './needsAttention';
 
 type MyTask = { id: string; title: string; status: string; priority: string; due_date: string | null; source: 'program' | 'operations' };
 type Activity = { id: string; entity_type: string; entity_id: string; action: string; detail: string | null; created_by: string | null; created_at: string; name?: string; path?: string };
@@ -174,7 +174,6 @@ export const HomePage: React.FC = () => {
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Someone';
-  const unknown = loading || sourceErrors.length > 0;
 
   const stats: { name: string; value: number | null; go: () => void; alert?: boolean }[] = [
     { name: 'Open tasks', value: taskCount, go: goTasks },
@@ -210,7 +209,7 @@ export const HomePage: React.FC = () => {
           <span className="w-10 shrink-0 rounded-md bg-brand-100 py-0.5 text-center text-[10px] font-bold uppercase leading-tight text-brand-700"><span className="block text-sm">{new Date(`${event.date}T12:00:00`).getDate()}</span>{new Date(`${event.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</span>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm text-slate-800">{event.title}</span><span className="block truncate text-xs text-slate-500"><Clock3 className="mr-1 inline h-3 w-3" />{formatTime(event.startTime)} · {event.location || 'Calendar meeting'}</span></span>
         </button>
-      )) : <EmptyState compact icon={CalendarDays} text="No upcoming meetings." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
+      )) : <EmptyState compact icon={CalendarDays} text="No upcoming events." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
       case 'deadlines': return !allDeadlines.length && sourceErrors.length ? <EmptyState compact icon={AlertTriangle} text="Deadlines could not be verified. See the loading errors." /> : allDeadlines.length ? allDeadlines.map((item) => {
         const late = item.date < today;
         const soon = !late && item.date <= weekEnd;
@@ -222,7 +221,7 @@ export const HomePage: React.FC = () => {
             {late && <span className="shrink-0 rounded bg-rose-50 px-1.5 py-px text-xs font-semibold text-rose-600">Overdue</span>}
           </button>
         );
-      }) : <EmptyState compact icon={Flag} text="No deadlines coming up." />;
+      }) : <EmptyState compact icon={Flag} text="No deadlines coming up." action="Open tasks" onClick={goTasks} />;
       case 'activity': return activity.length ? activity.map((item) => (
         <button key={item.id} type="button" onClick={() => { if (item.path) go(item.path); }} className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-50">
           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">{userName(item.created_by).slice(0, 1)}</span>
@@ -262,7 +261,7 @@ export const HomePage: React.FC = () => {
       <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
         <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {strip.map((stat) => <button key={stat.name} type="button" onClick={stat.go} className="flown-stat text-left">
-            <span className={`block text-[28px] font-bold leading-none tabular-nums ${stat.value == null ? 'text-slate-500' : stat.tone === 'alert' && stat.value > 0 ? 'is-alert' : stat.tone === 'brand' ? 'is-brand' : 'text-slate-900'}`}>{stat.value == null ? (loading ? '…' : 'Unknown') : stat.value}</span>
+            {loading ? <Skeleton className="h-7 w-10" /> : <span className={`block text-[28px] font-bold leading-none tabular-nums ${stat.value == null ? 'text-slate-500' : stat.tone === 'alert' && stat.value > 0 ? 'is-alert' : stat.tone === 'brand' ? 'is-brand' : 'text-slate-900'}`}>{stat.value == null ? 'Unknown' : stat.value}</span>}
             <span className="mt-2 block text-xs text-slate-600">{stat.name}</span>
           </button>)}
         </section>
@@ -271,7 +270,7 @@ export const HomePage: React.FC = () => {
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
               <h1 id="needs-attention-title" className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Needs attention</h1>
-              <p className="mt-1 text-base text-slate-700">{greeting}, {firstName}. {loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? `${urgent} need action now${attentionItems.length > urgent ? `, ${attentionItems.length - urgent} coming up in the next two weeks` : ''}.` : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+              <p className="mt-1 text-base text-slate-700">{greeting}, {firstName}. {loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
             </div>
           </header>
           {loading ? <div className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full" />)}</div> : attentionItems.length ? (
@@ -297,7 +296,7 @@ export const HomePage: React.FC = () => {
         {sourceErrors.map((error) => <p key={error} role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>)}
 
         <section aria-label="Key metrics" className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-slate-600">
-          {shownStats.map((stat) => <button key={stat.name} type="button" onClick={stat.go} className="min-h-11 text-left hover:text-slate-900 sm:min-h-0"><span className={`mr-1 font-semibold tabular-nums ${stat.alert && stat.value ? 'text-rose-700' : 'text-slate-900'}`}>{unknown && stat.value === null ? 'Unknown' : stat.value ?? 'Unknown'}</span>{stat.name}</button>)}
+          {loading ? [0, 1, 2].map((index) => <Skeleton key={index} className="h-4 w-28" />) : shownStats.map((stat) => <button key={stat.name} type="button" onClick={stat.go} className="min-h-11 text-left hover:text-slate-900 sm:min-h-0"><span className={`mr-1 font-semibold tabular-nums ${stat.alert && stat.value ? 'text-rose-700' : 'text-slate-900'}`}>{stat.value ?? 'Unknown'}</span>{stat.name}</button>)}
           {ticketCountError && <span className="text-xs text-slate-500">{ticketCountError}</span>}
           <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:min-h-0"><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
         </section>

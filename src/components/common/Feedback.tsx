@@ -37,7 +37,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({ icon: Icon, title, text,
       {Icon && <Icon className={large ? 'h-7 w-7' : compact ? 'h-4 w-4' : 'h-5 w-5'} />}
     </span>
     {title && <p className={`font-semibold text-slate-800 ${large ? 'text-base' : 'text-sm'}`}>{title}</p>}
-    <p className="max-w-sm text-sm text-slate-600">{text}</p>
+    <p className="max-w-sm text-sm text-slate-600 [text-wrap:balance]">{text}</p>
     {((action && onClick) || secondary) && <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
       {action && onClick && <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700">{action}<ArrowUpRight className="h-3.5 w-3.5" /></button>}
       {secondary && <button type="button" onClick={secondary.onClick} className={`flown-ghost inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 ${secondary.className || ''}`}>{secondary.label}</button>}

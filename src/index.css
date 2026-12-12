@@ -663,7 +663,7 @@ html[data-theme='dark'] #root :is(input:not([type='checkbox']):not([type='radio'
 }
 
 /* One accent: blue marks actions and "you are here" (current page, selected tab, pressed filter). */
-html[data-theme='dark'] #root :is([aria-current='page'], [role='tab'][aria-selected='true'], button[aria-pressed='true']) {
+html[data-theme='dark'] #root :is([aria-current='page'], [role='tab'][aria-selected='true'], button[aria-pressed='true'], aside button[aria-haspopup][aria-expanded='true']) {
   background-color: var(--active);
   color: var(--text-strong);
 }

@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildAttention } from './needsAttention';
+import { attentionSummary, buildAttention } from './needsAttention';
 
 const data = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown>[]>,
@@ -69,6 +69,14 @@ describe('Home needs attention', () => {
   });
 });
 
+describe('attentionSummary', () => {
+  it('counts items with correct plurals', () => {
+    expect(attentionSummary(1, 0)).toBe('1 item needs action now.');
+    expect(attentionSummary(2, 1)).toBe('2 items need action now, 1 item is coming up in the next two weeks.');
+    expect(attentionSummary(0, 3)).toBe('3 items are coming up in the next two weeks.');
+  });
+});
+
 describe('buildAttention', () => {
   it('ranks overdue and blocked before waiting and coming up, mine first within a tier', () => {
     const items = buildAttention({
@@ -82,7 +90,7 @@ describe('buildAttention', () => {
       tickets: [],
     }, '2026-12-11', 'me', (id) => (id === 'me' ? 'You' : id === 'lars' ? 'Lars' : null));
     expect(items.map((item) => item.title)).toEqual(['My overdue', 'Their overdue', 'Buy filament', 'Soon grant']);
-    expect(items[3]).toMatchObject({ happened: 'Decision expected Dec 15, in 4 days', next: 'Set a next action', owner: 'You' });
+    expect(items[3]).toMatchObject({ happened: 'Decision expected Dec 15 · in 4 days', next: 'Set a next action', owner: 'You' });
     expect(items[2]).toMatchObject({ happened: 'Lars asked yesterday', next: 'Approve or decline it' });
   });
 });

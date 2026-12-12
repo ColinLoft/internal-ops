@@ -421,7 +421,7 @@ export const CalendarView: React.FC = () => {
                 {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
               </h2>
               <p className="text-xs text-slate-500 font-medium">
-                Org Wide Calendar & Personal Calendar
+                Org-wide &amp; personal calendars
               </p>
             </div>
 

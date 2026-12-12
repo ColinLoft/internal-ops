@@ -44,7 +44,8 @@ describe('simple grant tracker', () => {
     window.history.replaceState({}, '', '/company/grants?view=awarded');
     await act(async () => root.render(<GrantsPage />));
     expect(host.textContent).toContain('Award without an amount');
-    expect(host.textContent).toContain('Unknown');
+    expect(host.textContent).toContain('2 amounts not recorded');
+    expect(host.textContent).not.toContain('Unknown');
     expect(host.textContent).not.toContain('$9,000');
     expect(host.querySelector('li a[href="/company/grants/unknown"]')?.closest('li')?.textContent).not.toContain('$0');
   });

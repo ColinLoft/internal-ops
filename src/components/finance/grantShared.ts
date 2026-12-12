@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase';
-import { formatMoney } from '../../lib/amounts';
+import { formatMoney, knownNumber } from '../../lib/amounts';
 
 export type Grant = {
   id: string; name: string; funder_name: string | null; funder_org_id: string | null; contact_id: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null;
@@ -38,6 +38,8 @@ export const stageTone = (stage: string) => (['declined', 'closed', 'closed_out'
 export const nextDateTone = (date: string | null | undefined) => { const days = daysFromNow(date); return days == null ? 'text-slate-500' : days < 0 ? 'font-semibold text-rose-600' : days <= 7 ? 'font-semibold text-[#78abff]' : 'text-slate-500'; };
 export const SOURCES = ['Research / search', 'Referral', 'Board member', 'Staff connection', 'Funder outreach', 'Event / conference', 'Newsletter / listing', 'Previous funder', 'Other'];
 export const money = (value: unknown) => formatMoney(value, 'USD', 0);
+/** A cash cell: a missing amount reads as a dash, never as Unknown or $0. */
+export const cashText = (value: unknown) => (knownNumber(value) === null ? '—' : money(value));
 export const csvEscape = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 export const downloadCsv = (name: string, rows: unknown[][]) => {
   const blob = new Blob([rows.map((row) => row.map(csvEscape).join(',')).join('\n')], { type: 'text/csv' });

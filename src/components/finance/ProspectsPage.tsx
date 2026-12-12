@@ -71,7 +71,7 @@ export const ProspectsPage: React.FC = () => {
               </div>
             </button>
           ))}</div>
-        ) : <EmptyState large icon={Search} title={rows.length ? 'No opportunities match' : 'No opportunities yet'} text="Add one, or paste a funding announcement and let AI fill it in." action="Add opportunity" onClick={() => setOpen('new')} secondary={{ label: 'Research with AI', onClick: () => setResearching(true), className: 'flown-ai-shimmer' }} />}
+        ) : <EmptyState large icon={Search} title={rows.length ? 'No opportunities match' : 'No opportunities yet'} text="Add one yourself, or paste a funding announcement and AI drafts it." action="Add opportunity" onClick={() => setOpen('new')} secondary={{ label: 'Research with AI', onClick: () => setResearching(true), className: 'flown-ai-shimmer' }} />}
       </div>
       {researching && <ResearchModal userId={currentUser.id} onClose={() => setResearching(false)} onAdded={() => void load()} />}
       {open && <ProspectModal prospect={open === 'new' ? null : open} userId={currentUser.id} users={users} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load(); }} onConvert={convert} />}
