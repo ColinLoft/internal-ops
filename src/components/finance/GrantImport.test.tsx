@@ -2,7 +2,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { describe, expect, it, vi } from 'vitest';
-import { GrantImport, parseTable, toMoney } from './GrantImport';
+import { GrantImport, parseTable, reconcileRow, toMoney } from './GrantImport';
 
 const saved = vi.hoisted(() => vi.fn(async (rows: Record<string, unknown>[]) => ({ data: rows, error: null })));
 vi.mock('../../lib/supabase', () => ({ supabase: { from: () => ({ insert: saved }) } }));
@@ -13,6 +13,15 @@ describe('grant import sample reconciliation', () => {
     expect(toMoney('$1,200')).toBe(1200);
     expect(toMoney('0')).toBe(0);
     expect(parseTable('Name,Notes\nA,"Camera, mount"\nB,"Two\nlines"')).toEqual([['Name', 'Notes'], ['A', 'Camera, mount'], ['B', 'Two\nlines']]);
+  });
+
+  it('reports sheet values that differ from the app and ignores blank sheet cells', () => {
+    const app = { funder_name: 'Hack Club', stage: 'applied', amount_awarded: null, next_action: 'Send budget', next_follow_up_at: '2026-12-01' };
+    expect(reconcileRow({ funder_name: 'Hack Club', stage: 'awarded', amount_awarded: 5000, next_action: '', next_follow_up_at: '2026-12-01' }, app)).toEqual([
+      { label: 'Status', app: 'applied', sheet: 'awarded' },
+      { label: 'Amount awarded', app: 'blank', sheet: '5000' },
+    ]);
+    expect(reconcileRow({ funder_name: 'hack club ', next_follow_up_at: '2026-12-01' }, app)).toEqual([]);
   });
 
   it('matches and saves three sample rows with cash, goods, next steps and dates intact', async () => {

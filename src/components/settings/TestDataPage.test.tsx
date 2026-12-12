@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   sourceError: false,
   requests: [] as { resolve: (value: unknown) => void }[],
+  calls: [] as [string, unknown][],
 }));
 vi.mock('../../lib/supabase', () => ({
   supabase: {
@@ -19,7 +20,7 @@ vi.mock('../../lib/supabase', () => ({
       };
       return query;
     },
-    rpc: () => new Promise((resolve) => state.requests.push({ resolve })),
+    rpc: (name: string, args: unknown) => { state.calls.push([name, args]); return new Promise((resolve) => state.requests.push({ resolve })); },
   },
 }));
 import { TestDataPage } from './TestDataPage';
@@ -28,7 +29,7 @@ describe('admin test-data inspection', () => {
   let host: HTMLDivElement; let root: Root;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    state.sourceError = false; state.requests = [];
+    state.sourceError = false; state.requests = []; state.calls = [];
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
@@ -48,5 +49,19 @@ describe('admin test-data inspection', () => {
     await act(async () => state.requests[0].resolve({ data: [{ id: 'old', title: '[TEST] Task', created_at: null }], error: null }));
     expect(host.textContent).toContain('[TEST] Grant');
     expect(host.textContent).not.toContain('[TEST] Task');
+  });
+  it('archives only unarchived reviewed records and never deletes', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    await act(async () => root.render(<TestDataPage />));
+    await act(async () => state.requests[0].resolve({ data: [
+      { id: 'a', title: '[TEST] Task A', created_at: null, archived_at: null },
+      { id: 'b', title: '[TEST] Task B', created_at: null, archived_at: '2026-12-11T00:00:00Z' },
+    ], error: null }));
+    expect(host.textContent).toContain('Archived');
+    const bulk = [...host.querySelectorAll('button')].find((button) => button.textContent?.startsWith('Archive 1 reviewed'))!;
+    await act(async () => bulk.click());
+    expect(state.calls[1]).toEqual(['flown_archive_test_records', expect.objectContaining({ p_table: 'program_tasks', p_ids: ['a'] })]);
+    await act(async () => state.requests[1].resolve({ data: 1, error: null }));
+    expect(host.textContent).toContain('Archived 1 test record.');
   });
 });

@@ -66,6 +66,17 @@ const toStage = (value: string, fallback: string) => {
   if (/prospect|research|plan/.test(text)) return 'prospect';
   return 'awarded';
 };
+const RECONCILE_FIELDS = [
+  ['funder_name', 'Funder'], ['stage', 'Status'], ['amount_awarded', 'Amount awarded'], ['amount_requested', 'Amount requested'],
+  ['in_kind_awarded', 'Product / in-kind'], ['next_action', 'Next action'], ['next_follow_up_at', 'Follow-up date'], ['decision_due_at', 'Decision expected'],
+] as const;
+type Comparable = Partial<Record<typeof RECONCILE_FIELDS[number][0], unknown>>;
+const norm = (value: unknown) => (value === null || value === undefined || value === '' ? '' : String(value).trim().toLowerCase().replace(/\.0+$/, ''));
+export type Difference = { label: string; app: string; sheet: string };
+/** Compares one sheet row with the grant already in the app. Only fields the sheet fills are compared, so a blank cell never reads as a change. */
+export const reconcileRow = (sheet: Comparable, app: Comparable): Difference[] => RECONCILE_FIELDS
+  .filter(([key]) => norm(sheet[key]) !== '' && norm(sheet[key]) !== norm(app[key]))
+  .map(([key, label]) => ({ label, app: norm(app[key]) ? String(app[key]) : 'blank', sheet: String(sheet[key]) }));
 const esc = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose: () => void; onDone: () => void }> = ({ userId, existing, onClose, onDone }) => {
@@ -76,6 +87,7 @@ export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose:
   const [paste, setPaste] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sample, setSample] = useState('');
 
   const load = (text: string) => {
     const rows = parseTable(text);
@@ -104,7 +116,7 @@ export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose:
   const items = useMemo(() => {
     if (table.length < 2) return [];
     const mapped = new Set(Object.values(map));
-    const known = new Set(existing.map((g) => `${g.name}|${g.funder_name || ''}`.toLowerCase()));
+    const known = new Map(existing.map((g) => [`${g.name}|${g.funder_name || ''}`.toLowerCase(), g]));
     return table.slice(1).map((cells) => {
       const get = (key: FieldKey) => (map[key] == null ? '' : (cells[map[key] as number] || '').trim());
       const extra = table[0].map((header, i) => (!mapped.has(i) && (cells[i] || '').trim() ? `<strong>${esc(header)}:</strong> ${esc(cells[i].trim())}` : '')).filter(Boolean);
@@ -112,20 +124,22 @@ export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose:
       const name = get('name');
       const awarded = toMoney(get('amount_awarded'));
       const stage = toStage(get('stage'), fallback);
-      return {
-        dupe: known.has(`${name}|${get('funder_name')}`.toLowerCase()),
-        row: {
+      const match = known.get(`${name}|${get('funder_name')}`.toLowerCase());
+      const row = {
           name, funder_name: get('funder_name') || null, stage, grant_type: type === 'money' && get('in_kind_awarded') ? (awarded !== null ? 'both' : 'product') : type,
           amount_awarded: awarded, amount_requested: toMoney(get('amount_requested')) ?? (['awarded', 'reporting', 'closed'].includes(stage) ? awarded : null),
           in_kind_awarded: get('in_kind_awarded') || null, award_date: toDate(get('award_date')), term_start: toDate(get('term_start')), term_end: toDate(get('term_end')),
           contact_name: get('contact_name') || null, contact_email: get('contact_email').toLowerCase() || null, contact_phone: get('contact_phone') || null,
           website_url: /^https?:\/\//i.test(get('website_url')) ? get('website_url') : null, notes: notes || null, source: 'Imported', owner_id: userId, created_by: userId,
           next_action: get('next_action') || null, next_follow_up_at: toDate(get('next_follow_up_at')), decision_due_at: toDate(get('decision_due_at')),
-        },
       };
+      return { dupe: Boolean(match), row, differences: match ? reconcileRow(row, match as unknown as Comparable) : [] };
     }).filter((item) => item.row.name);
   }, [table, map, fallback, type, existing, userId]);
-  const fresh = items.filter((item) => !item.dupe);
+  const allFresh = items.filter((item) => !item.dupe);
+  const sampleSize = Number.parseInt(sample, 10);
+  const fresh = sampleSize > 0 ? allFresh.slice(0, sampleSize) : allFresh;
+  const differing = items.filter((item) => item.differences.length);
 
   const submit = async () => {
     setBusy(true); setError('');
@@ -158,7 +172,13 @@ export const GrantImport: React.FC<{ userId: string; existing: Grant[]; onClose:
               <label className="text-xs font-semibold text-slate-500">Status when the sheet has none<CustomSelect value={fallback} onChange={(event) => setFallback(event.target.value)} className={field}><option value="awarded">Awarded</option><option value="reporting">Reporting</option><option value="closed">Closed</option></CustomSelect></label>
               <label className="text-xs font-semibold text-slate-500">Grant type<CustomSelect value={type} onChange={(event) => setType(event.target.value)} className={field}><option value="money">Money</option><option value="product">Product / in-kind</option><option value="both">Money + product</option></CustomSelect></label>
             </div>
-            <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{fresh.length} grant{fresh.length === 1 ? '' : 's'} will be added{items.length - fresh.length ? `; ${items.length - fresh.length} already exist and will be skipped` : ''}. {fresh[0] ? `First: ${fresh[0].row.name}${fresh[0].row.funder_name ? ` (${fresh[0].row.funder_name})` : ''}` : 'Map a Grant name column to continue.'}</p>
+            <label className="block text-xs font-semibold text-slate-500">Import a sample first (number of new rows, blank for all)<input inputMode="numeric" value={sample} onChange={(event) => setSample(event.target.value.replace(/\D/g, ''))} placeholder={`All ${allFresh.length}`} className={field} /></label>
+            <section aria-label="Reconciliation with the app" className="space-y-1 rounded-lg bg-slate-50 p-2 text-xs text-slate-600">
+              <p><strong className="text-slate-800">Reconciliation:</strong> {items.length} sheet row{items.length === 1 ? '' : 's'} · {allFresh.length} new · {items.length - allFresh.length - differing.length} already match · {differing.length} differ from the app</p>
+              {differing.length > 0 && <ul className="max-h-48 space-y-1 overflow-y-auto">{differing.map((item) => <li key={`${item.row.name}|${item.row.funder_name}`}><span className="font-semibold text-slate-800">{item.row.name}</span>: {item.differences.map((d) => `${d.label} app ${d.app} → sheet ${d.sheet}`).join('; ')}</li>)}</ul>}
+              {differing.length > 0 && <p>Rows that differ are not changed by the import. Update them on the grant page after checking which value is right.</p>}
+            </section>
+            <p className="rounded-lg bg-slate-50 p-2 text-xs text-slate-600">{fresh.length} grant{fresh.length === 1 ? '' : 's'} will be added{items.length - allFresh.length ? `; ${items.length - allFresh.length} already exist and will be skipped` : ''}{fresh.length < allFresh.length ? `; ${allFresh.length - fresh.length} held back until the sample checks out` : ''}. {fresh[0] ? `First: ${fresh[0].row.name}${fresh[0].row.funder_name ? ` (${fresh[0].row.funder_name})` : ''}` : 'Map a Grant name column to continue.'}</p>
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setTable([])} className="px-3 py-2 text-xs font-semibold text-slate-500">Back</button><button type="button" disabled={busy || !fresh.length} onClick={() => void submit()} className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{busy ? 'Importing…' : `Import ${fresh.length}`}</button></div>
           </>
         )}
