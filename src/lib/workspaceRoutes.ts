@@ -5,6 +5,8 @@ export const isKnownWorkspacePath = (pathname: string) =>
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
   const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/company/home') return '/home';
+  if (path === '/company/tasks') return `/programs/tasks${search}`;
   if (path === '/company/ideas' || path === '/company') return `/company/forms${search}`;
   if (path === '/finance/resources' || path === '/company/grant-resources') return `/company/resources${search}`;
   if (path === '/operations' || path === '/operations/tasks') return `/programs/tasks${search}`;

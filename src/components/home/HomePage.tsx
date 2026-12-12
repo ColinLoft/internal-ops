@@ -175,22 +175,22 @@ export const HomePage: React.FC = () => {
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Someone';
 
-  const stats: { name: string; value: number | null; go: () => void; alert?: boolean }[] = [
-    { name: 'Open tasks', value: taskCount, go: goTasks },
-    { name: 'Overdue tasks', value: overdueCount, go: goTasks, alert: true },
-    { name: 'Waiting on your approval', value: approvals, go: () => go('/engineering/flown/requests') },
-    { name: 'Active tickets', value: openSupport ?? null, go: () => go('/customers/support') },
-  ];
   const goGrants = () => go('/company/grants');
   const overdueFollowUps = attentionSources.grants.filter((grant) => grant.next_follow_up_at && grant.next_follow_up_at.slice(0, 10) < today).length;
   const deadlinesThisWeek = [...myTasks.map((task) => task.due_date), ...deadlines.map((item) => item.date)].filter((date): date is string => Boolean(date) && (date as string) >= today && (date as string) <= weekEnd).length;
-  const strip: { name: string; value: number | null; go: () => void; tone?: 'alert' | 'brand' }[] = [
-    { name: 'Overdue follow-ups', value: loading || sourceErrors.length ? null : overdueFollowUps, go: goGrants, tone: 'alert' },
-    { name: 'Grants tracked', value: grantCount, go: goGrants, tone: 'brand' },
-    { name: 'Upcoming events', value: upcoming.length, go: () => setActiveTab('calendar') },
-    { name: 'Deadlines this week', value: loading || sourceErrors.length ? null : deadlinesThisWeek, go: goTasks },
+  const verified = !loading && !sourceErrors.length;
+  // One quiet line: only counts that are known and non-zero. Unknown is never shown as zero.
+  const glance: { one: string; many: string; value: number | null | undefined; go: () => void; alert?: boolean }[] = [
+    { one: 'overdue follow-up', many: 'overdue follow-ups', value: verified ? overdueFollowUps : null, go: goGrants, alert: true },
+    { one: 'overdue task', many: 'overdue tasks', value: overdueCount, go: goTasks, alert: true },
+    { one: 'waiting on your approval', many: 'waiting on your approval', value: approvals, go: () => go('/engineering/flown/requests') },
+    { one: 'open task', many: 'open tasks', value: taskCount, go: goTasks },
+    { one: 'deadline this week', many: 'deadlines this week', value: verified ? deadlinesThisWeek : null, go: () => setActiveTab('calendar') },
+    { one: 'upcoming event', many: 'upcoming events', value: upcoming.length, go: () => setActiveTab('calendar') },
+    { one: 'active ticket', many: 'active tickets', value: openSupport ?? null, go: () => go('/customers/support') },
+    { one: 'grant', many: 'grants', value: grantCount, go: goGrants },
   ];
-  const shownStats = stats.filter((stat) => stat.value !== 0);
+  const shownGlance = glance.filter((stat): stat is typeof stat & { value: number } => typeof stat.value === 'number' && stat.value > 0);
 
   const row = 'flex w-full items-center gap-2.5 rounded-lg px-2 py-1 text-left transition-colors duration-150 hover:bg-slate-50';
   const body = (id: WidgetId): React.ReactNode => {
@@ -221,7 +221,7 @@ export const HomePage: React.FC = () => {
             {late && <span className="shrink-0 rounded bg-rose-50 px-1.5 py-px text-xs font-semibold text-rose-600">Overdue</span>}
           </button>
         );
-      }) : <EmptyState compact icon={Flag} text="No deadlines coming up." action="Open tasks" onClick={goTasks} />;
+      }) : <EmptyState compact icon={Flag} text="No deadlines coming up." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
       case 'activity': return activity.length ? activity.map((item) => (
         <button key={item.id} type="button" onClick={() => { if (item.path) go(item.path); }} className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-50">
           <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">{userName(item.created_by).slice(0, 1)}</span>
@@ -235,9 +235,8 @@ export const HomePage: React.FC = () => {
   const viewAll: Partial<Record<WidgetId, { label: string; go: () => void }>> = {
     tasks: { label: 'View all', go: goTasks },
     events: { label: 'Add event', go: () => { setActiveTab('calendar'); setIsAddEventOpen(true); } },
-    deadlines: { label: 'View all', go: goTasks },
+    deadlines: { label: 'Calendar', go: () => setActiveTab('calendar') },
   };
-  const icons: Record<WidgetId, React.ElementType> = { tasks: Target, events: CalendarDays, deadlines: Flag, activity: History };
   const visible = config.order.filter((id) => !config.hidden.includes(id));
   const move = (id: WidgetId, delta: number) => {
     const index = config.order.indexOf(id);
@@ -259,14 +258,16 @@ export const HomePage: React.FC = () => {
   return (
     <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
       <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
-        <section aria-label="At a glance" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {strip.map((stat) => <button key={stat.name} type="button" onClick={stat.go} className="flown-stat text-left">
-            {loading ? <Skeleton className="h-7 w-10" /> : <span className={`block text-[28px] font-bold leading-none tabular-nums ${stat.value == null ? 'text-slate-500' : stat.tone === 'alert' && stat.value > 0 ? 'is-alert' : stat.tone === 'brand' ? 'is-brand' : 'text-slate-900'}`}>{stat.value == null ? 'Unknown' : stat.value}</span>}
-            <span className="mt-2 block text-xs text-slate-600">{stat.name}</span>
-          </button>)}
+        <section aria-label="At a glance" className="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm text-slate-600">
+          {loading ? <Skeleton className="h-4 w-56" /> : shownGlance.map((stat, index) => <React.Fragment key={stat.one}>
+            {index > 0 && <span aria-hidden className="text-slate-400">·</span>}
+            <button type="button" onClick={stat.go} className="min-h-11 px-1 text-left hover:text-slate-900 sm:min-h-0"><span className={`font-semibold tabular-nums ${stat.alert ? 'text-rose-600' : 'text-slate-900'}`}>{stat.value}</span> {stat.value === 1 ? stat.one : stat.many}</button>
+          </React.Fragment>)}
+          {ticketCountError && <span className="px-1 text-xs text-slate-500">{ticketCountError}</span>}
+          <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:min-h-0"><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
         </section>
 
-        <section aria-labelledby="needs-attention-title" className="flown-hero rounded-2xl bg-white p-4 sm:p-6">
+        <section aria-labelledby="needs-attention-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
               <h1 id="needs-attention-title" className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Needs attention</h1>
@@ -295,12 +296,6 @@ export const HomePage: React.FC = () => {
 
         {sourceErrors.map((error) => <p key={error} role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>)}
 
-        <section aria-label="Key metrics" className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 text-sm text-slate-600">
-          {loading ? [0, 1, 2].map((index) => <Skeleton key={index} className="h-4 w-28" />) : shownStats.map((stat) => <button key={stat.name} type="button" onClick={stat.go} className="min-h-11 text-left hover:text-slate-900 sm:min-h-0"><span className={`mr-1 font-semibold tabular-nums ${stat.alert && stat.value ? 'text-rose-700' : 'text-slate-900'}`}>{stat.value ?? 'Unknown'}</span>{stat.name}</button>)}
-          {ticketCountError && <span className="text-xs text-slate-500">{ticketCountError}</span>}
-          <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:min-h-0"><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
-        </section>
-
         {editing && config.hidden.length > 0 && (
           <div className="flown-empty flex flex-wrap items-center gap-2 rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600">
             Hidden widgets:
@@ -310,13 +305,11 @@ export const HomePage: React.FC = () => {
 
         <div className="grid gap-3 lg:grid-cols-2">
           {visible.map((id) => {
-            const Icon = icons[id];
             const title = WIDGETS.find((item) => item[0] === id)?.[1];
             return (
-              <article key={id} draggable={editing} onDragStart={() => setDragId(id)} onDragOver={(event) => { if (editing) event.preventDefault(); }} onDrop={() => dropOn(id)} className={`rounded-2xl border bg-white p-4 ${editing ? 'border-dashed border-brand-300' : 'border-slate-200/70'}`}>
+              <article key={id} draggable={editing} onDragStart={() => setDragId(id)} onDragOver={(event) => { if (editing) event.preventDefault(); }} onDrop={() => dropOn(id)} className={`rounded-xl border bg-white p-4 ${editing ? 'border-dashed border-brand-300' : 'border-slate-200'}`}>
                 <header className="mb-2 flex items-center gap-2">
                   {editing && <GripVertical className="h-4 w-4 cursor-grab text-slate-300" aria-hidden />}
-                  <Icon className="h-4 w-4 text-slate-500" />
                   <h2 className="flex-1 text-sm font-semibold text-slate-800">{title}</h2>
                   {!editing && viewAll[id] && <button type="button" onClick={viewAll[id]?.go} className="rounded-md px-1.5 py-0.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50">{viewAll[id]?.label}</button>}
                   {editing && <>

@@ -53,8 +53,6 @@
   --motion-enter: 180ms;
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --accent: 86 149 250;
-  --blue-grad: linear-gradient(135deg, #5695fa 0%, #2569f5 100%);
-  --blue-glow: 0 4px 18px rgb(37 105 245 / 0.40), inset 0 1px 0 rgb(255 255 255 / 0.22);
   --link: #78abff;
   --brand-50: 239 246 255;
   --brand-100: 224 238 255;
@@ -243,7 +241,7 @@ html[data-theme='dark'] {
   --line-brand: rgb(140 170 255 / 0.22);
   --card-line: rgb(140 170 255 / 0.10);
   --card-line-hover: rgb(140 170 255 / 0.24);
-  --card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 32px rgb(0 0 0 / 0.5);
+  --card-shadow: none;
   --active: rgb(var(--accent) / 0.14);
   --row-hover: rgb(var(--accent) / 0.05);
   --info-surface: #142036;
@@ -658,14 +656,25 @@ html[data-theme='dark'] #root :is(section, article, aside, div, li, ul, form)[cl
 html[data-theme='dark'] #root :is(section, article, div)[class~='bg-white']:is([class~='rounded-xl'], [class~='rounded-2xl']):not([class*='border']) {
   border: 1px solid var(--card-line);
 }
+/* No card-in-card: a card inside a card shares its surface and loses its frame. */
+#root :is(section, article, aside, div, li, ul, form)[class~='bg-white'][class*='rounded-'] :is(section, article, div, li, ul, form)[class~='bg-white'][class*='rounded-']:not(.fixed *):not([class*='fixed']) {
+  border-color: transparent;
+  box-shadow: none;
+}
 html[data-theme='dark'] #root :is(input:not([type='checkbox']):not([type='radio']), textarea, select)[class*='border'] {
   border-color: var(--line-control);
 }
 
 /* One accent: blue marks actions and "you are here" (current page, selected tab, pressed filter). */
-html[data-theme='dark'] #root :is([aria-current='page'], [role='tab'][aria-selected='true'], button[aria-pressed='true'], aside button[aria-haspopup][aria-expanded='true']) {
+html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b']), button[aria-pressed='true'], aside button[aria-haspopup][aria-expanded='true']) {
   background-color: var(--active);
   color: var(--text-strong);
+}
+/* Tabs are an underline, never a pill. */
+html[data-theme='dark'] #root [role='tab'][aria-selected='true'] {
+  background-color: transparent;
+  color: var(--text-strong);
+  box-shadow: inset 0 -2px 0 #5695fa;
 }
 html[data-theme='dark'] #root nav [aria-current='page'][class*='border-b'] {
   border-bottom-color: #5695fa;
@@ -677,27 +686,6 @@ html[data-theme='dark'] #root .rail-section-label {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-size: 11px;
-}
-
-/* Home: the "Needs attention" card is the headline. */
-html[data-theme='dark'] #root main.flown-home {
-  background-color: var(--surface-canvas);
-  background-image: radial-gradient(120% 60% at 50% 0%, rgb(var(--accent) / 0.05), transparent 60%);
-  background-repeat: no-repeat;
-}
-#root .flown-hero {
-  border: 1px solid rgb(var(--accent) / 0.35);
-}
-html[data-theme='dark'] #root .flown-hero {
-  border-color: rgb(var(--accent) / 0.35);
-  box-shadow: inset 0 1px 0 rgb(var(--accent) / 0.22), var(--card-shadow);
-  /* The one big brand moment inside the app: the mesh, with a scrim so the list stays readable. */
-  background-color: var(--surface-raised);
-  background-image:
-    linear-gradient(90deg, rgb(11 14 20 / 0.94) 0%, rgb(11 14 20 / 0.78) 45%, rgb(11 14 20 / 0.40) 100%),
-    url('/brand/hero-mesh.png');
-  background-size: cover;
-  background-position: right top;
 }
 
 /* Funder logo chip */
@@ -713,22 +701,9 @@ html[data-theme='dark'] #root .flown-hero {
   font-weight: 700;
   line-height: 1;
 }
-#root .flown-funder-mark.is-monogram { background-image: var(--blue-grad); border-color: rgb(140 170 255 / 0.35); }
+#root .flown-funder-mark.is-monogram { background-color: #2569f5; border-color: transparent; }
 #root .flown-funder-mark.is-monogram::before { content: attr(data-letter); }
 #root .flown-funder-mark img { width: 100%; height: 100%; object-fit: contain; padding: 3px; }
-
-/* Home stat strip */
-#root .flown-stat {
-  padding: 16px 20px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgb(140 170 255 / 0.09), rgb(140 170 255 / 0.02));
-  border: 1px solid rgb(140 170 255 / 0.16);
-  transition: transform var(--motion-quick) var(--motion-ease), border-color var(--motion-quick) ease;
-}
-@media (hover: hover) { #root .flown-stat:hover { transform: translateY(-2px); border-color: var(--card-line-hover); } }
-#root .flown-stat .is-alert { color: #f87171; }
-#root .flown-stat .is-brand { color: var(--link); }
-html[data-theme='dark'] #root .flown-stat span:last-child { color: rgb(210 217 230 / 0.6); }
 
 /* Lists people read: row hover tint, header stays put while scrolling. */
 #root .flown-row { transition: background-color var(--motion-quick) ease, transform var(--motion-quick) var(--motion-ease); }
@@ -737,29 +712,8 @@ html[data-theme='dark'] #root .flown-row:hover { background-color: var(--row-hov
 html[data-theme='dark'] #root .flown-list-head { background-color: var(--surface-raised); }
 html[data-theme='dark'] #root .flown-row [class~='bg-slate-100'] { background-color: var(--surface-hover); }
 
-/* Empty states: a soft tinted panel with one line and one action. */
-html[data-theme='dark'] #root .flown-empty { background-color: var(--surface-tint); color: var(--text-body); }
-#root .flown-beacon { position: relative; display: grid; place-items: center; flex-shrink: 0; color: var(--link); }
-#root .flown-beacon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-#root .flown-beacon svg { position: relative; }
-#root .flown-empty.is-large {
-  min-height: 420px;
-  border: 1px dashed rgb(140 170 255 / 0.25);
-  border-radius: 16px;
-  background-image: radial-gradient(60% 80% at 50% 20%, rgb(86 149 250 / 0.10), transparent 70%);
-}
-html[data-theme='dark'] #root .flown-empty.is-large { background-color: var(--surface-raised); }
-/* The one playful flourish: a slow blue shimmer on the border of the AI action. */
-#root .flown-ai-shimmer { border-color: rgb(86 149 250 / 0.45); }
-@media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduced']) #root .flown-beacon img { animation: flown-beacon-turn 60s linear infinite; }
-  html:not([data-motion='reduced']) #root .flown-ai-shimmer { animation: flown-ai-shimmer 3s ease-in-out infinite; }
-}
-@keyframes flown-beacon-turn { to { transform: rotate(360deg); } }
-@keyframes flown-ai-shimmer {
-  0%, 100% { border-color: rgb(86 149 250 / 0.30); box-shadow: 0 0 0 0 rgb(86 149 250 / 0); }
-  50% { border-color: rgb(120 171 255 / 0.85); box-shadow: 0 0 14px -2px rgb(86 149 250 / 0.45); }
-}
+/* Empty states: one line of text and at most one action, on the surface they sit in. */
+html[data-theme='dark'] #root .flown-empty { background-color: transparent; color: var(--text-body); }
 
 /* Motion: many small transitions on what people touch. */
 #root main { animation: flown-overlay-enter var(--motion-enter) var(--motion-ease) both; }
@@ -767,7 +721,6 @@ html[data-theme='dark'] #root .flown-empty.is-large { background-color: var(--su
   transition: transform var(--motion-quick) var(--motion-ease), box-shadow var(--motion-quick) var(--motion-ease), background-color var(--motion-quick) ease, border-color var(--motion-quick) ease;
 }
 @media (hover: hover) {
-  #root :is(.flown-card, a[class~='bg-white'][class*='rounded-'], button[class~='bg-white'][class*='rounded-xl']):hover { transform: translateY(-2px); }
   html[data-theme='dark'] #root :is(.flown-card, a[class~='bg-white'][class*='rounded-'], button[class~='bg-white'][class*='rounded-xl']):hover { border-color: var(--card-line-hover); }
 }
 #root .flown-card { cursor: grab; }
@@ -777,26 +730,15 @@ html[data-theme='dark'] #root .flown-empty.is-large { background-color: var(--su
 html[data-theme='dark'] #root .flown-column.is-drop-target { background-color: var(--active); }
 #root [role='tab'], #root nav[aria-label] button { transition: background-color var(--motion-quick) var(--motion-ease), color var(--motion-quick) ease, border-color var(--motion-quick) ease; }
 
-/* Primary actions: blue gradient with a soft glow. */
+/* Primary actions: flat solid blue. */
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600'] {
-  background-image: var(--blue-grad);
-  box-shadow: var(--blue-glow);
+  background-color: #2569f5;
+  background-image: none;
+  box-shadow: none;
   color: #ffffff;
 }
-html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { filter: brightness(1.08); }
-html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:disabled { box-shadow: none; }
+html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
 html[data-theme='dark'] #root a:not([class*='bg-']):not([class*='text-']) { color: var(--link); }
-
-/* Title tick: a short blue rule under every screen title. */
-html[data-theme='dark'] #root main h1:is([class~='text-xl'], [class~='text-2xl'], [class~='text-3xl'])::after {
-  content: '';
-  display: block;
-  width: 72px;
-  height: 3px;
-  margin-top: 8px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #5695fa, #2569f5, transparent);
-}
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {
@@ -826,12 +768,12 @@ html[data-theme='dark'] #root main h1:is([class~='text-xl'], [class~='text-2xl']
   html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(11) { animation-delay: 300ms; }
   html:not([data-motion='reduced']) #root .flown-list .flown-row:nth-child(12) { animation-delay: 330ms; }
   html:not([data-motion='reduced']) #root .flown-tab-indicator { transition: transform var(--motion-enter) var(--motion-ease); }
-  html:not([data-motion='reduced']) #root main :is(section, .flown-stat) { animation: flown-rise var(--motion-enter) var(--motion-ease) both; }
-  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(2) { animation-delay: 30ms; }
-  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(3) { animation-delay: 60ms; }
-  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(4) { animation-delay: 90ms; }
-  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(5) { animation-delay: 120ms; }
-  html:not([data-motion='reduced']) #root main :is(section, .flown-stat):nth-child(n+6) { animation-delay: 150ms; }
+  html:not([data-motion='reduced']) #root main :is(section) { animation: flown-rise var(--motion-enter) var(--motion-ease) both; }
+  html:not([data-motion='reduced']) #root main :is(section):nth-child(2) { animation-delay: 30ms; }
+  html:not([data-motion='reduced']) #root main :is(section):nth-child(3) { animation-delay: 60ms; }
+  html:not([data-motion='reduced']) #root main :is(section):nth-child(4) { animation-delay: 90ms; }
+  html:not([data-motion='reduced']) #root main :is(section):nth-child(5) { animation-delay: 120ms; }
+  html:not([data-motion='reduced']) #root main :is(section):nth-child(n+6) { animation-delay: 150ms; }
   html:not([data-motion='reduced']) #root .flown-skeleton { animation: flown-skeleton-sweep 1.6s linear infinite; }
 }
 #root .flown-skeleton { background-image: linear-gradient(100deg, transparent 30%, rgb(86 149 250 / 0.06) 50%, transparent 70%); background-size: 200% 100%; }

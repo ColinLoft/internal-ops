@@ -27,6 +27,13 @@ describe('workspace detail routes', () => {
 });
 
 describe('legacy workspace redirects', () => {
+  it('sends /company/home and /company/tasks deep links to the real pages', () => {
+    expect(legacyWorkspaceRedirect('/company/home')).toBe('/home');
+    expect(legacyWorkspaceRedirect('/company/tasks/', '?status=blocked')).toBe('/programs/tasks?status=blocked');
+    expect(workspaceTabFromPath('/company/tasks')).toBe('programs');
+    expect(legacyWorkspaceRedirect('/company/grants')).toBeNull();
+    expect(isKnownWorkspacePath('/company/grants')).toBe(true);
+  });
   it('sends moved routes to their current pages', () => {
     expect(legacyWorkspaceRedirect('/tasks')).toBe('/programs/tasks');
     expect(legacyWorkspaceRedirect('/tasks/abc')).toBe('/programs/task/abc');

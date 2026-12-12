@@ -29,3 +29,19 @@ it('opens Grant Resources directly and never falls back to Forms on an unknown r
     host.remove();
   }
 });
+
+it('renders Grants on a cold load of /company/grants', async () => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    window.history.replaceState({}, '', '/company/grants');
+    await act(async () => root.render(<CompanyPage />));
+    expect(host.querySelector('h1')?.textContent).toBe('Grants');
+    expect(host.textContent).not.toContain('Page not found');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

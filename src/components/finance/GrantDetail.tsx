@@ -123,7 +123,7 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
               <button type="button" onClick={async () => { if (!await confirm({ title: `Delete “${grant.name}”?`, message: 'This will also remove its timeline and related records.', confirmLabel: 'Delete' })) return; const { error: deleteError } = await supabase.from('grants').delete().eq('id', grantId); if (deleteError) setError(deleteError.message); else goTo('/company/grants'); }} className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600"><Trash2 className="h-3.5 w-3.5" />Delete</button>
           </div>
         </div>
-        <nav className="mt-3 flex gap-1 overflow-x-auto" aria-label="Grant sections">{TABS.map((name) => <button type="button" key={name} onClick={() => setTab(name)} className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-bold ${tab === name ? 'bg-brand-600 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>{name}</button>)}</nav>
+        <nav className="mt-3 flex gap-1 overflow-x-auto border-b border-slate-200" aria-label="Grant sections">{TABS.map((name) => <button type="button" key={name} onClick={() => setTab(name)} aria-current={tab === name ? 'page' : undefined} className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-xs font-semibold ${tab === name ? 'border-brand-600 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-900'}`}>{name}</button>)}</nav>
       </header>
 
       <div className="space-y-4 p-5 sm:p-8">

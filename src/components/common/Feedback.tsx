@@ -1,5 +1,4 @@
 import React from 'react';
-import { ArrowUpRight } from 'lucide-react';
 
 export const Skeleton: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div aria-hidden className={`flown-skeleton rounded-md bg-white/10 ${className}`} />
@@ -29,18 +28,14 @@ interface EmptyStateProps {
   large?: boolean;
 }
 
-/** "Nothing here yet", drawn around the blue beacon so empty screens read as designed rather than broken. */
-export const EmptyState: React.FC<EmptyStateProps> = ({ icon: Icon, title, text, action, onClick, secondary, compact, large }) => (
-  <div className={`flown-empty flex flex-col items-center justify-center rounded-xl bg-slate-50 text-center ${large ? 'is-large gap-2 px-6 py-10' : compact ? 'gap-1 p-3' : 'gap-2 px-6 py-8'}`}>
-    <span aria-hidden className={`flown-beacon ${large ? 'h-[190px] w-[190px]' : compact ? 'h-[72px] w-[72px]' : 'h-[120px] w-[120px]'}`}>
-      <img src="/brand/beacon-disc.png" alt="" width={480} height={480} loading="lazy" decoding="async" />
-      {Icon && <Icon className={large ? 'h-7 w-7' : compact ? 'h-4 w-4' : 'h-5 w-5'} />}
-    </span>
-    {title && <p className={`font-semibold text-slate-800 ${large ? 'text-base' : 'text-sm'}`}>{title}</p>}
-    <p className="max-w-sm text-sm text-slate-600 [text-wrap:balance]">{text}</p>
-    {((action && onClick) || secondary) && <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
-      {action && onClick && <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700">{action}<ArrowUpRight className="h-3.5 w-3.5" /></button>}
-      {secondary && <button type="button" onClick={secondary.onClick} className={`flown-ghost inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 ${secondary.className || ''}`}>{secondary.label}</button>}
+/** "Nothing here yet": one line saying what belongs here and at most one action. Icons are accepted for compatibility but not drawn. */
+export const EmptyState: React.FC<EmptyStateProps> = ({ title, text, action, onClick, secondary, compact, large }) => (
+  <div className={`flown-empty flex flex-col items-start ${large ? 'is-large gap-2 px-6 py-12' : compact ? 'gap-1 px-2 py-3' : 'gap-2 px-2 py-4'}`}>
+    {title && <p className={`font-semibold text-slate-900 ${large ? 'text-base' : 'text-sm'}`}>{title}</p>}
+    <p className="max-w-md text-sm text-slate-600 [text-wrap:pretty]">{text}</p>
+    {((action && onClick) || secondary) && <div className="mt-1 flex flex-wrap items-center gap-2">
+      {action && onClick && <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700">{action}</button>}
+      {secondary && <button type="button" onClick={secondary.onClick} className={`flown-ghost inline-flex min-h-9 items-center rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 ${secondary.className || ''}`}>{secondary.label}</button>}
     </div>}
   </div>
 );

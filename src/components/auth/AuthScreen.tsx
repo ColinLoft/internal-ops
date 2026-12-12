@@ -110,7 +110,6 @@ export const AuthScreen: React.FC = () => {
         </footer>
       </div>
 
-      <div className="auth-landscape" aria-hidden="true" />
     </main>
   );
 };

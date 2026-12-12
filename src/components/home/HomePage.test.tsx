@@ -44,7 +44,8 @@ describe('Home needs attention', () => {
     const page = host.querySelector('main')?.firstElementChild;
     expect(page?.firstElementChild?.getAttribute('aria-label')).toBe('At a glance');
     expect(page?.children[1]).toBe(section);
-    expect(page?.firstElementChild?.textContent).toContain('1Overdue follow-ups');
+    expect(page?.firstElementChild?.textContent).toContain('1 overdue follow-up');
+    expect(page?.firstElementChild?.querySelector('.flown-stat')).toBeNull();
     expect(section.textContent).toContain('Prop 4 wildfire grant');
     expect(section.textContent).toContain('Follow-up was due Jan 1');
     expect(section.textContent).toContain('Handling: Lars');
@@ -59,13 +60,22 @@ describe('Home needs attention', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
     expect(host.textContent).toContain('may be incomplete');
     expect(host.textContent).not.toContain('All clear');
-    expect(host.querySelector('[aria-label="Key metrics"]')?.textContent).toContain('Unknown');
+    const glance = host.querySelector('[aria-label="At a glance"]')?.textContent || '';
+    expect(glance).not.toContain('Unknown');
+    expect(glance).not.toMatch(/\b0 /);
+  });
+
+  it('points the empty Deadlines panel at the calendar', async () => {
+    await act(async () => root.render(<HomePage />));
+    const deadlines = [...host.querySelectorAll('article')].find((article) => article.querySelector('h2')?.textContent === 'Deadlines');
+    expect(deadlines?.textContent).toContain('Open calendar');
+    expect(deadlines?.textContent).not.toContain('Open tasks');
   });
 
   it('keeps zero-count stats out of the way', async () => {
     await act(async () => root.render(<HomePage />));
     expect(host.textContent).toContain('Nothing is overdue, blocked or waiting on anyone.');
-    expect(host.querySelector('[aria-label="Key metrics"]')?.textContent).not.toContain('Overdue tasks');
+    expect(host.querySelector('[aria-label="At a glance"]')?.textContent).not.toMatch(/\b0 /);
   });
 });
 

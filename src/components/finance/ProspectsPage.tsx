@@ -48,7 +48,7 @@ export const ProspectsPage: React.FC = () => {
       <header className="workspace-page-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white">
         <div><h1 className="text-xl font-bold text-slate-900">Find Grants</h1></div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setResearching(true)} className="inline-flex min-h-11 items-center gap-1 flown-ai-shimmer rounded-xl border border-brand-300 bg-white px-3 text-xs font-bold text-brand-700 md:min-h-0 md:py-2"><Sparkles className="h-3.5 w-3.5" />Research with AI</button>
+          <button type="button" onClick={() => setResearching(true)} className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-brand-300 bg-white px-3 text-xs font-bold text-brand-700 md:min-h-0 md:py-2"><Sparkles className="h-3.5 w-3.5" />Research with AI</button>
           <button type="button" onClick={() => setOpen('new')} className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white md:min-h-0 md:py-2"><Plus className="h-3.5 w-3.5" />Add opportunity</button>
         </div>
       </header>
@@ -71,7 +71,7 @@ export const ProspectsPage: React.FC = () => {
               </div>
             </button>
           ))}</div>
-        ) : <EmptyState large icon={Search} title={rows.length ? 'No opportunities match' : 'No opportunities yet'} text="Add one yourself, or paste a funding announcement and AI drafts it." action="Add opportunity" onClick={() => setOpen('new')} secondary={{ label: 'Research with AI', onClick: () => setResearching(true), className: 'flown-ai-shimmer' }} />}
+        ) : <EmptyState large icon={Search} title={rows.length ? 'No opportunities match' : 'No opportunities yet'} text="Add one yourself, or paste a funding announcement and AI drafts it." action="Add opportunity" onClick={() => setOpen('new')} secondary={{ label: 'Research with AI', onClick: () => setResearching(true) }} />}
       </div>
       {researching && <ResearchModal userId={currentUser.id} onClose={() => setResearching(false)} onAdded={() => void load()} />}
       {open && <ProspectModal prospect={open === 'new' ? null : open} userId={currentUser.id} users={users} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load(); }} onConvert={convert} />}
