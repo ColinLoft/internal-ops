@@ -24,9 +24,10 @@ interface Props {
   tasks: TaskRow[]; allTasks: TaskRow[]; projects: { id: string; name: string; discipline?: string }[];
   loading: boolean; onChanged: () => Promise<void> | void; onError: (message: string) => void;
   onPatched?: (ids: string[], changes: Partial<TaskRow>) => void;
+  empty?: React.ReactNode;
 }
 
-export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChanged, onError, onPatched }) => {
+export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChanged, onError, onPatched, empty }) => {
   const { users, currentUser } = useWorkspace();
   const [openId, setOpenId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Partial<TaskRow>>>({});
@@ -105,7 +106,7 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
     {project && <button type="button" onClick={() => navigate(`/engineering/${project.discipline || 'software'}/${project.id}`)} className="mt-4 flex items-center gap-2 text-xs font-semibold text-brand-600"><ExternalLink className="h-4 w-4" />Open {project.name}</button>}
   </aside> : undefined;
   return <div className="space-y-3">
-    <div className="flex min-h-[420px] overflow-hidden rounded-xl"><PanelLayout storageKey="tasks" rightLabel="task details" rightWidth={360} right={wide ? panel : undefined}><div className="min-w-0 flex-1 overflow-auto pr-1">{loading ? <TableSkeleton rows={6} /> : visibleTasks.length ? board : <p className="flown-empty m-1 rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No tasks match these filters.</p>}</div></PanelLayout></div>
+    <div className="flex min-h-[420px] overflow-hidden rounded-xl"><PanelLayout storageKey="tasks" rightLabel="task details" rightWidth={360} right={wide ? panel : undefined}><div className="min-w-0 flex-1 overflow-auto pr-1">{loading ? <TableSkeleton rows={6} /> : visibleTasks.length ? board : empty || <p className="flown-empty m-1 rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No tasks match these filters.</p>}</div></PanelLayout></div>
     {!wide && panel && <div role="dialog" aria-modal="true" aria-label="Task details" className="fixed inset-0 z-50 bg-white">{panel}</div>}
   </div>;
 };

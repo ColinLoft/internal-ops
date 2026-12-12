@@ -18,12 +18,30 @@ export const CardSkeleton: React.FC<{ lines?: number }> = ({ lines = 3 }) => (
   </div>
 );
 
-export const EmptyState: React.FC<{ icon?: React.ElementType; title?: string; text: string; action?: string; onClick?: () => void; compact?: boolean }> = ({ icon: Icon, title, text, action, onClick, compact }) => (
-  <div className={`flown-empty flex flex-col items-center rounded-xl bg-slate-50 text-center ${compact ? 'gap-1 p-3' : 'gap-2 px-6 py-8'}`}>
-    {Icon && <Icon className={compact ? 'h-4 w-4 text-slate-400' : 'h-5 w-5 text-slate-400'} />}
-    {title && <p className="text-sm font-semibold text-slate-800">{title}</p>}
-    <p className="text-sm text-slate-600">{text}</p>
-    {action && onClick && <button type="button" onClick={onClick} className="mt-1 inline-flex min-h-9 items-center gap-1 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700">{action}<ArrowUpRight className="h-3.5 w-3.5" /></button>}
+interface EmptyStateProps {
+  icon?: React.ElementType;
+  title?: string;
+  text: string;
+  action?: string;
+  onClick?: () => void;
+  secondary?: { label: string; onClick: () => void; className?: string };
+  compact?: boolean;
+  large?: boolean;
+}
+
+/** "Nothing here yet", drawn around the blue beacon so empty screens read as designed rather than broken. */
+export const EmptyState: React.FC<EmptyStateProps> = ({ icon: Icon, title, text, action, onClick, secondary, compact, large }) => (
+  <div className={`flown-empty flex flex-col items-center justify-center rounded-xl bg-slate-50 text-center ${large ? 'is-large gap-2 px-6 py-10' : compact ? 'gap-1 p-3' : 'gap-2 px-6 py-8'}`}>
+    <span aria-hidden className={`flown-beacon ${large ? 'h-[190px] w-[190px]' : compact ? 'h-[72px] w-[72px]' : 'h-[120px] w-[120px]'}`}>
+      <img src="/brand/beacon-disc.jpg" alt="" width={480} height={480} loading="lazy" decoding="async" />
+      {Icon && <Icon className={large ? 'h-7 w-7' : compact ? 'h-4 w-4' : 'h-5 w-5'} />}
+    </span>
+    {title && <p className={`font-semibold text-slate-800 ${large ? 'text-base' : 'text-sm'}`}>{title}</p>}
+    <p className="max-w-sm text-sm text-slate-600">{text}</p>
+    {((action && onClick) || secondary) && <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+      {action && onClick && <button type="button" onClick={onClick} className="inline-flex min-h-9 items-center gap-1 rounded-lg bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700">{action}<ArrowUpRight className="h-3.5 w-3.5" /></button>}
+      {secondary && <button type="button" onClick={secondary.onClick} className={`flown-ghost inline-flex min-h-9 items-center gap-1 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 ${secondary.className || ''}`}>{secondary.label}</button>}
+    </div>}
   </div>
 );
 

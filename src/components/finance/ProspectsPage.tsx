@@ -5,7 +5,8 @@ import { ExternalLink, Plus, Search, Sparkles, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { card, field } from '../work/EntityPanels';
-import { GRANT_TYPES, SOURCES, askGrantAi, dueTone, goTo, money } from './grantShared';
+import { GRANT_TYPES, SOURCES, askGrantAi, daysFromNow, dueTone, goTo, money } from './grantShared';
+import { EmptyState } from '../common/Feedback';
 import { useConfirm } from '../common/useConfirm';
 
 type Prospect = {
@@ -47,7 +48,7 @@ export const ProspectsPage: React.FC = () => {
       <header className="workspace-page-header flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white">
         <div><h1 className="text-xl font-bold text-slate-900">Find Grants</h1></div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setResearching(true)} className="inline-flex min-h-11 items-center gap-1 rounded-xl border border-brand-300 bg-white px-3 text-xs font-bold text-brand-700 md:min-h-0 md:py-2"><Sparkles className="h-3.5 w-3.5" />Research with AI</button>
+          <button type="button" onClick={() => setResearching(true)} className="inline-flex min-h-11 items-center gap-1 flown-ai-shimmer rounded-xl border border-brand-300 bg-white px-3 text-xs font-bold text-brand-700 md:min-h-0 md:py-2"><Sparkles className="h-3.5 w-3.5" />Research with AI</button>
           <button type="button" onClick={() => setOpen('new')} className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white md:min-h-0 md:py-2"><Plus className="h-3.5 w-3.5" />Add opportunity</button>
         </div>
       </header>
@@ -66,15 +67,23 @@ export const ProspectsPage: React.FC = () => {
               <p className="mt-2 text-xs capitalize text-slate-500">{row.status}{row.owner_id ? ` · ${users.find((user) => user.id === row.owner_id)?.name || 'Unassigned'}` : ''}</p></div>
               <div className="sm:text-right"><p className="text-sm font-medium tabular-nums text-slate-700">{row.amount_min != null || row.amount_max != null ? row.amount_min != null && row.amount_max != null ? `${money(row.amount_min)} – ${money(row.amount_max)}` : row.amount_max != null ? `Up to ${money(row.amount_max)}` : `From ${money(row.amount_min)}` : 'Amount not listed'}</p>
               <p className={`text-xs ${dueTone(row.deadline)}`}>{row.deadline ? `Deadline ${row.deadline}` : 'No deadline / rolling'}</p>
+              <DeadlineChip date={row.deadline} />
               </div>
             </button>
           ))}</div>
-        ) : <div className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No opportunities yet. Add one, or paste a funding announcement and let AI fill it in.</div>}
+        ) : <EmptyState large icon={Search} title={rows.length ? 'No opportunities match' : 'No opportunities yet'} text="Add one, or paste a funding announcement and let AI fill it in." action="Add opportunity" onClick={() => setOpen('new')} secondary={{ label: 'Research with AI', onClick: () => setResearching(true), className: 'flown-ai-shimmer' }} />}
       </div>
       {researching && <ResearchModal userId={currentUser.id} onClose={() => setResearching(false)} onAdded={() => void load()} />}
       {open && <ProspectModal prospect={open === 'new' ? null : open} userId={currentUser.id} users={users} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void load(); }} onConvert={convert} />}
     </main>
   );
+};
+
+/** Countdown for open deadlines: blue inside two weeks, red inside three days. */
+const DeadlineChip: React.FC<{ date: string | null }> = ({ date }) => {
+  const days = daysFromNow(date);
+  if (days == null || days < 0 || days >= 14) return null;
+  return <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${days < 3 ? 'bg-rose-50 text-rose-700' : 'bg-brand-50 text-brand-700'}`}>{days === 0 ? 'Due today' : `${days} ${days === 1 ? 'day' : 'days'} left`}</span>;
 };
 
 const ProspectModal: React.FC<{ prospect: Prospect | null; userId: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: () => void; onConvert: (row: Prospect) => Promise<void> }> = ({ prospect, userId, users, onClose, onSaved, onConvert }) => {

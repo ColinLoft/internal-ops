@@ -1,11 +1,11 @@
 import { userFacingError } from '../../lib/userFacingError';
 import { CustomSelect } from "../common/CustomSelect";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Plus, Search, UserRound, X } from 'lucide-react';
+import { ListChecks, Plus, Search, UserRound, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { TaskPage } from './TaskPage';
-import { TableSkeleton } from '../common/Feedback';
+import { EmptyState, TableSkeleton } from '../common/Feedback';
 import { TasksViews, TASK_STATUS } from './TasksViews';
 import { AssignedField, assignedIds, TaskDateField } from './taskFields';
 import { Dropdown } from '../common/Dropdown';
@@ -87,6 +87,13 @@ const TasksList: React.FC = () => {
 
   const topTasks = useMemo(() => tasks.filter((task) => !task.parent_task_id), [tasks]);
   const needle = query.trim().toLowerCase();
+  const filtered = Boolean(needle) || statusFilter !== 'all' || disciplineFilter !== 'all' || projectFilter !== 'all';
+  const clearFilters = () => { setQuery(''); setStatusFilter('all'); setDisciplineFilter('all'); setProjectFilter('all'); setMineOnly(false); };
+  const emptyTasks = <EmptyState large icon={ListChecks}
+    title={mineOnly && !filtered ? 'No tasks assigned to you' : filtered || mineOnly ? 'No tasks match these filters' : 'No tasks yet'}
+    text={mineOnly && !filtered ? 'Nothing is waiting on you. Claim an open task or start a new one.' : filtered || mineOnly ? 'Clear the filters to see the whole board.' : 'Tasks for every project, grant and site land here.'}
+    action="New task" onClick={() => setTaskModal({})}
+    secondary={filtered || mineOnly ? { label: 'Clear filters', onClick: clearFilters } : undefined} />;
   const shownTasks = topTasks.filter((task) => (statusFilter === 'all' || task.status === statusFilter) && (disciplineFilter === 'all' || projects.find((project) => project.id === task.eng_project_id)?.discipline === disciplineFilter) && (projectFilter === 'all' || (projectFilter === 'none' ? !task.eng_project_id : task.eng_project_id === projectFilter)) && (!mineOnly || assignedIds(task).includes(currentUser.id)) && task.title.toLowerCase().includes(needle));
 
   return (
@@ -109,7 +116,7 @@ const TasksList: React.FC = () => {
           <Dropdown value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter by project" className="min-w-40" options={[{ id: 'all', label: 'All projects' }, { id: 'none', label: 'No project' }, ...projects.map((project) => ({ id: project.id, label: `${project.name} (${project.discipline})` }))]} />
           <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((value) => !value)} className={`workspace-control inline-flex items-center gap-2 border px-3 text-sm font-medium ${mineOnly ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}><UserRound className="h-4 w-4" />Assigned to me</button>
         </div>
-        {loading ? <TableSkeleton rows={6} /> : <TasksViews tasks={shownTasks} allTasks={tasks} projects={projects} loading={false} onChanged={load} onError={setError} onPatched={(ids, changes) => setTasks((current) => current.map((task) => ids.includes(task.id) ? { ...task, ...changes } : task))} />}
+        {loading ? <TableSkeleton rows={6} /> : <TasksViews tasks={shownTasks} allTasks={tasks} projects={projects} loading={false} onChanged={load} onError={setError} onPatched={(ids, changes) => setTasks((current) => current.map((task) => ids.includes(task.id) ? { ...task, ...changes } : task))} empty={emptyTasks} />}
       </div>
 
       {taskModal && <TaskModal projects={projects} initialTitle={taskModal.title} onClose={() => setTaskModal(null)} onSaved={(created) => { setTaskModal(null); setTasks((current) => [created, ...current.filter((task) => task.id !== created.id)]); }} />}
