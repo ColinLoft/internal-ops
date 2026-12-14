@@ -312,8 +312,8 @@ export const HomePage: React.FC = () => {
         <section aria-labelledby="needs-attention-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
-              <h2 id="needs-attention-title" tabIndex={-1} className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Needs attention</h2>
-              <p className="mt-1 text-base text-slate-700">{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+              <h2 id="needs-attention-title" tabIndex={-1} className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">Needs attention</h2>
+              <p className="mt-1 text-sm text-slate-600">{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
             </div>
           </header>
           {loading ? <div className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full" />)}</div> : attentionItems.length ? (
@@ -345,11 +345,11 @@ export const HomePage: React.FC = () => {
           </div>
         )}
 
-        <div className="grid gap-3 lg:grid-cols-2">
+        <div className="grid gap-5 lg:grid-cols-2">
           {visible.map((id) => {
             const title = WIDGETS.find((item) => item[0] === id)?.[1];
             return (
-              <article key={id} draggable={editing} onDragStart={() => setDragId(id)} onDragOver={(event) => { if (editing) event.preventDefault(); }} onDrop={() => dropOn(id)} className={`rounded-xl border bg-white p-4 ${editing ? 'border-dashed border-brand-300' : 'border-slate-200'}`}>
+              <article key={id} draggable={editing} onDragStart={() => setDragId(id)} onDragOver={(event) => { if (editing) event.preventDefault(); }} onDrop={() => dropOn(id)} className={`rounded-xl border bg-white p-5 ${editing ? 'border-dashed border-brand-300' : 'border-slate-200'}`}>
                 <header className="mb-2 flex items-center gap-2">
                   {editing && <GripVertical className="h-4 w-4 cursor-grab text-slate-300" aria-hidden />}
                   <h2 className="flex-1 text-sm font-semibold text-slate-800">{title}</h2>
