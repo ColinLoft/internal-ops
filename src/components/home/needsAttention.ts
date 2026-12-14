@@ -1,6 +1,6 @@
 import { shortDate } from '../../lib/dates';
 export type AttentionTone = 'overdue' | 'blocked' | 'waiting' | 'soon';
-export type AttentionItem = { id: string; kind: string; title: string; happened: string; owner: string; next: string; href: string; tone: AttentionTone; date: string | null; mine: boolean };
+export type AttentionItem = { id: string; kind: string; title: string; happened: string; owner: string; next: string; href: string; tone: AttentionTone; date: string | null; mine: boolean; action: string };
 
 type GrantRow = { id: string; name: string; owner_id: string | null; next_action: string | null; next_follow_up_at: string | null; decision_due_at: string | null; term_end: string | null; stage: string };
 type ReportRow = { id: string; grant_id: string; title: string; due_date: string };
@@ -28,7 +28,7 @@ export const buildAttention = (sources: AttentionSources, today: string, me: str
     const next = grant.next_action?.trim() || 'Set a next action';
     const follow = grant.next_follow_up_at;
     if (follow && follow < today) {
-      items.push({ id: `grant-${grant.id}`, kind: 'Grant', title: grant.name, happened: `Follow-up was due ${short(follow)} · ${ago(daysBetween(follow, today))}`, owner: owner(grant.owner_id), next, href: `/company/grants/${grant.id}`, tone: 'overdue', date: follow, mine: grant.owner_id === me });
+      items.push({ id: `grant-${grant.id}`, kind: 'Grant', title: grant.name, happened: `Follow-up was due ${short(follow)} · ${ago(daysBetween(follow, today))}`, owner: owner(grant.owner_id), next, href: `/company/grants/${grant.id}`, tone: 'overdue', date: follow, mine: grant.owner_id === me, action: 'Follow up' });
       return;
     }
     const upcoming = ([[follow, 'Follow-up due'], [grant.decision_due_at, 'Decision expected'], [grant.term_end, 'Grant term ends']] as const)
@@ -36,7 +36,7 @@ export const buildAttention = (sources: AttentionSources, today: string, me: str
       .sort(([a], [b]) => String(a).localeCompare(String(b)))[0];
     if (upcoming) {
       const [date, label] = upcoming as [string, string];
-      items.push({ id: `grant-${grant.id}`, kind: 'Grant', title: grant.name, happened: `${label} ${short(date)} · ${within(daysBetween(today, date))}`, owner: owner(grant.owner_id), next, href: `/company/grants/${grant.id}`, tone: 'soon', date, mine: grant.owner_id === me });
+      items.push({ id: `grant-${grant.id}`, kind: 'Grant', title: grant.name, happened: `${label} ${short(date)} · ${within(daysBetween(today, date))}`, owner: owner(grant.owner_id), next, href: `/company/grants/${grant.id}`, tone: 'soon', date, mine: grant.owner_id === me, action: 'Prepare' });
     }
   });
 
@@ -44,7 +44,7 @@ export const buildAttention = (sources: AttentionSources, today: string, me: str
     const late = report.due_date < today;
     if (!late && daysBetween(today, report.due_date) > horizonDays) return;
     const ownerId = grantOwner.get(report.grant_id) ?? null;
-    items.push({ id: `report-${report.id}`, kind: 'Grant report', title: report.title, happened: late ? `Report was due ${short(report.due_date)} · ${ago(daysBetween(report.due_date, today))}` : `Report due ${short(report.due_date)} · ${within(daysBetween(today, report.due_date))}`, owner: owner(ownerId), next: late ? 'Submit the report or agree a new date with the funder' : 'Draft and submit the report', href: `/company/grants/${report.grant_id}`, tone: late ? 'overdue' : 'soon', date: report.due_date, mine: ownerId === me });
+    items.push({ id: `report-${report.id}`, kind: 'Grant report', title: report.title, happened: late ? `Report was due ${short(report.due_date)} · ${ago(daysBetween(report.due_date, today))}` : `Report due ${short(report.due_date)} · ${within(daysBetween(today, report.due_date))}`, owner: owner(ownerId), next: late ? 'Submit the report or agree a new date with the funder' : 'Draft and submit the report', href: `/company/grants/${report.grant_id}`, tone: late ? 'overdue' : 'soon', date: report.due_date, mine: ownerId === me, action: 'Open report' });
   });
 
   sources.tasks.forEach((task) => {
@@ -52,18 +52,18 @@ export const buildAttention = (sources: AttentionSources, today: string, me: str
     const mine = task.assignee_id === me || Boolean(task.assigned_ids?.includes(me));
     const href = `/programs/task/${task.id}`;
     if (task.status === 'blocked') {
-      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: `Blocked since ${short(task.updated_at)}`, owner: owner(assignee), next: firstLine(task.notes) || 'Write down what is blocking it and who can clear it', href, tone: 'blocked', date: task.due_date, mine });
+      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: `Blocked since ${short(task.updated_at)}`, owner: owner(assignee), next: firstLine(task.notes) || 'Write down what is blocking it and who can clear it', href, tone: 'blocked', date: task.due_date, mine, action: 'Unblock' });
     } else if (task.due_date && task.due_date < today) {
-      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: `Was due ${short(task.due_date)} · ${ago(daysBetween(task.due_date, today))}`, owner: owner(assignee), next: 'Finish it or set a new due date', href, tone: 'overdue', date: task.due_date, mine });
+      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: `Was due ${short(task.due_date)} · ${ago(daysBetween(task.due_date, today))}`, owner: owner(assignee), next: 'Finish it or set a new due date', href, tone: 'overdue', date: task.due_date, mine, action: 'Update task' });
     }
   });
 
   sources.requests.forEach((request) => {
-    items.push({ id: `request-${request.id}`, kind: 'Request', title: request.title, happened: `${owner(request.created_by)} asked ${ago(Math.max(0, daysBetween(request.created_at, today)))}`, owner: owner(me), next: 'Approve or decline it', href: `/engineering/flown/requests?record=${request.id}`, tone: 'waiting', date: request.due_at, mine: true });
+    items.push({ id: `request-${request.id}`, kind: 'Request', title: request.title, happened: `${owner(request.created_by)} asked ${ago(Math.max(0, daysBetween(request.created_at, today)))}`, owner: owner(me), next: 'Approve or decline it', href: `/engineering/flown/requests?record=${request.id}`, tone: 'waiting', date: request.due_at, mine: true, action: 'Review' });
   });
 
   sources.tickets.forEach((ticket) => {
-    items.push({ id: `ticket-${ticket.id}`, kind: 'Support', title: `FL-${ticket.ticket_number ?? '?'} ${ticket.subject}`, happened: `New ticket${ticket.organization_name ? ` from ${ticket.organization_name}` : ''}, opened ${ago(Math.max(0, daysBetween(ticket.created_at, today)))}`, owner: owner(ticket.assignee_id), next: ticket.assignee_id ? 'Triage it and reply' : 'Assign an owner and triage it', href: `/help?ticket=${ticket.id}`, tone: 'waiting', date: null, mine: ticket.assignee_id === me });
+    items.push({ id: `ticket-${ticket.id}`, kind: 'Support', title: `FL-${ticket.ticket_number ?? '?'} ${ticket.subject}`, happened: `New ticket${ticket.organization_name ? ` from ${ticket.organization_name}` : ''}, opened ${ago(Math.max(0, daysBetween(ticket.created_at, today)))}`, owner: owner(ticket.assignee_id), next: ticket.assignee_id ? 'Triage it and reply' : 'Assign an owner and triage it', href: `/help?ticket=${ticket.id}`, tone: 'waiting', date: null, mine: ticket.assignee_id === me, action: ticket.assignee_id ? 'Triage' : 'Assign' });
   });
 
   return items.sort((a, b) => TONE_RANK[a.tone] - TONE_RANK[b.tone] || Number(b.mine) - Number(a.mine) || (a.date || '9999').localeCompare(b.date || '9999') || a.title.localeCompare(b.title));

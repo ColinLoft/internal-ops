@@ -168,7 +168,7 @@ html[data-motion='reduced'] .flown-confetti { display: none; }
   }
 
   html[data-theme='dark'] body {
-    background: #0b0e14;
+    background: #000000;
     color: #eef2fa;
   }
 }
@@ -232,10 +232,11 @@ html[data-theme='dark'] [tabindex]:not([tabindex='-1']):focus-visible {
  */
 html[data-theme='dark'] {
   color-scheme: dark;
-  --surface-canvas: #0b0e14;
-  --surface-raised: #12161f;
-  --surface-tint: #1a2130;
-  --surface-hover: #212a3c;
+  /* Three surface levels: ground, cards and panels, elevated or active. */
+  --surface-canvas: #000000;
+  --surface-raised: #0b0d12;
+  --surface-tint: #111827;
+  --surface-hover: #172033;
   --line: rgb(140 170 255 / 0.10);
   --line-control: rgb(140 170 255 / 0.18);
   --line-brand: rgb(140 170 255 / 0.22);

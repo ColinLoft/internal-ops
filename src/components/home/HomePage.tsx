@@ -262,7 +262,6 @@ export const HomePage: React.FC = () => {
     <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto">
       <div className="flown-home-frame">
         <header className="flown-home-welcome">
-          <img className="flown-home-mark" src="/brand-icon.png" alt="" />
           <h1>{greeting},</h1>
           <p className="flown-home-welcome-line">Welcome back to Flown.</p>
           <p className="flown-home-welcome-copy">Stay connected, get things done, and keep operations moving.</p>
@@ -309,31 +308,40 @@ export const HomePage: React.FC = () => {
           <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:min-h-0"><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
         </section>
 
-        <section aria-labelledby="needs-attention-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
-          <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <section aria-labelledby="needs-attention-title" className="flown-home-attention rounded-xl border border-slate-200 bg-white">
+          <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pb-3 pt-5">
             <div className="min-w-0">
               <h2 id="needs-attention-title" tabIndex={-1} className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">Needs attention</h2>
               <p className="mt-1 text-sm text-slate-600">{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
             </div>
           </header>
-          {loading ? <div className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full" />)}</div> : attentionItems.length ? (
+          {loading ? <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-12 w-full" />)}</div> : attentionItems.length ? (
             <>
-              <ul className="divide-y divide-slate-100">{shownAttention.map((item) => (
+              <ul className="flown-home-attention-list">{shownAttention.map((item) => (
                 <li key={item.id}>
-                  <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="grid gap-x-4 gap-y-1 rounded-lg px-2 py-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
+                  <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="flown-home-attention-row">
+                    <span className={`flown-home-attention-tone rounded px-1.5 py-px text-xs font-semibold ${toneStyle[item.tone].className}`}>{toneStyle[item.tone].label}</span>
                     <span className="min-w-0">
-                      <span className="flex items-center gap-2"><span className={`shrink-0 rounded px-1.5 py-px text-xs font-semibold ${toneStyle[item.tone].className}`}>{toneStyle[item.tone].label}</span><span className="text-xs text-slate-500">{item.kind}</span></span>
-                      <span className="mt-1 block font-semibold text-slate-900">{item.title}</span>
-                      <span className="block text-sm text-slate-700">{item.happened}</span>
+                      <span className="block truncate text-sm font-semibold text-slate-900">{item.title}</span>
+                      <span className="block truncate text-xs text-slate-500">{item.kind} · {item.happened}</span>
                     </span>
-                    <span className="text-sm text-slate-700"><span className="text-slate-500">Handling: </span><span className={item.owner === 'Nobody yet' ? 'font-semibold text-rose-700' : 'font-semibold text-slate-900'}>{item.owner}</span></span>
-                    <span className="text-sm text-slate-800"><span className="text-slate-500">Next: </span>{item.next}</span>
+                    <span className="min-w-0 text-sm text-slate-700"><span className="block truncate">{item.next}</span><span className="block truncate text-xs text-slate-500">Handling: <span className={item.owner === 'Nobody yet' ? 'font-semibold text-rose-700' : 'text-slate-700'}>{item.owner}</span></span></span>
+                    <span className="flown-home-attention-action">{item.action}<ArrowRight aria-hidden="true" className="h-3.5 w-3.5" /></span>
                   </a>
                 </li>
               ))}</ul>
-              {attentionItems.length > ATTENTION_PREVIEW && <button type="button" onClick={() => setShowAllAttention((value) => !value)} className="mt-2 min-h-11 px-2 text-sm font-semibold text-brand-700">{showAllAttention ? 'Show fewer' : `Show all ${attentionItems.length}`}</button>}
+              {attentionItems.length > ATTENTION_PREVIEW && <button type="button" onClick={() => setShowAllAttention((value) => !value)} className="mx-5 mb-3 min-h-11 text-sm font-semibold text-brand-700">{showAllAttention ? 'Show fewer' : `Show all ${attentionItems.length}`}</button>}
             </>
-          ) : <EmptyState compact icon={sourceErrors.length ? AlertTriangle : CheckCircle2} text={sourceErrors.length ? 'Attention items could not be verified. See the loading errors below.' : 'All clear in the records you can access.'} />}
+          ) : (
+            <div className="flown-home-attention-clear">
+              {sourceErrors.length ? <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-500" /> : <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-500" />}
+              <p className="flex-1 text-sm text-slate-700">{sourceErrors.length ? 'Attention items could not be verified. See the loading errors below.' : 'You’re all clear.'}</p>
+              {!sourceErrors.length && <>
+                <button type="button" onClick={goTasks} className="text-sm font-semibold text-brand-700 hover:underline">Open tasks</button>
+                <button type="button" onClick={goGrants} className="text-sm font-semibold text-brand-700 hover:underline">Review grants</button>
+              </>}
+            </div>
+          )}
         </section>
 
         {sourceErrors.map((error) => <p key={error} role="alert" className="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{error}</p>)}

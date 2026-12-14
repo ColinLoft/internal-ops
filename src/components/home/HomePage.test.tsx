@@ -48,7 +48,9 @@ describe('Home needs attention', () => {
     expect(section.textContent).toContain('Prop 4 wildfire grant');
     expect(section.textContent).toContain('Follow-up was due Jan 1');
     expect(section.textContent).toContain('Handling: Lars');
-    expect(section.textContent).toContain('Next: Send the budget sheet');
+    expect(section.textContent).toContain('Send the budget sheet');
+    expect(section.querySelector('a[href="/company/grants/g1"]')?.textContent).toContain('Follow up');
+    expect(section.querySelector('a[href="/programs/task/t1"]')?.textContent).toContain('Unblock');
     expect(section.textContent).toContain('Handling: Nobody yet');
     expect(section.querySelector('a[href="/company/grants/g1"]')).not.toBeNull();
   });
