@@ -1,25 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bot, CalendarDays, Bug, CircleHelp, House, LifeBuoy, LogOut, MessageSquare, Settings, UserRound, X } from 'lucide-react';
+import { Bug, CircleHelp, LifeBuoy, LogOut, Settings, UserRound, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { followWorkspaceLink } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
-import { GlobalSearch } from './GlobalSearch';
 import { isFlownItemSelected } from './flownAreas';
+import { workspaceDestinations } from './workspaceDestinations';
 
 type HelpKind = 'bug' | 'it';
 
-const links = [
-  { path: '/home', label: 'Home', icon: House },
-  { path: '/assistant', label: 'Assistant', icon: Bot },
-  { path: '/chat', label: 'Chat', icon: MessageSquare },
-  { path: '/calendar', label: 'Calendar', icon: CalendarDays },
-];
-
-export const NavigationRail: React.FC = () => {
+export const NavigationRail: React.FC<{ routePath: string }> = ({ routePath }) => {
   const { currentUser, logout, setActiveTab, setIsProfileSettingsOpen } = useWorkspace();
-  const [routePath, setRoutePath] = useState(window.location.pathname);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState<'help' | 'profile' | null>(null);
+  const profileOpen = openMenu === 'profile';
+  const helpOpen = openMenu === 'help';
   const [helpKind, setHelpKind] = useState<HelpKind | null>(null);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -30,24 +23,27 @@ export const NavigationRail: React.FC = () => {
   const helpRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const updatePath = () => setRoutePath(window.location.pathname);
-    window.addEventListener('popstate', updatePath);
-    return () => window.removeEventListener('popstate', updatePath);
-  }, []);
-
-  useEffect(() => {
+    if (!openMenu) return;
+    const menu = openMenu === 'help' ? helpRef.current : profileRef.current;
+    const close = () => setOpenMenu(null);
     const onPointerDown = (event: PointerEvent) => {
-      if (!profileRef.current?.contains(event.target as Node)) setProfileOpen(false);
-      if (!helpRef.current?.contains(event.target as Node)) setHelpOpen(false);
+      if (event.target instanceof Node && !menu?.contains(event.target)) close();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      event.preventDefault();
+      close();
+      menu?.querySelector('button')?.focus();
     };
     window.addEventListener('pointerdown', onPointerDown);
-    return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, []);
-
-  const navigate = (path: string) => {
-    if (window.location.pathname !== path) window.history.pushState({}, '', path);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('popstate', close);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('popstate', close);
+    };
+  }, [openMenu]);
 
   const openHelpForm = (kind: HelpKind) => {
     setHelpKind(kind);
@@ -55,7 +51,7 @@ export const NavigationRail: React.FC = () => {
     setDescription('');
     setSubmitError('');
     setSubmitted(false);
-    setHelpOpen(false);
+    setOpenMenu(null);
   };
 
   const submitHelpRequest = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -77,42 +73,37 @@ export const NavigationRail: React.FC = () => {
     setSubmitted(true);
   };
 
-  const linkClass = (active: boolean) =>
-    `relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400 ${
-      active ? 'bg-blue-500/15 text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'
-    }`;
   const initials = currentUser.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 
   return (
     <>
-      <aside aria-label="Primary navigation" className="relative z-30 flex h-full w-16 shrink-0 flex-col items-center border-r border-white/10 bg-[#0b0e14] pt-[calc(12px+env(safe-area-inset-top))] pb-[calc(12px+env(safe-area-inset-bottom))] text-white">
-        <button type="button" onClick={() => navigate('/home')} aria-label="Flown home" title="Flown home" className="mb-6 flex h-10 w-10 items-center justify-center rounded-lg hover:bg-white/8">
-          <img src="/brand-icon.png" alt="" className="h-7 w-7 object-contain" />
-        </button>
+      <aside aria-label="Primary navigation" className="workspace-icon-rail">
+        <a href="/home" onClick={(event) => followWorkspaceLink(event, '/home')} aria-label="Flown home" title="Flown home" className="workspace-rail-brand">
+          <img src="/brand-icon.png" alt="" />
+        </a>
 
-        <nav aria-label="Main pages" className="flex flex-col items-center gap-1">
-          {links.map(({ path, label, icon: Icon }) => {
+        <nav aria-label="Main pages" className="workspace-rail-pages">
+          {workspaceDestinations.map(({ path, label, icon: Icon }) => {
             const active = isFlownItemSelected(path, routePath) || (path === '/home' && routePath === '/');
             return (
-              <button key={path} type="button" aria-label={label} aria-current={active ? 'page' : undefined} title={label} onClick={() => navigate(path)} className={linkClass(active)}>
-                <Icon className="h-[19px] w-[19px]" aria-hidden="true" />
-                {active && <span className="absolute -left-[13px] h-5 w-0.5 rounded-r bg-blue-400" />}
-              </button>
+              <a key={path} href={path} aria-label={label} aria-current={active ? 'page' : undefined} title={label} onClick={(event) => followWorkspaceLink(event, path)} className="workspace-rail-control">
+                <Icon aria-hidden="true" strokeWidth={1.75} />
+              </a>
             );
           })}
         </nav>
 
-        <div className="mt-auto flex flex-col items-center gap-1">
+        <div className="workspace-rail-utilities">
           <div className="relative" ref={helpRef}>
-            <button type="button" aria-label="Help" aria-expanded={helpOpen} aria-haspopup="menu" title="Help" onClick={() => { setHelpOpen((open) => !open); setProfileOpen(false); }} className={linkClass(helpOpen)}>
-              <CircleHelp className="h-[19px] w-[19px]" aria-hidden="true" />
+            <button type="button" aria-label="Help" aria-expanded={helpOpen} title="Help" onClick={() => setOpenMenu(helpOpen ? null : 'help')} className="workspace-rail-control">
+              <CircleHelp aria-hidden="true" strokeWidth={1.75} />
             </button>
             {helpOpen && (
-              <div role="menu" aria-label="Help options" className="absolute bottom-0 left-12 z-50 w-56 rounded-lg border border-white/10 bg-[#12161f] p-1 shadow-xl">
-                <button role="menuitem" type="button" onClick={() => openHelpForm('bug')} className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-slate-200 hover:bg-white/10">
+              <div role="group" aria-label="Help options" className="workspace-rail-popover w-56 p-1">
+                <button type="button" onClick={() => openHelpForm('bug')} className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-slate-200 hover:bg-white/10">
                   <Bug className="h-4 w-4 text-slate-400" /> Report a bug
                 </button>
-                <button role="menuitem" type="button" onClick={() => openHelpForm('it')} className="flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-slate-200 hover:bg-white/10">
+                <button type="button" onClick={() => openHelpForm('it')} className="flex min-h-11 w-full items-center gap-2 rounded-md px-3 text-left text-sm text-slate-200 hover:bg-white/10">
                   <LifeBuoy className="h-4 w-4 text-slate-400" /> Ask for IT help
                 </button>
               </div>
@@ -120,22 +111,25 @@ export const NavigationRail: React.FC = () => {
           </div>
 
           <div className="relative" ref={profileRef} data-onboarding-target="profile-summary">
-            <button type="button" aria-label={`Open profile and settings for ${currentUser.name}`} aria-expanded={profileOpen} aria-haspopup="menu" title={currentUser.name} onClick={() => { setProfileOpen((open) => !open); setHelpOpen(false); }} className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-slate-800 text-xs font-semibold text-slate-200 hover:border-blue-400/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-400">
-              {currentUser.avatar ? <img src={currentUser.avatar} alt="" className="h-full w-full object-cover" /> : initials || <UserRound className="h-5 w-5" />}
+            <button type="button" aria-label={`Open profile and settings${currentUser.name ? ` for ${currentUser.name}` : ''}`} aria-expanded={profileOpen} title={currentUser.name || 'Profile and settings'} onClick={() => setOpenMenu(profileOpen ? null : 'profile')} className="workspace-rail-control workspace-rail-profile">
+              <span className="workspace-rail-avatar">
+                {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : initials || <UserRound aria-hidden="true" />}
+                {currentUser.status === 'online' && <span className="workspace-rail-presence" />}
+              </span>
             </button>
             {profileOpen && (
-              <div role="menu" aria-label="Profile and settings" className="absolute bottom-0 left-12 z-50 w-60 rounded-lg border border-white/10 bg-[#12161f] p-2 shadow-xl">
+              <div role="group" aria-label="Profile and settings" className="workspace-rail-popover w-60 p-2">
                 <div className="border-b border-white/10 px-2 pb-2">
                   <p className="truncate text-sm font-medium text-slate-100">{currentUser.name}</p>
                   <p className="truncate text-xs text-slate-400">{currentUser.email}</p>
                 </div>
-                <button role="menuitem" type="button" onClick={() => { setProfileOpen(false); setIsProfileSettingsOpen(true); }} className="mt-1 flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
+                <button type="button" onClick={() => { setOpenMenu(null); setIsProfileSettingsOpen(true); }} className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
                   <UserRound className="h-4 w-4 text-slate-400" /> Edit profile
                 </button>
-                <button role="menuitem" type="button" onClick={() => { setProfileOpen(false); setActiveTab('settings'); }} className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
+                <button type="button" onClick={() => { setOpenMenu(null); setActiveTab('settings'); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
                   <Settings className="h-4 w-4 text-slate-400" /> Settings
                 </button>
-                <button role="menuitem" type="button" onClick={() => void logout()} className="flex min-h-9 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
+                <button type="button" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
                   <LogOut className="h-4 w-4 text-slate-400" /> Sign out
                 </button>
               </div>
@@ -143,16 +137,6 @@ export const NavigationRail: React.FC = () => {
           </div>
         </div>
       </aside>
-
-      <div className={searchOpen ? 'fixed inset-0 z-[70] flex items-start justify-center bg-black/55 px-4 pt-[12vh]' : 'hidden'} onMouseDown={(event) => { if (event.target === event.currentTarget) setSearchOpen(false); }}>
-        <div className="w-full max-w-xl rounded-lg border border-white/10 bg-[#12161f] p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-medium text-slate-200">Search workspace</p>
-            <button type="button" aria-label="Close search" onClick={() => setSearchOpen(false)} className="rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"><X className="h-4 w-4" /></button>
-          </div>
-          <GlobalSearch autoFocus={searchOpen} onRequestOpen={() => setSearchOpen(true)} onNavigate={() => setSearchOpen(false)} />
-        </div>
-      </div>
 
       {helpKind && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">

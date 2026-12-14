@@ -36,16 +36,15 @@ describe('Home needs attention', () => {
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
-  it('leads with what happened, who is handling it and what is next, linked to the record', async () => {
+  it('keeps the live dashboard linked from the Home shortcut', async () => {
     data.rows.grants = [{ id: 'g1', name: 'Prop 4 wildfire grant', owner_id: 'lars', next_action: 'Send the budget sheet', next_follow_up_at: '2020-01-01', decision_due_at: null, term_end: null, stage: 'applied' }];
     data.rows.program_tasks = [{ id: 't1', title: 'Mount camera arm', status: 'blocked', due_date: null, assignee_id: null, assigned_ids: [], notes: null, updated_at: '2026-12-01T10:00:00Z' }];
     await act(async () => root.render(<HomePage />));
     const section = host.querySelector('[aria-labelledby="needs-attention-title"]')!;
-    const page = host.querySelector('main')?.firstElementChild;
-    expect(page?.firstElementChild?.getAttribute('aria-label')).toBe('At a glance');
-    expect(page?.children[1]).toBe(section);
-    expect(page?.firstElementChild?.textContent).toContain('1 overdue follow-up');
-    expect(page?.firstElementChild?.querySelector('.flown-stat')).toBeNull();
+    const homeShortcut = host.querySelector<HTMLAnchorElement>('[aria-label="Workspace shortcuts"] a');
+    expect(homeShortcut?.hash).toBe('#needs-attention-title');
+    expect(host.querySelector(homeShortcut!.hash)).toBe(section.querySelector('h2'));
+    expect(host.querySelector('[aria-label="At a glance"]')?.textContent).toContain('1 overdue follow-up');
     expect(section.textContent).toContain('Prop 4 wildfire grant');
     expect(section.textContent).toContain('Follow-up was due Jan 1');
     expect(section.textContent).toContain('Handling: Lars');
@@ -59,6 +58,8 @@ describe('Home needs attention', () => {
     await act(async () => root.render(<HomePage />));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
     expect(host.textContent).toContain('may be incomplete');
+    expect(host.textContent).toContain('Some data unavailable');
+    expect(host.textContent).not.toContain('Workspace online');
     expect(host.textContent).not.toContain('All clear');
     const glance = host.querySelector('[aria-label="At a glance"]')?.textContent || '';
     expect(glance).not.toContain('Unknown');

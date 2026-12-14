@@ -3,6 +3,7 @@ import { useOverlayA11y } from './hooks/useOverlayA11y';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { Sidebar } from './components/navigation/Sidebar';
 import { NavigationRail } from './components/navigation/NavigationRail';
+import { WorkspaceTopBar } from './components/navigation/WorkspaceTopBar';
 import { MobileTabBar } from './components/navigation/MobileTabBar';
 import { CalendarView } from './components/calendar/CalendarView';
 
@@ -26,6 +27,7 @@ import { isKnownWorkspacePath, isRailPath, legacyWorkspaceRedirect, workspaceTab
 import { TableSkeleton } from './components/common/Feedback';
 import { MotionEffects } from './components/common/MotionEffects';
 import { BackendStatusBanner } from './components/common/BackendStatusBanner';
+import './components/navigation/workspaceShell.css';
 
 const SettingsPage = lazy(() => import('./components/settings/SettingsPage').then(module => ({ default: module.SettingsPage })));
 const CustomerPage = lazy(() => import('./components/customers/CustomerPage').then(module => ({ default: module.CustomerPage })));
@@ -139,8 +141,8 @@ const WorkspaceShell: React.FC = () => {
   const isNotificationsPath = /^\/notifications\/?$/.test(routePath);
 
   return (
-    <div className="flex h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50">
-      {railMode ? <NavigationRail /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
+    <div className={`flex h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50${railMode ? ' workspace-core-shell' : ''}`}>
+      {railMode ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
       {!railMode && isNavOpen && (
         <button
           type="button"
@@ -152,6 +154,7 @@ const WorkspaceShell: React.FC = () => {
 
       {/* 2. Main Workspace Layout */}
       <div className={`${railMode ? '' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] md:mb-0'} flex min-w-0 flex-1 flex-col overflow-hidden`}>
+        {railMode && <WorkspaceTopBar routePath={routePath} />}
         {/* Workspace Body */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50">
           <BackendStatusBanner />

@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, History, Settings2, Target, Flag, AlertTriangle, Inbox } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, History, Settings2, Target, Flag, AlertTriangle, Inbox } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { followWorkspaceLink, navigate as go } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
 import { EmptyState, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
+import { workspaceDestinations } from '../navigation/workspaceDestinations';
 import { buildAttention, type AttentionItem, type AttentionSources, type AttentionTone, attentionSummary } from './needsAttention';
+import './home.css';
 
 type MyTask = { id: string; title: string; status: string; priority: string; due_date: string | null; source: 'program' | 'operations' };
 type Activity = { id: string; entity_type: string; entity_id: string; action: string; detail: string | null; created_by: string | null; created_at: string; name?: string; path?: string };
@@ -45,7 +48,6 @@ const toneStyle: Record<AttentionTone, { label: string; className: string }> = {
   soon: { label: 'Coming up', className: 'bg-slate-100 text-slate-700' },
 };
 const ATTENTION_PREVIEW = 8;
-const go = (path: string) => { window.history.pushState({}, '', path); window.dispatchEvent(new PopStateEvent('popstate')); };
 const priorityBar: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', low: 'bg-slate-200', urgent: 'bg-rose-500' };
 
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -72,7 +74,7 @@ const loadConfig = (): { order: WidgetId[]; hidden: WidgetId[] } => {
 };
 
 export const HomePage: React.FC = () => {
-  const { currentUser, users, calendarEvents, setActiveTab, setIsAddEventOpen } = useWorkspace();
+  const { currentUser, users, calendarEvents, isWorkspaceLoading, workspaceLoadError, setActiveTab, setIsAddEventOpen } = useWorkspace();
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
   const [taskCount, setTaskCount] = useState<number | null>(null);
   const [overdueCount, setOverdueCount] = useState<number | null>(null);
@@ -170,9 +172,10 @@ export const HomePage: React.FC = () => {
     ...deadlines,
   ].sort((a, b) => a.date.localeCompare(b.date)).slice(0, 6), [myTasks, deadlines]);
 
-  const firstName = currentUser.name?.split(' ')[0] || 'there';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const statusPending = loading || isWorkspaceLoading || (openSupport === null && !ticketCountError);
+  const statusIssue = Boolean(sourceErrors.length || workspaceLoadError || ticketCountError);
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Someone';
 
   const goGrants = () => go('/company/grants');
@@ -256,9 +259,48 @@ export const HomePage: React.FC = () => {
   const toggleHidden = (id: WidgetId) => save({ ...config, hidden: config.hidden.includes(id) ? config.hidden.filter((item) => item !== id) : [...config.hidden, id] });
 
   return (
-    <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto bg-[#f4f7fb]">
-      <div className="workspace-page-body mx-auto max-w-7xl space-y-4">
-        <section aria-label="At a glance" className="flex flex-wrap items-center gap-x-1 gap-y-1 text-sm text-slate-600">
+    <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto">
+      <div className="flown-home-frame">
+        <header className="flown-home-welcome">
+          <img className="flown-home-mark" src="/brand-icon.png" alt="" />
+          <h1>{greeting},</h1>
+          <p className="flown-home-welcome-line">Welcome back to Flown.</p>
+          <p className="flown-home-welcome-copy">Stay connected, get things done, and keep operations moving.</p>
+        </header>
+
+        <nav aria-label="Workspace shortcuts" className="flown-home-shortcuts">
+          {workspaceDestinations.map(({ path, label, description, icon: Icon }) => {
+            const home = path === '/home';
+            const href = home ? '#needs-attention-title' : path;
+            return (
+              <a key={path} href={href} className="flown-home-shortcut" data-home={home || undefined} aria-labelledby={`home-shortcut-${label}`} onClick={home ? undefined : (event) => followWorkspaceLink(event, path)}>
+                <span className="flown-home-shortcut-icon"><Icon aria-hidden="true" strokeWidth={1.75} /></span>
+                <span id={`home-shortcut-${label}`} className="flown-home-shortcut-title">{label}</span>
+                <span className="flown-home-shortcut-copy">{description}</span>
+                <span className="flown-home-shortcut-arrow"><ArrowRight aria-hidden="true" strokeWidth={1.75} /></span>
+              </a>
+            );
+          })}
+        </nav>
+
+        <section aria-labelledby="operations-title" className="flown-home-operations">
+          <div className="flown-home-operations-photo">
+            <img src="/bradeen-hill-fire.jpg" alt="Smoke rising behind the hills during the Bradeen Hill Fire" width="960" height="720" />
+          </div>
+          <div className="flown-home-operations-copy">
+            <p className="flown-home-status" data-state={statusIssue ? 'issue' : statusPending ? 'pending' : 'ready'}>
+              {statusIssue ? 'Some data unavailable' : statusPending ? 'Checking workspace' : 'Workspace online'}
+            </p>
+            <h2 id="operations-title">Flown Operations</h2>
+            <p>Wildfire detection and response.</p>
+          </div>
+          <div className="flown-home-motto">
+            <p>Detect. Respond. Protect.</p>
+            <a href="https://commons.wikimedia.org/wiki/File:Bradeen_Hill_Fire_smoke_plume_7-25-2026.jpg" target="_blank" rel="noreferrer">Photo: U.S. Forest Service</a>
+          </div>
+        </section>
+
+        <section aria-label="At a glance" className="flown-home-glance flex flex-wrap items-center gap-x-1 gap-y-1 text-sm text-slate-600">
           {loading ? <Skeleton className="h-4 w-56" /> : shownGlance.map((stat, index) => <React.Fragment key={stat.one}>
             {index > 0 && <span aria-hidden className="text-slate-400">·</span>}
             <button type="button" onClick={stat.go} className="min-h-11 px-1 text-left hover:text-slate-900 sm:min-h-0"><span className={`font-semibold tabular-nums ${stat.alert ? 'text-rose-600' : 'text-slate-900'}`}>{stat.value}</span> {stat.value === 1 ? stat.one : stat.many}</button>
@@ -270,15 +312,15 @@ export const HomePage: React.FC = () => {
         <section aria-labelledby="needs-attention-title" className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <div className="min-w-0">
-              <h1 id="needs-attention-title" className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Needs attention</h1>
-              <p className="mt-1 text-base text-slate-700">{greeting}, {firstName}. {loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+              <h2 id="needs-attention-title" tabIndex={-1} className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[28px]">Needs attention</h2>
+              <p className="mt-1 text-base text-slate-700">{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
             </div>
           </header>
           {loading ? <div className="space-y-2">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-16 w-full" />)}</div> : attentionItems.length ? (
             <>
               <ul className="divide-y divide-slate-100">{shownAttention.map((item) => (
                 <li key={item.id}>
-                  <a href={item.href} onClick={(event) => { if (!event.metaKey && !event.ctrlKey && !event.shiftKey && event.button === 0) { event.preventDefault(); go(item.href); } }} className="grid gap-x-4 gap-y-1 rounded-lg px-2 py-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
+                  <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="grid gap-x-4 gap-y-1 rounded-lg px-2 py-3 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.3fr)]">
                     <span className="min-w-0">
                       <span className="flex items-center gap-2"><span className={`shrink-0 rounded px-1.5 py-px text-xs font-semibold ${toneStyle[item.tone].className}`}>{toneStyle[item.tone].label}</span><span className="text-xs text-slate-500">{item.kind}</span></span>
                       <span className="mt-1 block font-semibold text-slate-900">{item.title}</span>

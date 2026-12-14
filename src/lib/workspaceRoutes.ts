@@ -48,4 +48,4 @@ export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
 }
 
 // Pages that use the slim icon rail instead of the full sidebar.
-export const isRailPath = (pathname: string) => /^\/?(|home|assistant|chat|calendar)\/?$/.test(pathname);
+export const isRailPath = (pathname: string) => /^\/?(|home|assistant|chat|calendar|notifications)\/?$/.test(pathname);

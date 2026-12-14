@@ -12,7 +12,7 @@ describe('workspace detail routes', () => {
     expect(isRailPath('/chat')).toBe(true);
     expect(isRailPath('/calendar')).toBe(true);
     expect(isRailPath('/company/grants')).toBe(false);
-    expect(isRailPath('/notifications')).toBe(false);
+    expect(isRailPath('/notifications')).toBe(true);
   });
   it.each(['/tasks', '/tasks/task-id', '/programs', '/programs/tasks', '/programs/task/task-id', '/programs/tasks/'])('resolves %s to Tasks before any navigation event', path => {
     expect(workspaceTabFromPath(path)).toBe('programs');

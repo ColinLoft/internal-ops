@@ -9,8 +9,9 @@ vi.mock('./context/WorkspaceContext', () => ({
   WorkspaceProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useWorkspace: () => ({ ...session, activeTab: 'home', currentUser: { id: 'staff' }, callSession: { active: false } }),
 }));
-vi.mock('./components/navigation/Sidebar', () => ({ Sidebar: () => null }));
-vi.mock('./components/navigation/NavigationRail', () => ({ NavigationRail: () => null }));
+vi.mock('./components/navigation/Sidebar', () => ({ Sidebar: () => <aside>Section navigation</aside> }));
+vi.mock('./components/navigation/NavigationRail', () => ({ NavigationRail: () => <aside>Core navigation</aside> }));
+vi.mock('./components/navigation/WorkspaceTopBar', () => ({ WorkspaceTopBar: () => <header>Workspace tools</header> }));
 vi.mock('./components/navigation/MobileTabBar', () => ({ MobileTabBar: () => null }));
 vi.mock('./components/home/HomePage', () => ({ HomePage: () => <main>Home dashboard</main> }));
 vi.mock('./components/assistant/AssistantPage', () => ({ AssistantPage: () => <main>Workspace assistant</main> }));
@@ -63,6 +64,8 @@ describe('public workspace routes', () => {
     const view = await renderAt(path);
     expect(view.container.textContent).toContain('Tasks list');
     expect(view.container.textContent).not.toContain('Home dashboard');
+    expect(view.container.textContent).toContain('Section navigation');
+    expect(view.container.textContent).not.toContain('Workspace tools');
     expect(window.location.pathname).toBe('/programs/tasks');
     await view.cleanup();
   });
@@ -72,6 +75,8 @@ describe('public workspace routes', () => {
     session.isAuthLoading = false;
     const view = await renderAt(path);
     expect(view.container.textContent).toContain('Channels and messages');
+    expect(view.container.textContent).toContain('Core navigation');
+    expect(view.container.textContent).toContain('Workspace tools');
     expect(window.location.pathname).toBe('/chat');
     await view.cleanup();
   });

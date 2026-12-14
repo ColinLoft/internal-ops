@@ -1,12 +1,13 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { navigate } from '../../lib/navigate';
 import { useRecordSearch } from '../../lib/useRecordSearch';
 import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { allowedPages, matchPages } from './pageIndex';
 
-export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void; onNavigate?: () => void; autoFocus?: boolean }> = ({ className = '', onRequestOpen, onNavigate, autoFocus }) => {
+export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void; variant?: 'sidebar' | 'topbar' }> = ({ className = '', onRequestOpen, variant = 'sidebar' }) => {
   const {
     users, calendarEvents, searchQuery, setSearchQuery, setActiveTab, openUserProfile,
   } = useWorkspace();
@@ -15,10 +16,8 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
   const pageHits = matchPages(allowedPages(access, isVisible), searchQuery);
-  const go = (path: string) => {
-    window.history.pushState({}, '', path);
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  };
+  const topbar = variant === 'topbar';
+  const [engaged, setEngaged] = useState(false);
   const allResults = query
     ? [
         ...pageHits.map((page) => ({
@@ -26,7 +25,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
           type: 'Page' as const,
           title: page.label,
           detail: page.area,
-          onSelect: () => go(page.path),
+          onSelect: () => navigate(page.path),
         })),
         ...users
           .filter((user) => `${user.name} ${user.role} ${user.email}`.toLowerCase().includes(query))
@@ -51,7 +50,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
           type: hit.type,
           title: hit.title,
           detail: hit.detail,
-          onSelect: () => go(hit.path),
+          onSelect: () => navigate(hit.path),
         })),
       ]
     : [];
@@ -77,12 +76,13 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
   }, [onRequestOpen]);
 
   return (
-    <div className={`relative ${className}`}>
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" />
+    <div className={`relative ${className}`} onFocus={topbar ? () => setEngaged(true) : undefined} onBlur={topbar ? (event) => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setEngaged(false);
+    } : undefined}>
+      <Search aria-hidden="true" className={topbar ? 'workspace-search-icon' : 'pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60'} />
       <input
         ref={inputRef}
-        autoFocus={autoFocus}
-        type="text"
+        type={topbar ? 'search' : 'text'}
         value={searchQuery}
         onChange={(event) => setSearchQuery(event.target.value)}
         onKeyDown={(event) => {
@@ -90,16 +90,15 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
           if (event.key === 'Enter' && searchResults[0]) {
             searchResults[0].onSelect();
             setSearchQuery('');
-            onNavigate?.();
           }
         }}
-        placeholder="Search everything..."
-        aria-label="Search everything"
-        className="w-full rounded-xl border border-white/20 bg-white/10 py-2 pl-9 pr-3 text-xs font-medium text-white outline-none transition-colors placeholder:text-white/60 focus:border-white/40 focus:bg-white/20"
+        placeholder={topbar ? 'Search Flown…' : 'Search everything...'}
+        aria-label={topbar ? 'Search Flown' : 'Search everything'}
+        className={topbar ? 'workspace-search-input' : 'w-full rounded-xl border border-white/20 bg-white/10 py-2 pl-9 pr-3 text-xs font-medium text-white outline-none transition-colors placeholder:text-white/60 focus:border-white/40 focus:bg-white/20'}
       />
-      {!searchQuery && <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/70">⌘K</kbd>}
-      {query && (
-        <div className="absolute left-0 top-full z-[80] mt-2 max-h-80 w-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl">
+      {!searchQuery && <kbd aria-hidden="true" className={topbar ? 'workspace-search-shortcut' : 'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/70'}>⌘ K</kbd>}
+      {query && (!topbar || engaged) && (
+        <div data-search-results className={`absolute left-0 top-full z-[80] mt-2 max-h-80 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1.5 text-slate-800 shadow-xl ${topbar ? 'w-full' : 'w-72'}`}>
           {searchResults.length > 0 ? searchResults.map((result) => (
             <button
               key={result.id}
@@ -107,7 +106,6 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
               onClick={() => {
                 result.onSelect();
                 setSearchQuery('');
-                onNavigate?.();
               }}
               className="w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-brand-50"
             >

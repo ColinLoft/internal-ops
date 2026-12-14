@@ -505,7 +505,7 @@ html[data-theme='dark'] #root header[class*='from-[#2569F5]'] {
   background-color: var(--surface-canvas);
   border-bottom-color: var(--line);
 }
-html[data-theme='dark'] #root aside[aria-label='Primary navigation'] {
+html[data-theme='dark'] #root aside[aria-label='Primary navigation']:not(.workspace-icon-rail) {
   background-image: none;
   background-color: var(--surface-canvas);
   border-right: 1px solid var(--line);
@@ -666,7 +666,7 @@ html[data-theme='dark'] #root :is(input:not([type='checkbox']):not([type='radio'
 }
 
 /* One accent: blue marks actions and "you are here" (current page, selected tab, pressed filter). */
-html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b']), button[aria-pressed='true'], aside button[aria-haspopup][aria-expanded='true']) {
+html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b'], .workspace-rail-control, .workspace-topbar-control), button[aria-pressed='true'], aside button[aria-haspopup][aria-expanded='true']) {
   background-color: var(--active);
   color: var(--text-strong);
 }
@@ -738,7 +738,7 @@ html[data-theme='dark'] #root [class~='bg-brand-600'] {
   color: #ffffff;
 }
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
-html[data-theme='dark'] #root a:not([class*='bg-']):not([class*='text-']) { color: var(--link); }
+html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .flown-home-shortcut, .flown-home-motto a) { color: var(--link); }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {
