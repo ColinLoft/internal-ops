@@ -148,9 +148,10 @@ export const FirstLoginOnboarding: React.FC = () => {
     }
 
     const updateSpotlight = () => {
-      const target = document.querySelector<HTMLElement>(
+      // The full sidebar stays mounted for phones, so prefer whichever matching element is on screen.
+      const target = Array.from(document.querySelectorAll<HTMLElement>(
         `[data-onboarding-target="${tourSteps[tourIndex]?.target}"]`,
-      );
+      )).find((element) => element.getClientRects().length > 0) ?? null;
       if (!target) {
         setSpotlightRect(null);
         return;

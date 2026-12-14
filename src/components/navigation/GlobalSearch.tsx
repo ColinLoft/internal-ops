@@ -2,15 +2,32 @@ import React, { useEffect, useRef } from 'react';
 import { Search } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useRecordSearch } from '../../lib/useRecordSearch';
+import { useAllAppAccess } from '../../lib/useAppAccess';
+import { useModuleVisibility } from '../../lib/useModuleVisibility';
+import { allowedPages, matchPages } from './pageIndex';
 
-export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void }> = ({ className = '', onRequestOpen }) => {
+export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void; onNavigate?: () => void; autoFocus?: boolean }> = ({ className = '', onRequestOpen, onNavigate, autoFocus }) => {
   const {
     users, calendarEvents, searchQuery, setSearchQuery, setActiveTab, openUserProfile,
   } = useWorkspace();
   const query = searchQuery.trim().toLowerCase();
   const recordHits = useRecordSearch(searchQuery);
+  const access = useAllAppAccess();
+  const { isVisible } = useModuleVisibility();
+  const pageHits = matchPages(allowedPages(access, isVisible), searchQuery);
+  const go = (path: string) => {
+    window.history.pushState({}, '', path);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
   const allResults = query
     ? [
+        ...pageHits.map((page) => ({
+          id: `page-${page.path}`,
+          type: 'Page' as const,
+          title: page.label,
+          detail: page.area,
+          onSelect: () => go(page.path),
+        })),
         ...users
           .filter((user) => `${user.name} ${user.role} ${user.email}`.toLowerCase().includes(query))
           .map((user) => ({
@@ -34,10 +51,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
           type: hit.type,
           title: hit.title,
           detail: hit.detail,
-          onSelect: () => {
-            window.history.pushState({}, '', hit.path);
-            window.dispatchEvent(new PopStateEvent('popstate'));
-          },
+          onSelect: () => go(hit.path),
         })),
       ]
     : [];
@@ -67,6 +81,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
       <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/60" />
       <input
         ref={inputRef}
+        autoFocus={autoFocus}
         type="text"
         value={searchQuery}
         onChange={(event) => setSearchQuery(event.target.value)}
@@ -75,6 +90,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
           if (event.key === 'Enter' && searchResults[0]) {
             searchResults[0].onSelect();
             setSearchQuery('');
+            onNavigate?.();
           }
         }}
         placeholder="Search everything..."
@@ -91,6 +107,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
               onClick={() => {
                 result.onSelect();
                 setSearchQuery('');
+                onNavigate?.();
               }}
               className="w-full rounded-lg px-3 py-2 text-left transition-colors hover:bg-brand-50"
             >

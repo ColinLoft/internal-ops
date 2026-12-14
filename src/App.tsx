@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useOverlayA11y } from './hooks/useOverlayA11y';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { Sidebar } from './components/navigation/Sidebar';
+import { NavigationRail } from './components/navigation/NavigationRail';
 import { MobileTabBar } from './components/navigation/MobileTabBar';
 import { CalendarView } from './components/calendar/CalendarView';
 
@@ -21,7 +22,7 @@ import { HomePage } from './components/home/HomePage';
 import { NotFoundPage } from './components/NotFoundPage';
 import { NotificationsPage } from './components/notifications/NotificationsPage';
 import { PendingDocumentPrompt } from './components/organization/PolicySigning';
-import { isKnownWorkspacePath, legacyWorkspaceRedirect, workspaceTabFromPath } from './lib/workspaceRoutes';
+import { isKnownWorkspacePath, isRailPath, legacyWorkspaceRedirect, workspaceTabFromPath } from './lib/workspaceRoutes';
 import { TableSkeleton } from './components/common/Feedback';
 import { MotionEffects } from './components/common/MotionEffects';
 import { BackendStatusBanner } from './components/common/BackendStatusBanner';
@@ -34,6 +35,8 @@ const ProgramsPage = lazy(() => import('./components/programs/ProgramsPage').the
 const EngineeringPage = lazy(() => import('./components/engineering/EngineeringPage').then(module => ({ default: module.EngineeringPage })));
 const WildfirePage = lazy(() => import('./components/wildfire/WildfirePage').then(module => ({ default: module.WildfirePage })));
 const SystemsPage = lazy(() => import('./components/systems').then(module => ({ default: module.SystemsPage })));
+const AssistantPage = lazy(() => import('./components/assistant/AssistantPage').then(module => ({ default: module.AssistantPage })));
+const ChatPage = lazy(() => import('./components/chat/ChatPage').then(module => ({ default: module.ChatPage })));
 
 const PublicChatPage = lazy(async () => ({
   default: (await import('./components/support/PublicChatPage')).PublicChatPage,
@@ -73,6 +76,7 @@ const WorkspaceShell: React.FC = () => {
   const [routePath, setRoutePath] = useState(() => window.location.pathname);
   const [routeHash, setRouteHash] = useState(() => window.location.hash);
   const activeTab = new URLSearchParams(window.location.search).get('mail_oauth') === 'callback' ? 'settings' : workspaceTabFromPath(routePath) ?? selectedTab;
+  const railMode = isRailPath(routePath);
   const [isNavOpen, setIsNavOpen] = useState(false);
 
   useEffect(() => {
@@ -136,8 +140,8 @@ const WorkspaceShell: React.FC = () => {
 
   return (
     <div className="flex h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50">
-      <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />
-      {isNavOpen && (
+      {railMode ? <NavigationRail /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
+      {!railMode && isNavOpen && (
         <button
           type="button"
           aria-label="Close menu"
@@ -147,7 +151,7 @@ const WorkspaceShell: React.FC = () => {
       )}
 
       {/* 2. Main Workspace Layout */}
-      <div className="mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0">
+      <div className={`${railMode ? '' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] md:mb-0'} flex min-w-0 flex-1 flex-col overflow-hidden`}>
         {/* Workspace Body */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50">
           <BackendStatusBanner />
@@ -162,6 +166,8 @@ const WorkspaceShell: React.FC = () => {
             />
           ) : isNotificationsPath ? <NotificationsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
           {activeTab === 'home' && <HomePage />}
+          {activeTab === 'assistant' && <AssistantPage />}
+          {activeTab === 'chat' && <ChatPage />}
           {activeTab === 'customers' && <AccessGate app="customers" name="Customers"><CustomerPage /></AccessGate>}
           {activeTab === 'company' && <CompanyPage />}
           {activeTab === 'insights' && <InsightsPage />}
@@ -179,7 +185,7 @@ const WorkspaceShell: React.FC = () => {
       </div>
 
       <ShortcutsHelp />
-      <MobileTabBar isMenuOpen={isNavOpen} onToggleMenu={() => setIsNavOpen((open) => !open)} />
+      {!railMode && <MobileTabBar isMenuOpen={isNavOpen} onToggleMenu={() => setIsNavOpen((open) => !open)} />}
 
       {/* Floating In-App Voice & Video Call Overlay */}
       {(callSession.active || incomingCall || callError) && (

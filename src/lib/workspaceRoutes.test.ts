@@ -1,7 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { isKnownWorkspacePath, legacyWorkspaceRedirect, workspaceTabFromPath } from './workspaceRoutes';
+import { isKnownWorkspacePath, isRailPath, legacyWorkspaceRedirect, workspaceTabFromPath } from './workspaceRoutes';
 
 describe('workspace detail routes', () => {
+  it('routes Assistant and Chat to their own workspace screens', () => {
+    expect(isKnownWorkspacePath('/assistant')).toBe(true);
+    expect(isKnownWorkspacePath('/chat')).toBe(true);
+    expect(workspaceTabFromPath('/assistant')).toBe('assistant');
+    expect(workspaceTabFromPath('/chat')).toBe('chat');
+    expect(isRailPath('/home')).toBe(true);
+    expect(isRailPath('/assistant')).toBe(true);
+    expect(isRailPath('/chat')).toBe(true);
+    expect(isRailPath('/calendar')).toBe(true);
+    expect(isRailPath('/company/grants')).toBe(false);
+    expect(isRailPath('/notifications')).toBe(false);
+  });
   it.each(['/tasks', '/tasks/task-id', '/programs', '/programs/tasks', '/programs/task/task-id', '/programs/tasks/'])('resolves %s to Tasks before any navigation event', path => {
     expect(workspaceTabFromPath(path)).toBe('programs');
   });
@@ -27,6 +39,10 @@ describe('workspace detail routes', () => {
 });
 
 describe('legacy workspace redirects', () => {
+  it('moves old messages and channels links to the restored Chat page', () => {
+    expect(legacyWorkspaceRedirect('/messages')).toBe('/chat');
+    expect(legacyWorkspaceRedirect('/channels', '?c=team')).toBe('/chat?c=team');
+  });
   it('sends /company/home and /company/tasks deep links to the real pages', () => {
     expect(legacyWorkspaceRedirect('/company/home')).toBe('/home');
     expect(legacyWorkspaceRedirect('/company/tasks/', '?status=blocked')).toBe('/programs/tasks?status=blocked');

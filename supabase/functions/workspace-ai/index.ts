@@ -43,7 +43,7 @@ serveWithCors(async (request: Request) => {
   if (request.method !== 'POST') return jsonResponse({ error: 'Method not allowed.' }, 405);
 
   try {
-    const { adminClient, user } = await clientsFor(request);
+    const { adminClient, callerClient, user } = await clientsFor(request);
     const payload = await request.json().catch(() => ({})) as Record<string, unknown>;
     const prompt = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     const activeTab = typeof payload.activeTab === 'string' ? payload.activeTab : '';
@@ -63,7 +63,44 @@ serveWithCors(async (request: Request) => {
     let viewContext = 'No specific workspace view is selected.';
     let actionTargets = 'No action target is available.';
 
-    if (activeTab === 'channels' && activeChannelId) {
+    if (activeTab === 'assistant') {
+      const today = new Date().toISOString().slice(0, 10);
+      const [taskResult, grantResult, eventResult] = await Promise.all([
+        callerClient.from('program_tasks')
+          .select('title,status,priority,due_date')
+          .eq('assignee_id', user.id)
+          .eq('is_test', false)
+          .not('status', 'in', '(completed,cancelled)')
+          .order('due_date', { ascending: true, nullsFirst: false })
+          .limit(25),
+        callerClient.from('grants')
+          .select('name,stage,amount_requested,in_kind_requested,next_action,next_follow_up_at,decision_due_at')
+          .eq('owner_id', user.id)
+          .eq('is_test', false)
+          .not('stage', 'in', '(declined,closed,closed_out)')
+          .limit(25),
+        callerClient.from('calendar_events')
+          .select('title,date,start_time,end_time,location')
+          .or(`scope.eq.team,created_by.eq.${user.id}`)
+          .gte('date', today)
+          .order('date', { ascending: true })
+          .limit(20),
+      ]);
+      const failedQuery = taskResult.error || grantResult.error || eventResult.error;
+      if (failedQuery) return jsonResponse({ error: `Workspace context could not be loaded: ${failedQuery.message}` }, 400);
+      viewContext = [
+        `Today's date: ${today}.`,
+        `Tasks assigned to the signed-in user:\n${(taskResult.data || []).map((item) =>
+          `- ${item.title} | ${item.status} | ${item.priority} priority | due ${item.due_date || 'date not set'}`
+        ).join('\n') || 'No assigned tasks were returned.'}`,
+        `Grants owned by the signed-in user:\n${(grantResult.data || []).map((item) =>
+          `- ${item.name} | ${item.stage} | ${item.amount_requested ?? 'amount not recorded'} | next: ${item.next_action || 'not set'} | follow-up ${item.next_follow_up_at || 'not set'} | decision ${item.decision_due_at || 'not set'}`
+        ).join('\n') || 'No owned grants were returned.'}`,
+        `Upcoming team or personal events:\n${(eventResult.data || []).map((item) =>
+          `- ${item.date} ${item.start_time || ''}-${item.end_time || ''}: ${item.title}${item.location ? ` at ${item.location}` : ''}`
+        ).join('\n') || 'No upcoming events were returned.'}`,
+      ].join('\n\n');
+    } else if (activeTab === 'channels' && activeChannelId) {
       const { data: channel, error: channelError } = await adminClient
         .from('channels')
         .select('id, name, description, is_private, posting_roles')

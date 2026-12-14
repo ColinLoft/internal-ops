@@ -1,0 +1,36 @@
+import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, pinnedFlownItems } from './flownAreas';
+
+export type PageEntry = { path: string; label: string; area: string };
+
+const railPages: PageEntry[] = [
+  { path: '/assistant', label: 'Assistant', area: 'Home' },
+  { path: '/chat', label: 'Chat', area: 'Home' },
+  { path: '/notifications', label: 'Notifications', area: 'Home' },
+  { path: '/settings', label: 'Settings', area: 'Settings' },
+];
+
+/** Every page the person can open, so search can take them anywhere. */
+export function allowedPages(access: Record<string, number> | null, isVisible: (key: string) => boolean): PageEntry[] {
+  const seen = new Set<string>();
+  const out: PageEntry[] = [];
+  const add = (entry: PageEntry) => {
+    if (seen.has(entry.path)) return;
+    seen.add(entry.path);
+    out.push(entry);
+  };
+  pinnedFlownItems.filter((page) => page.path === '/home' || flownItemAllowed(page, access, isVisible))
+    .forEach((page) => add({ path: page.path, label: page.label, area: 'Home' }));
+  railPages.forEach(add);
+  FLOWN_AREAS.forEach((area) => flownAreaItems(area)
+    .filter((page) => flownItemAllowed(page, access, isVisible))
+    .forEach((page) => add({ path: page.path, label: page.label, area })));
+  return out;
+}
+
+export function matchPages(pages: PageEntry[], query: string): PageEntry[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [];
+  const starts = pages.filter((page) => page.label.toLowerCase().startsWith(q));
+  const contains = pages.filter((page) => !starts.includes(page) && page.label.toLowerCase().includes(q));
+  return [...starts, ...contains];
+}

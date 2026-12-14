@@ -10,8 +10,11 @@ vi.mock('./context/WorkspaceContext', () => ({
   useWorkspace: () => ({ ...session, activeTab: 'home', currentUser: { id: 'staff' }, callSession: { active: false } }),
 }));
 vi.mock('./components/navigation/Sidebar', () => ({ Sidebar: () => null }));
+vi.mock('./components/navigation/NavigationRail', () => ({ NavigationRail: () => null }));
 vi.mock('./components/navigation/MobileTabBar', () => ({ MobileTabBar: () => null }));
 vi.mock('./components/home/HomePage', () => ({ HomePage: () => <main>Home dashboard</main> }));
+vi.mock('./components/assistant/AssistantPage', () => ({ AssistantPage: () => <main>Workspace assistant</main> }));
+vi.mock('./components/chat/ChatPage', () => ({ ChatPage: () => <main>Channels and messages</main> }));
 vi.mock('./components/programs/ProgramsPage', () => ({ ProgramsPage: () => <main>Tasks list</main> }));
 vi.mock('./components/profile/ProfileModal', () => ({ ProfileModal: () => null }));
 vi.mock('./components/profile/EditProfileModal', () => ({ EditProfileModal: () => null }));
@@ -64,12 +67,21 @@ describe('public workspace routes', () => {
     await view.cleanup();
   });
 
-  it.each(['/messages', '/channels'])('sends the retired chat route %s to Home', async (path) => {
+  it.each(['/chat', '/messages', '/channels'])('opens in-app chat at %s', async (path) => {
     session.isAuthenticated = true;
     session.isAuthLoading = false;
     const view = await renderAt(path);
-    expect(view.container.textContent).toContain('Home dashboard');
-    expect(window.location.pathname).toBe('/home');
+    expect(view.container.textContent).toContain('Channels and messages');
+    expect(window.location.pathname).toBe('/chat');
+    await view.cleanup();
+  });
+
+  it('opens the workspace assistant at its own route', async () => {
+    session.isAuthenticated = true;
+    session.isAuthLoading = false;
+    const view = await renderAt('/assistant');
+    expect(view.container.textContent).toContain('Workspace assistant');
+    expect(window.location.pathname).toBe('/assistant');
     await view.cleanup();
   });
 
