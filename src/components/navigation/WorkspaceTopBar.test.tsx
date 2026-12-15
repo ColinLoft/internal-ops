@@ -13,6 +13,15 @@ vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({
   notifications: [{
     id: 'notice-1', title: 'Calendar invite', description: 'Site visit', createdAt: new Date().toISOString(),
     type: 'calendar', isRead: false, linkPath: '/calendar',
+  }, {
+    id: 'notice-2', title: 'Alex mentioned you', createdAt: new Date().toISOString(),
+    type: 'mention', isRead: false, linkPath: '/chat',
+  }, {
+    id: 'notice-3', title: 'New message from Jordan', createdAt: new Date().toISOString(),
+    type: 'message', isRead: true, linkPath: '/chat',
+  }, {
+    id: 'notice-4', title: 'Overdue follow-up: grant application', createdAt: new Date().toISOString(),
+    type: 'system', isRead: false, linkPath: '/company/grants',
   }],
 }) }));
 vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
@@ -64,6 +73,27 @@ describe('Workspace top bar', () => {
     expect(markNotificationRead).toHaveBeenCalledWith('notice-1');
     expect(location.pathname).toBe('/calendar');
     expect(host.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it('filters notifications with unread category counts and keyboard navigation', async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Notifications, 3 unread"]')!.click());
+    const [all, messages, system] = host.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const feed = host.querySelector<HTMLElement>('[role="tabpanel"]')!;
+    expect([all, messages, system].map((tab) => tab.textContent)).toEqual(['All3 unread', 'Messages1 unread', 'System2 unread']);
+
+    await act(async () => messages.click());
+    expect(messages.getAttribute('aria-selected')).toBe('true');
+    expect(feed.textContent).toContain('Alex mentioned you');
+    expect(feed.textContent).toContain('New message from Jordan');
+    expect(feed.textContent).not.toContain('Calendar invite');
+
+    await act(async () => messages.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    expect(document.activeElement).toBe(system);
+    expect(system.getAttribute('aria-selected')).toBe('true');
+    expect(feed.getAttribute('aria-labelledby')).toBe(system.id);
+    expect(feed.textContent).toContain('Calendar invite');
+    expect(feed.textContent).not.toContain('Alex mentioned you');
+    expect(feed.querySelector('.notification-popover-meta [data-overdue]')?.textContent).toBe('Overdue');
   });
 
   it('opens permitted modules from the launcher without exposing hidden or restricted destinations', async () => {

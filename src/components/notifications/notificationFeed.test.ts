@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NotificationItem } from '../../types';
-import { notificationFeed } from './notificationFeed';
+import { isOverdueFollowUp, notificationFeed } from './notificationFeed';
 
 const item = (id: string, date?: Date): NotificationItem => ({
   id, createdAt: date?.toISOString(), title: id, description: '',
@@ -22,9 +22,16 @@ describe('notification feed', () => {
 
     expect(groups.map(({ label, entries }) => [label, entries.map(({ item }) => item.id)])).toEqual([
       ['Today', ['newest', 'morning']], ['Yesterday', ['yesterday']], ['This week', ['week']],
-      ['Earlier', ['older']], ['Date unavailable', ['unknown']],
+      [null, ['older']], ['Date unavailable', ['unknown']],
     ]);
     expect(groups[0].entries[0].timestamp).not.toBe(groups[0].entries[0].fullTimestamp);
     expect(groups[3].entries[0].timestamp).toBe(groups[3].entries[0].fullTimestamp);
+  });
+
+  it('only treats explicitly overdue system follow-ups as alerts', () => {
+    const followUp = { ...item('reminder'), title: 'Overdue follow-up: grant application' };
+    expect(isOverdueFollowUp({ ...followUp, type: 'system' })).toBe(true);
+    expect(isOverdueFollowUp({ ...followUp, type: 'message' })).toBe(false);
+    expect(isOverdueFollowUp({ ...followUp, type: 'system', title: 'Follow-up due tomorrow' })).toBe(false);
   });
 });

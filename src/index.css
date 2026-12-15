@@ -679,7 +679,7 @@ html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b'],
   color: var(--text-strong);
 }
 /* Tabs are an underline, never a pill. */
-html[data-theme='dark'] #root [role='tab'][aria-selected='true'] {
+html[data-theme='dark'] #root [role='tab'][aria-selected='true']:not(:where(.notification-popover-tabs *)) {
   background-color: transparent;
   color: var(--text-strong);
   box-shadow: inset 0 -2px 0 rgb(var(--brand-400));

@@ -1,8 +1,14 @@
 import type { NotificationItem } from '../../types';
 
-const groups = ['Today', 'Yesterday', 'This week', 'Earlier', 'Date unavailable'] as const;
+const groups = ['Today', 'Yesterday', 'This week', null, 'Date unavailable'] as const;
 const fullTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const relativeTime = new Intl.RelativeTimeFormat(undefined, { style: 'short' });
+
+export const notificationCategory = ({ type }: NotificationItem) =>
+  type === 'message' || type === 'mention' || type === 'call' ? 'messages' : 'system';
+
+export const isOverdueFollowUp = ({ type, title }: NotificationItem) =>
+  type === 'system' && /^overdue follow[- ]up\b/i.test(title.trimStart());
 
 export function notificationFeed(notifications: NotificationItem[], now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
