@@ -126,7 +126,7 @@ describe('permanent desktop navigation rail', () => {
     await act(async () => notifications().click());
     const dialog = container.querySelector('[role="dialog"]')!;
     expect(dialog).not.toBeNull();
-    const markAll = dialog.querySelector<HTMLButtonElement>('[aria-label="Mark all as read"]')!;
+    const markAll = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Mark all as read')!;
     await act(async () => markAll.click());
     expect(mock.markAllNotificationsRead).toHaveBeenCalledOnce();
     const message = [...dialog.querySelectorAll('button')].find(button => button.textContent?.includes('Team update'))!;

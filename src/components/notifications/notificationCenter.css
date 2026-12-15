@@ -1,0 +1,191 @@
+.notification-popover {
+  width: min(25rem, calc(100vw - 24px));
+  border: 1px solid var(--shell-rule, #202631);
+  border-radius: var(--radius-surface);
+  background: var(--shell-panel, #0b0d12);
+  color: var(--shell-ink, #f8fafc);
+  box-shadow: 0 14px 36px #0009;
+  overflow: hidden;
+}
+
+.notification-popover-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 12px 10px 16px;
+  border-bottom: 1px solid var(--shell-rule, #202631);
+}
+
+.notification-popover-header h2 {
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.notification-popover-header p,
+.notification-popover-feed h3,
+.notification-popover-meta,
+.notification-popover-description,
+.notification-popover-empty span {
+  color: var(--shell-muted, #a1aab9);
+  font-size: 0.75rem;
+}
+
+.notification-popover-mark,
+.notification-popover-close {
+  display: grid;
+  min-height: 44px;
+  place-items: center;
+  border-radius: var(--radius-control);
+}
+
+.notification-popover-mark {
+  padding-inline: 8px;
+  color: rgb(var(--brand-300));
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.notification-popover-mark:disabled {
+  opacity: 0.5;
+}
+
+.notification-popover-close {
+  width: 44px;
+  color: var(--shell-muted, #a1aab9);
+}
+
+.notification-popover-feed {
+  max-height: min(27rem, max(5rem, calc(100dvh - 13rem)));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 8px 8px;
+}
+
+.notification-popover-feed h3 {
+  margin: 8px 8px 4px;
+  font-weight: 600;
+}
+
+.notification-popover-feed ul {
+  display: grid;
+  gap: 2px;
+}
+
+.notification-popover-item {
+  border-radius: var(--radius-box);
+}
+
+.notification-popover-item[data-unread='true'] {
+  background: var(--shell-raised, #111827);
+}
+
+.notification-popover-row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 18px minmax(0, 1fr) 8px;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 8px;
+  border-radius: var(--radius-box);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.notification-popover-row:hover,
+.notification-popover-actions button:hover,
+.notification-popover-mark:enabled:hover,
+.notification-popover-close:hover,
+.notification-popover footer a:hover {
+  background: var(--shell-hover, #151b26);
+}
+
+.notification-popover :is(button, a):focus-visible {
+  outline: 2px solid rgb(var(--brand-400));
+  outline-offset: -2px;
+}
+
+.notification-popover-type {
+  margin-top: 2px;
+  color: var(--shell-muted, #a1aab9);
+}
+
+.notification-popover-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: rgb(var(--brand-400));
+}
+
+.notification-popover-copy {
+  display: grid;
+  gap: 3px;
+}
+
+.notification-popover-title {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.notification-popover-item[data-unread='true'] .notification-popover-title {
+  font-weight: 650;
+}
+
+.notification-popover-description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.notification-popover-empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 24px 12px;
+  text-align: center;
+}
+
+.notification-popover-empty svg {
+  margin-bottom: 4px;
+  color: var(--shell-muted, #a1aab9);
+}
+
+.notification-popover footer {
+  border-top: 1px solid var(--shell-rule, #202631);
+}
+
+.notification-popover footer a {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  color: rgb(var(--brand-300));
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.notification-popover-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: -6px;
+  padding: 0 8px 8px 36px;
+}
+
+.notification-popover-actions button {
+  min-height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--shell-rule, #202631);
+  border-radius: var(--radius-control);
+  color: var(--shell-ink, #f8fafc);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: background-color var(--motion-quick, 120ms) ease;
+}
+
+.notification-popover-actions button + button {
+  border-color: transparent;
+  color: var(--shell-muted, #a1aab9);
+}

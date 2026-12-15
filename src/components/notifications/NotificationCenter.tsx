@@ -1,96 +1,111 @@
-import React from 'react';
-import { Bell, CheckCheck, X } from 'lucide-react';
+import React, { useEffect, useRef } from 'react';
+import { ArrowRight, Bell, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import type { NotificationItem } from '../../types';
+import { notificationFeed } from './notificationFeed';
 import { notificationIcon } from './NotificationsPage';
 import { useOpenNotification } from './useOpenNotification';
+import './notificationCenter.css';
+
+const typeLabels: Record<NotificationItem['type'], string> = {
+  announcement: 'Announcement',
+  calendar: 'Calendar',
+  call: 'Call',
+  mention: 'Mention',
+  message: 'Message',
+  organization: 'Organization',
+  system: 'System',
+  task: 'Task',
+};
+
+const actionLabels: Partial<Record<NotificationItem['type'], string>> = {
+  message: 'Reply',
+  mention: 'Reply',
+  calendar: 'View event',
+  task: 'Open task',
+};
 
 export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose }) => {
-  const { notifications, markAllNotificationsRead } = useWorkspace();
+  const { notifications, unreadNotificationCount, markAllNotificationsRead, markNotificationRead } = useWorkspace();
   const openNotification = useOpenNotification();
+  const groups = notificationFeed(notifications);
+  const closeRef = useRef<HTMLButtonElement>(null);
 
-  const handleNotificationClick = (notif: typeof notifications[0]) => {
-    openNotification(notif);
-    onClose();
-  };
-
-  const getIcon = (type: typeof notifications[0]['type']) => {
-    const Icon = notificationIcon(type);
-    return <Icon className="w-4 h-4 text-brand-600" />;
-  };
+  useEffect(() => { closeRef.current?.focus(); }, []);
 
   return (
-    <div role="dialog" aria-label="Notification center" className="w-[min(20rem,calc(100vw-1rem))] md:w-80 bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-150">
-      {/* Header */}
-      <div className="p-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/80">
-        <div className="flex items-center gap-2">
-          <Bell className="w-4 h-4 text-brand-600" />
-          <h4 className="text-xs font-bold text-slate-900">Notification Center</h4>
+    <div role="dialog" aria-label="Notifications" className="notification-popover">
+      <header className="notification-popover-header">
+        <div>
+          <h2>Notifications</h2>
+          <p aria-live="polite">{unreadNotificationCount ? `${unreadNotificationCount} unread` : 'No unread notifications'}</p>
         </div>
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={markAllNotificationsRead}
-            className="flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors"
-            title="Mark all as read"
-            aria-label="Mark all as read"
-          >
-            <CheckCheck className="w-3.5 h-3.5" />
-          </button>
-          <button
-            onClick={onClose}
-            aria-label="Close notifications"
-            className="flex min-h-11 min-w-11 items-center justify-center md:min-h-0 md:min-w-0 p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+        <button type="button" className="notification-popover-mark" disabled={!unreadNotificationCount} onClick={markAllNotificationsRead}>
+          Mark all as read
+        </button>
+        <button ref={closeRef} type="button" className="notification-popover-close" onClick={onClose} aria-label="Close notifications">
+          <X size={18} aria-hidden="true" />
+        </button>
+      </header>
 
-      {/* Notifications List */}
-      <div className="max-h-[max(4rem,calc(100dvh-16rem))] md:max-h-[min(24rem,max(4rem,calc(100dvh-14rem)))] overflow-y-auto divide-y divide-slate-100">
-        {notifications.length > 0 ? (
-          notifications.slice(0, 20).map((n) => (
-            <button
-              type="button"
-              key={n.id}
-              onClick={() => handleNotificationClick(n)}
-              className={`w-full p-3 text-left hover:bg-slate-50 transition-colors flex items-start gap-3 ${
-                !n.isRead ? 'bg-brand-50/40' : ''
-              }`}
-            >
-              <div className="p-2 rounded-xl bg-white border border-slate-200 shadow-2xs mt-0.5">
-                {getIcon(n.type)}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center justify-between mb-0.5">
-                  <h5 className="text-xs font-bold text-slate-900 truncate">{n.title}</h5>
-                  <span className="text-xs text-slate-400 font-medium whitespace-nowrap ml-1">
-                    {n.timestamp}
-                  </span>
-                </div>
-                <span className="block text-xs text-slate-500 line-clamp-2 leading-relaxed">
-                  {n.description}
-                </span>
-              </div>
-              {!n.isRead && (
-                <span className="w-2 h-2 rounded-full bg-rose-500 flex-shrink-0 mt-1.5 shadow-xs" />
-              )}
-            </button>
-          ))
-        ) : (
-          <div className="p-6 text-center text-xs text-slate-400">No notifications</div>
+      <div className="notification-popover-feed">
+        {groups.length ? groups.map(({ label, entries }) => (
+          <section key={label}>
+            <h3>{label}</h3>
+            <ul>
+              {entries.map(({ item, date, timestamp, fullTimestamp }) => {
+                const Icon = notificationIcon(item.type);
+                const action = actionLabels[item.type];
+                const open = () => { openNotification(item); onClose(); };
+                return (
+                  <li key={item.id} className="notification-popover-item" data-unread={!item.isRead}>
+                    <button type="button" className="notification-popover-row" onClick={open}>
+                      <Icon className="notification-popover-type" size={18} aria-hidden="true" />
+                      <span className="notification-popover-copy">
+                        <span className="notification-popover-title">{item.title}</span>
+                        {item.description && <span className="notification-popover-description">{item.description}</span>}
+                        <span className="notification-popover-meta">
+                          {!item.isRead && <span className="sr-only">Unread. </span>}
+                          {typeLabels[item.type]}
+                          {timestamp && <>
+                            <span aria-hidden="true">{' · '}</span>
+                            {date ? <time dateTime={date.toISOString()} title={fullTimestamp}>{timestamp}</time> : timestamp}
+                          </>}
+                        </span>
+                      </span>
+                      {!item.isRead && <span className="notification-popover-dot" aria-hidden="true" />}
+                    </button>
+                    {(action || !item.isRead) && (
+                      <div className="notification-popover-actions">
+                        {action && <button type="button" onClick={open}>{action}</button>}
+                        {!item.isRead && <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>}
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )) : (
+          <div className="notification-popover-empty">
+            <Bell size={22} aria-hidden="true" />
+            <p>You’re all caught up</p>
+            <span>New alerts and updates will show up here.</span>
+          </div>
         )}
       </div>
-      <button
-        type="button"
-        onClick={() => {
+
+      <footer>
+        <a href="/notifications" onClick={(event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
           window.history.pushState({}, '', '/notifications');
           window.dispatchEvent(new PopStateEvent('popstate'));
           onClose();
-        }}
-        className="block w-full border-t border-slate-100 p-3 text-center text-xs font-semibold text-brand-600 hover:bg-slate-50"
-      >
-        View all notifications
-      </button>
+        }}>
+          View all notifications <ArrowRight size={16} aria-hidden="true" />
+        </a>
+      </footer>
     </div>
   );
 };

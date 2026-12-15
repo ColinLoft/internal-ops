@@ -171,7 +171,10 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onOpenMo
             <span className="flex-1">Notifications</span>
             {unreadNotificationCount > 0 && <span className="rounded-full bg-rose-500 px-1.5 text-xs font-bold text-white">{unreadNotificationCount > 99 ? '99+' : unreadNotificationCount}</span>}
           </button>
-          {notificationsOpen && <div className="absolute bottom-full left-0 pb-2 md:bottom-0 md:left-full md:pb-0 md:pl-2"><NotificationCenter onClose={() => setNotificationsOpen(false)} /></div>}
+          {notificationsOpen && <div className="absolute bottom-full left-0 pb-2 md:bottom-0 md:left-full md:pb-0 md:pl-2"><NotificationCenter onClose={() => {
+            setNotificationsOpen(false);
+            notificationsRef.current?.querySelector('button')?.focus();
+          }} /></div>}
         </div>
         <button type="button" title="Settings" aria-current={activeTab === 'settings' ? 'page' : undefined} onClick={() => setActiveTab('settings')} className={row(activeTab === 'settings')}>
           {activeTab === 'settings' && <span className="rail-active-bar absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-white" />}

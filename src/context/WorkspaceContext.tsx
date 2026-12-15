@@ -1053,6 +1053,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         title: 'Staff Registered',
         description: `${user.name} was added to the workspace.`,
         timestamp: 'Just now',
+        createdAt: new Date().toISOString(),
         isRead: false,
         linkTab: 'home',
       },
@@ -1170,6 +1171,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
         title: 'User removed',
         description: `${target?.name || 'User'} was removed from the workspace.`,
         timestamp: 'Just now',
+        createdAt: new Date().toISOString(),
         isRead: false,
         linkTab: 'home',
       }, ...previous]);
@@ -1233,10 +1235,12 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     }
   };
   const addNotification = (notification: Omit<NotificationItem, 'id' | 'timestamp' | 'isRead'>) => {
+    const createdAt = notification.createdAt ?? new Date().toISOString();
     setNotifications((previous) => [{
       ...notification,
       id: `notif-org-${Date.now()}`,
-      timestamp: new Date().toISOString(),
+      timestamp: formatRelativeNotificationTime(createdAt),
+      createdAt,
       isRead: false,
     }, ...previous]);
   };

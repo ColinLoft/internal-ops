@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AtSign, Calendar, CheckCheck, ListChecks, Megaphone, MessageSquare } from 'lucide-react';
+import { AtSign, Building2, Calendar, CheckCheck, Info, ListChecks, Megaphone, MessageSquare, Phone } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import type { NotificationItem } from '../../types';
 import { useOpenNotification } from './useOpenNotification';
@@ -18,6 +18,9 @@ export const notificationIcon = (type: NotificationItem['type']) => {
   if (type === 'mention') return AtSign;
   if (type === 'calendar') return Calendar;
   if (type === 'task') return ListChecks;
+  if (type === 'call') return Phone;
+  if (type === 'organization') return Building2;
+  if (type === 'system') return Info;
   return MessageSquare;
 };
 

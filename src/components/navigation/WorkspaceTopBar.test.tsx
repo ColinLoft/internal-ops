@@ -5,15 +5,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceTopBar } from './WorkspaceTopBar';
 
 const setIsAddEventOpen = vi.hoisted(() => vi.fn());
-vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ unreadNotificationCount: 3, setIsAddEventOpen }) }));
+const { markAllNotificationsRead, markNotificationRead } = vi.hoisted(() => ({
+  markAllNotificationsRead: vi.fn(), markNotificationRead: vi.fn(),
+}));
+vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({
+  unreadNotificationCount: 3, setIsAddEventOpen, markAllNotificationsRead, markNotificationRead,
+  notifications: [{
+    id: 'notice-1', title: 'Calendar invite', description: 'Site visit', createdAt: new Date().toISOString(),
+    type: 'calendar', isRead: false, linkPath: '/calendar',
+  }],
+}) }));
 vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
 vi.mock('../assistant/AssistantPage', () => ({ AssistantConversation: () => <p>Assistant conversation</p> }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 2, finance: 0 }) }));
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key !== 'requests' }) }));
 vi.mock('./GlobalSearch', () => ({ GlobalSearch: () => <input aria-label="Search Flown" /> }));
-vi.mock('../notifications/NotificationCenter', () => ({ NotificationCenter: ({ onClose }: { onClose: () => void }) => (
-  <div role="dialog"><button type="button" onClick={onClose}>Close notifications</button></div>
-) }));
 
 describe('Workspace top bar', () => {
   let host: HTMLDivElement;
@@ -39,6 +45,23 @@ describe('Workspace top bar', () => {
     await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(host.querySelector('[role="dialog"]')).toBeNull();
     expect(document.activeElement).toBe(bell);
+  });
+
+  it('marks all notifications read and opens a notification’s linked page', async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Notifications, 3 unread"]')!.click());
+    const dialog = host.querySelector('[role="dialog"]')!;
+    const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('button')];
+    expect(buttons.some((button) => button.textContent === 'View event')).toBe(true);
+    await act(async () => buttons.find((button) => button.textContent === 'Mark as read')!.click());
+    expect(markNotificationRead).toHaveBeenCalledWith('notice-1');
+    expect(host.querySelector('[role="dialog"]')).not.toBeNull();
+    markNotificationRead.mockClear();
+    await act(async () => buttons.find((button) => button.textContent === 'Mark all as read')!.click());
+    expect(markAllNotificationsRead).toHaveBeenCalledOnce();
+    await act(async () => buttons.find((button) => button.textContent?.includes('Calendar invite'))!.click());
+    expect(markNotificationRead).toHaveBeenCalledWith('notice-1');
+    expect(location.pathname).toBe('/calendar');
+    expect(host.querySelector('[role="dialog"]')).toBeNull();
   });
 
   it('opens permitted modules from the launcher without exposing hidden or restricted destinations', async () => {
