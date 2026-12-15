@@ -116,7 +116,7 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
             setSearchQuery('');
           }
         }}
-        placeholder={smart ? 'Describe what you need…' : topbar ? 'Search Flown…' : 'Search everything...'}
+        placeholder={smart ? 'Describe what you need…' : topbar ? 'Search' : 'Search everything...'}
         aria-label={smart ? 'Smart search: describe the records you need' : topbar ? 'Search Flown' : 'Search everything'}
         className={topbar ? `workspace-search-input${smart ? ' is-smart' : ''}` : 'w-full rounded-xl border border-white/20 bg-white/10 py-2 pl-9 pr-3 text-xs font-medium text-white outline-none transition-colors placeholder:text-white/60 focus:border-white/40 focus:bg-white/20'}
       />

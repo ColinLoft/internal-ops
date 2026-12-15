@@ -8,17 +8,25 @@
   --shell-rule: #202631;
   --shell-blue: #3184fb;
   --shell-rail-width: 64px;
-  --shell-header-height: 60px;
+  --shell-header-height: 44px;
   --shell-rail-control: 40px;
-  --shell-gap: 10px;
+  --shell-gap: 8px;
 
   display: grid;
-  grid-template-areas: 'top top' 'rail main';
+  grid-template-areas: 'rail top' 'rail main';
   grid-template-columns: var(--shell-rail-width) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
-  column-gap: var(--shell-gap);
-  padding: 0 max(var(--shell-gap), env(safe-area-inset-right)) max(var(--shell-gap), env(safe-area-inset-bottom)) max(var(--shell-gap), env(safe-area-inset-left));
+  gap: var(--shell-gap);
+  padding: max(var(--shell-gap), env(safe-area-inset-top)) max(var(--shell-gap), env(safe-area-inset-right)) max(var(--shell-gap), env(safe-area-inset-bottom)) max(var(--shell-gap), env(safe-area-inset-left));
   background: var(--shell-ground);
+}
+
+/* The ground and the content panel are both true black; only the hairline and the rail's one-step-lighter surface separate them. */
+html[data-theme='dark'] #root .workspace-core-shell.workspace-core-shell,
+html[data-theme='dark'] #root .workspace-core-main.workspace-core-main,
+html[data-theme='dark'] #root .workspace-core-main [data-workspace-content],
+html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .flown-home {
+  background-color: var(--shell-ground);
 }
 
 /* The rail and the content float as two panels on the black ground. */
@@ -28,8 +36,9 @@
 
 .workspace-core-main {
   grid-area: main;
+  overflow: hidden;
   border: 1px solid var(--shell-rule);
-  border-radius: 16px;
+  border-radius: 14px;
 }
 
 .workspace-icon-rail {
@@ -40,11 +49,24 @@
   flex-direction: column;
   align-items: center;
   min-height: 0;
-  padding-block: 12px;
+  padding-block: 0 12px;
   border: 1px solid var(--shell-rule);
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--shell-panel);
   color: var(--shell-muted);
+}
+
+.workspace-rail-brand {
+  display: grid;
+  flex: 0 0 var(--shell-header-height);
+  width: var(--shell-rail-control);
+  place-items: center;
+  margin-bottom: 4px;
+  border-radius: 10px;
+}
+
+.workspace-rail-brand img {
+  width: 26px;
 }
 
 .workspace-rail-pages,
@@ -161,15 +183,19 @@
   z-index: 45;
   grid-area: top;
   display: grid;
-  grid-template-columns: minmax(var(--shell-rail-width), 1fr) minmax(0, 460px) minmax(max-content, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 460px) minmax(max-content, 1fr);
   align-items: center;
   gap: 16px;
-  height: calc(var(--shell-header-height) + env(safe-area-inset-top));
-  padding-top: env(safe-area-inset-top);
+  height: var(--shell-header-height);
+}
+
+.workspace-topbar-search-slot {
+  grid-column: 2;
+  min-width: 0;
 }
 
 .workspace-topbar-brand {
-  display: grid;
+  display: none;
   width: var(--shell-rail-width);
   height: 40px;
   place-items: center;
@@ -335,6 +361,7 @@
 
 .workspace-topbar-actions {
   position: relative;
+  grid-column: 3;
   display: flex;
   justify-self: end;
   align-items: center;
@@ -521,7 +548,7 @@
 
 .workspace-assistant-panel {
   position: fixed;
-  top: calc(var(--shell-header-height) + env(safe-area-inset-top));
+  top: calc(max(var(--shell-gap), env(safe-area-inset-top)) + var(--shell-header-height) + var(--shell-gap));
   right: max(var(--shell-gap), env(safe-area-inset-right));
   bottom: max(var(--shell-gap), env(safe-area-inset-bottom));
   z-index: 60;
@@ -605,14 +632,23 @@
 
 @media (max-width: 639px) {
   .workspace-core-shell {
-    --shell-header-height: 60px;
+    --shell-header-height: 56px;
     --shell-rail-width: 0px;
     --shell-rail-control: 44px;
     --shell-bottom-bar: calc(60px + env(safe-area-inset-bottom));
     grid-template-areas: 'top' 'main';
     grid-template-columns: minmax(0, 1fr);
-    column-gap: 0;
-    padding: 0 0 var(--shell-bottom-bar);
+    gap: 0;
+    padding: env(safe-area-inset-top) 0 var(--shell-bottom-bar);
+  }
+
+  .workspace-rail-brand {
+    display: none;
+  }
+
+  .workspace-topbar-search-slot,
+  .workspace-topbar-actions {
+    grid-column: auto;
   }
 
   .workspace-core-main {
@@ -675,6 +711,7 @@
   }
 
   .workspace-topbar-brand {
+    display: grid;
     width: 40px;
   }
 

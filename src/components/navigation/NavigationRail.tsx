@@ -78,6 +78,9 @@ export const NavigationRail: React.FC<{ routePath: string }> = ({ routePath }) =
   return (
     <>
       <aside aria-label="Primary navigation" className="workspace-icon-rail">
+        <a href="/home" aria-label="Flown home" title="Flown home" onClick={(event) => followWorkspaceLink(event, '/home')} className="workspace-rail-brand">
+          <img src="/brand-icon.png" alt="" />
+        </a>
         <nav aria-label="Main pages" className="workspace-rail-pages">
           {workspaceDestinations.map(({ path, label, icon: Icon }) => {
             const active = isFlownItemSelected(path, routePath) || (path === '/home' && routePath === '/');

@@ -3,16 +3,16 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 }
 
 .flown-home {
-  --home-gutter: clamp(24px, 4vw, 56px);
+  --home-gutter: clamp(20px, 3vw, 40px);
   --home-radius: 12px;
   background-color: var(--shell-ground);
   color: var(--shell-ink);
 }
 
 .flown-home-frame {
-  max-width: 1240px;
+  max-width: 1280px;
   margin-inline: auto;
-  padding: 48px var(--home-gutter) 72px;
+  padding: var(--home-gutter);
 }
 
 .flown-home-welcome {
