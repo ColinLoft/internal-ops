@@ -18,8 +18,15 @@ import { userFacingError } from '../../lib/userFacingError';
 import { navigate } from '../../lib/navigate';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { taskCalendarEntries, type CalendarEntry, type TaskDeadline } from './taskEvents';
+import './calendar.css';
 
 const toLocalDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Compact time for month chips: 9a, 2:30p. */
+const shortTime = (time: string) => {
+  const [h, m] = time.split(':').map(Number);
+  return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h < 12 ? 'a' : 'p'}`;
+};
 
 const EVERYONE_COLOR = '#2563EB';
 const PERSONAL_COLOR = '#8B5CF6';
@@ -163,7 +170,11 @@ export const CalendarView: React.FC = () => {
     }
 
     return (
-      <div className="flex-1 grid grid-cols-7 min-h-[480px] md:min-h-0 border-t border-l border-slate-200/80 bg-white/70 backdrop-blur-md rounded-2xl overflow-hidden shadow-xs">
+      <div className="flown-cal-surface flown-cal-month">
+        <div className="flown-cal-weekdays" aria-hidden="true">
+          {daysOfWeek.map((day) => <span key={day}>{day}</span>)}
+        </div>
+        <div className="flown-cal-cells">
         {cells.map((cell, idx) => {
           const dayEvents = filteredEvents.filter((e) => e.date === cell.dateStr);
           const isToday = cell.dateStr === todayStr;
@@ -171,27 +182,14 @@ export const CalendarView: React.FC = () => {
           return (
             <div
               key={idx}
-              className={`min-h-[96px] p-2 border-r border-b border-slate-200/80 flex flex-col justify-between transition-colors ${isToday ? 'flown-cal-today ' : ''}${
-                cell.isCurrentMonth ? 'bg-white/60 hover:bg-white' : 'bg-slate-50/50 text-slate-400'
-              }`}
+              className={`flown-cal-cell${isToday ? ' is-today' : ''}${cell.isCurrentMonth ? '' : ' is-outside'}`}
             >
               <div className="flex items-center justify-between mb-1">
-                <span
-                  className={`text-xs font-bold w-6 h-6 rounded-full flex items-center justify-center ${
-                    isToday ? 'bg-brand-600 text-white shadow-xs' : cell.isCurrentMonth ? 'text-slate-800' : 'text-slate-400'
-                  }`}
-                >
-                  {cell.day}
-                </span>
-                {dayEvents.length > 0 && (
-                  <span className="text-xs text-slate-400 font-medium">
-                    {dayEvents.length} {dayEvents.length === 1 ? 'event' : 'events'}
-                  </span>
-                )}
+                <span className="flown-cal-date">{cell.day}</span>
               </div>
 
               {/* Event chips */}
-              <div className="space-y-1 overflow-hidden">
+              <div className="flown-cal-chips">
                 {dayEvents.slice(0, 2).map((evt) => {
                   const group = eventGroup(evt);
                   return (
@@ -199,19 +197,18 @@ export const CalendarView: React.FC = () => {
                       type="button"
                       key={evt.id}
                       onClick={() => setSelectedEvent(evt)}
-                      style={{ backgroundColor: `${group.color}1F`, borderColor: `${group.color}66`, borderLeftColor: group.color }}
-                      className="w-full px-2 py-1 rounded-lg border-l-[3px] text-xs font-semibold flex items-center justify-between gap-1 border text-left text-slate-800 hover:brightness-95"
+                      style={{ '--event-color': group.color } as React.CSSProperties}
+                      className="flown-cal-chip"
                     >
-                      <span className="flex items-center gap-1 min-w-0">
-                        <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: group.color }} />
-                        <span className="truncate">{evt.title}</span>
-                      </span>
-                      <span className="text-xs font-medium opacity-70 whitespace-nowrap">{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}</span>
+                      <span className="flown-cal-dot" />
+                      {!evt.isAllDay && <span className="flown-cal-chip-time">{shortTime(evt.startTime)}</span>}
+                      <span className="flown-cal-chip-title">{evt.title}</span>
+
                     </button>
                   );
                 })}
                 {dayEvents.length > 2 && (
-                  <button type="button" onClick={() => { setCurrentDate(new Date(`${cell.dateStr}T12:00:00`)); setViewMode('day'); }} className="min-h-8 px-1 text-xs font-semibold text-slate-500 hover:text-slate-900">
+                  <button type="button" onClick={() => { setCurrentDate(new Date(`${cell.dateStr}T12:00:00`)); setViewMode('day'); }} className="flown-cal-more">
                     + {dayEvents.length - 2} more
                   </button>
                 )}
@@ -219,6 +216,7 @@ export const CalendarView: React.FC = () => {
             </div>
           );
         })}
+        </div>
       </div>
     );
   };
@@ -240,8 +238,8 @@ export const CalendarView: React.FC = () => {
     });
 
     return (
-      <div className="flex-1 flex flex-col bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/80 overflow-hidden shadow-xs">
-        <div className="grid grid-cols-8 border-b border-slate-200 bg-slate-50/80 text-xs font-bold text-slate-700 py-2">
+      <div className="flown-cal-surface flown-cal-week">
+        <div className="flown-cal-weekhead">
           <div className="text-center text-slate-400">Time</div>
           {weekDays.map((d, i) => (
             <div key={i} className="text-center">
@@ -277,8 +275,8 @@ export const CalendarView: React.FC = () => {
                           type="button"
                           key={evt.id}
                           onClick={() => setSelectedEvent(evt)}
-                          style={{ backgroundColor: `${group.color}1F`, borderColor: `${group.color}66` }}
-                          className="w-full p-1.5 rounded-xl border text-left text-xs font-semibold leading-tight text-slate-800 hover:brightness-95"
+                          style={{ '--event-color': group.color } as React.CSSProperties}
+                          className="flown-cal-block"
                         >
                           <p className="truncate font-bold">{evt.title}</p>
                           <p className="text-xs opacity-75">{eventTime(evt)}</p>
@@ -301,33 +299,33 @@ export const CalendarView: React.FC = () => {
     const todayEvents = filteredEvents.filter((e) => e.date === selectedDateStr);
 
     return (
-      <div className="flex-1 bg-white/70 backdrop-blur-md rounded-2xl border border-slate-200/80 p-4 md:p-6 overflow-y-auto shadow-xs">
-        <div className="mb-4 pb-3 border-b border-slate-200 flex items-center justify-between">
+      <div className="flown-cal-surface flown-cal-day">
+        <div className="flown-cal-dayhead">
           <div>
             <h3 className="text-base font-bold text-slate-900">
               {currentDate.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </h3>
-            <p className="text-xs text-slate-500">{todayEvents.length} events</p>
+            <p>{todayEvents.length} {todayEvents.length === 1 ? 'event' : 'events'}</p>
           </div>
           <button
             onClick={() => setIsAddEventOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-brand-600 text-white rounded-xl text-xs font-semibold shadow-xs"
+            className="flown-cal-ghost"
           >
-            <Plus className="w-4 h-4" /> Add Slot
+            <Plus className="w-4 h-4" /> Add event
           </button>
         </div>
 
         {todayEvents.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-12 h-12 rounded-2xl bg-brand-50 text-brand-600 flex items-center justify-center mx-auto mb-3">
+          <div className="flown-cal-empty">
+            <div className="flown-cal-empty-icon">
               <CalendarIcon className="w-6 h-6" />
             </div>
             <h4 className="text-sm font-bold text-slate-800">No events for this date</h4>
             <button
               onClick={() => setIsAddEventOpen(true)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow-sm"
+              className="flown-cal-primary"
             >
-              <Plus className="w-3.5 h-3.5" /> Schedule Event
+              <Plus className="w-4 h-4" /> Add event
             </button>
           </div>
         ) : (
@@ -341,12 +339,12 @@ export const CalendarView: React.FC = () => {
                   tabIndex={0}
                   onClick={() => setSelectedEvent(evt)}
                   onKeyDown={(e) => { if (e.key === 'Enter') setSelectedEvent(evt); }}
-                  style={{ backgroundColor: `${group.color}14`, borderColor: `${group.color}55` }}
-                  className="p-4 rounded-2xl border shadow-xs flex items-center justify-between cursor-pointer hover:brightness-95"
+                  style={{ '--event-color': group.color } as React.CSSProperties}
+                  className="flown-cal-dayitem"
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: group.color }}>{group.label}</span>
+                      <span className="flown-cal-tag">{group.label}</span>
                       <span className="text-xs font-bold text-slate-500">{eventTime(evt)}</span>
                     </div>
                     <h4 className="text-sm font-bold text-slate-900">{evt.title}</h4>
@@ -365,148 +363,72 @@ export const CalendarView: React.FC = () => {
     );
   };
 
+  const views = [['month', 'Month'], ['week', 'Week'], ['day', 'Day']] as const;
   return (
-    <div className="flex-1 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden bg-slate-50/50">
-      {/* Left Mini Sidebar */}
-      <div className="order-2 md:order-1 w-full md:w-72 border-t md:border-t-0 md:border-r border-slate-200/80 bg-white/80 backdrop-blur-xl p-4 flex flex-col gap-5 flex-shrink-0 md:overflow-y-auto">
-        {/* Upcoming List */}
-        <div className="flex-1">
-          <div className="flex items-center justify-between mb-2 px-1">
-            <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-brand-600" /> Upcoming
-            </span>
+    <div className="flown-calendar">
+      <aside className="flown-cal-side" aria-labelledby="calendar-upcoming">
+        <h2 id="calendar-upcoming">Upcoming</h2>
+        {upcomingEvents.length === 0 ? (
+          <div className="flown-cal-side-empty">
+            <p>Nothing scheduled.</p>
+            <button type="button" onClick={() => setIsAddEventOpen(true)} className="flown-cal-link">
+              <Plus className="w-4 h-4" /> Add event
+            </button>
           </div>
-          {upcomingEvents.length === 0 ? (
-            <div className="p-4 bg-slate-50 rounded-2xl border border-slate-100 text-center">
-              <p className="text-xs text-slate-400 mb-2">No upcoming events</p>
-              <button
-                onClick={() => setIsAddEventOpen(true)}
-                className="text-xs font-bold text-brand-600 hover:text-brand-700 flex items-center justify-center gap-1 mx-auto"
-              >
-                <Plus className="w-3 h-3" /> Schedule One
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {upcomingEvents.slice(0, 5).map((evt) => {
-                const group = eventGroup(evt);
-                return (
-                  <button
-                    type="button"
-                    key={evt.id}
-                    onClick={() => setSelectedEvent(evt)}
-                    className="w-full text-left p-2.5 rounded-xl border border-slate-100 bg-white hover:border-slate-200 shadow-2xs transition-all space-y-1"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5" style={{ color: group.color }}>
-                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: group.color }} />{group.label}
+        ) : (
+          <ul className="flown-cal-upcoming">
+            {upcomingEvents.slice(0, 6).map((evt) => {
+              const group = eventGroup(evt);
+              return (
+                <li key={evt.id}>
+                  <button type="button" onClick={() => setSelectedEvent(evt)} style={{ '--event-color': group.color } as React.CSSProperties}>
+                    <span className="flown-cal-dot" />
+                    <span className="flown-cal-upcoming-text">
+                      <strong>{evt.title}</strong>
+                      <span>
+                        {new Date(`${evt.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+                        {' · '}{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}
                       </span>
-                      <span className="text-xs text-slate-400 font-medium">{evt.isAllDay ? 'All day' : formatTime(evt.startTime)}</span>
-                    </div>
-                    <h5 className="text-xs font-bold text-slate-800 truncate">{evt.title}</h5>
-                    <p className="text-xs text-slate-400 truncate">{new Date(`${evt.date}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+                      <span className="flown-cal-upcoming-group">{group.label}</span>
+                    </span>
                   </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </aside>
 
-      {/* Main Calendar Area */}
-      <div className="workspace-page-body order-1 md:order-2 flex-1 flex flex-col md:overflow-hidden min-w-0">
-        {taskError && <p role="alert" className="mb-4 text-sm text-rose-600">{taskError} <button type="button" onClick={() => void loadTasks()} className="underline">Retry</button></p>}
-        <div data-onboarding-target="calendar-controls" className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <div>
-              <h2 className="text-xl font-bold text-slate-900">
-                {monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}
-              </h2>
-              <p className="text-xs text-slate-500 font-medium">
-                Org-wide &amp; personal calendars
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1 bg-white border border-slate-200 p-0.5 rounded-xl shadow-2xs ml-2 md:ml-4">
-              <button
-                onClick={prevPeriod}
-                className="p-3 md:p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors"
-                title="Previous"
-                aria-label="Previous"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                onClick={goToday}
-                className="px-2.5 py-3 md:py-1 text-xs font-bold text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
-              >
-                Today
-              </button>
-              <button
-                onClick={nextPeriod}
-                className="p-3 md:p-1.5 hover:bg-slate-100 rounded-lg text-slate-600 transition-colors"
-                title="Next"
-                aria-label="Next"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+      <section className="flown-cal-main" aria-labelledby="calendar-title">
+        {taskError && <p role="alert" className="flown-cal-error">{taskError} <button type="button" onClick={() => void loadTasks()} className="underline">Retry</button></p>}
+        <div data-onboarding-target="calendar-controls" className="flown-cal-toolbar">
+          <div className="flown-cal-title">
+            <h1 id="calendar-title">{monthNames[currentDate.getMonth()]} {currentDate.getFullYear()}</h1>
+            <div className="flown-cal-nav">
+              <button type="button" onClick={prevPeriod} title="Previous" aria-label="Previous"><ChevronLeft className="w-4 h-4" /></button>
+              <button type="button" onClick={goToday} className="flown-cal-today-button">Today</button>
+              <button type="button" onClick={nextPeriod} title="Next" aria-label="Next"><ChevronRight className="w-4 h-4" /></button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center p-0.5 bg-slate-200/70 rounded-xl text-xs font-semibold">
-              <button
-                onClick={() => setViewMode('month')}
-                className={`px-3 py-3 md:py-1.5 rounded-lg transition-all ${
-                  viewMode === 'month' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                }`}
-              >
-                Month
-              </button>
-              <button
-                onClick={() => setViewMode('week')}
-                className={`px-3 py-3 md:py-1.5 rounded-lg transition-all ${
-                  viewMode === 'week' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                }`}
-              >
-                Week
-              </button>
-              <button
-                onClick={() => setViewMode('day')}
-                className={`px-3 py-3 md:py-1.5 rounded-lg transition-all ${
-                  viewMode === 'day' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
-                }`}
-              >
-                Day
-              </button>
+          <div className="flown-cal-actions">
+            <div className="flown-cal-views" role="group" aria-label="Calendar view">
+              {views.map(([mode, label]) => (
+                <button key={mode} type="button" aria-pressed={viewMode === mode} onClick={() => setViewMode(mode)}>{label}</button>
+              ))}
             </div>
-
-            <button
-              onClick={() => setIsAddEventOpen(true)}
-              className="flex items-center gap-1.5 px-4 py-3 md:py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold transition-all active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Event</span>
+            <button type="button" onClick={() => setIsAddEventOpen(true)} className="flown-cal-primary">
+              <Plus className="w-4 h-4" /> Add event
             </button>
           </div>
         </div>
 
-        <div className={viewMode === 'day' ? 'contents' : 'flex-1 flex flex-col overflow-x-auto md:overflow-visible'}>
-        <div className={viewMode === 'day' ? 'contents' : 'flex-1 flex flex-col min-w-[640px] md:min-w-0'}>
-        {viewMode === 'month' && (
-          <div className="grid grid-cols-7 text-center text-xs font-bold text-slate-500 py-2 border-b border-slate-200 bg-white/40 rounded-t-xl">
-            {daysOfWeek.map((day) => (
-              <span key={day}>{day}</span>
-            ))}
-          </div>
-        )}
-
-        {viewMode === 'month' && renderMonthGrid()}
-        {viewMode === 'week' && renderWeekView()}
-        {viewMode === 'day' && renderDayView()}
+        <div className={viewMode === 'day' ? 'flown-cal-stage' : 'flown-cal-stage is-scroll'}>
+          {viewMode === 'month' && renderMonthGrid()}
+          {viewMode === 'week' && renderWeekView()}
+          {viewMode === 'day' && renderDayView()}
         </div>
-        </div>
-      </div>
+      </section>
 
       {selectedEvent && (() => {
         const evt = selectedEvent;

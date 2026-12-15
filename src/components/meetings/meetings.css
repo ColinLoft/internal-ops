@@ -29,37 +29,27 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-meetings {
   letter-spacing: -0.025em;
 }
 
-/* Tabs */
+/* Tabs: an underline, like every tab strip in the app. */
 .flown-meetings-tabs {
   display: flex;
   gap: 4px;
-  margin-top: 18px;
-  padding: 4px;
-  width: fit-content;
-  border: 1px solid var(--meet-line);
-  border-radius: var(--radius-pill);
-  background-color: var(--shell-panel);
+  margin-top: 16px;
+  border-bottom: 1px solid var(--meet-line);
 }
 
-.flown-meetings-tabs button {
+#root .flown-meetings-tabs button {
   display: inline-flex;
-  height: 34px;
+  height: 42px;
   align-items: center;
   gap: 8px;
-  padding-inline: 16px;
-  border-radius: var(--radius-pill);
+  padding-inline: 12px;
+  border-radius: 0;
   color: var(--shell-muted);
   font-size: 0.875rem;
   font-weight: 600;
-  transition: background-color var(--motion-quick) ease, color var(--motion-quick) ease;
 }
 
-.flown-meetings-tabs button:hover { color: var(--shell-ink); }
-
-.flown-meetings-tabs button[aria-selected='true'] {
-  background-color: var(--shell-raised);
-  color: var(--shell-ink);
-}
+#root .flown-meetings-tabs button:hover { color: var(--shell-ink); }
 
 .flown-meetings-count {
   min-width: 20px;
