@@ -349,7 +349,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   display: block;
   width: 100%;
   padding: 8px 10px;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-box);
   text-align: left;
   transition: background-color var(--motion-quick) ease;
 }

@@ -29,12 +29,13 @@ export default {
           600: '#2d3a58',
         },
       },
-      // Three radii for the whole app: tags, controls (buttons, inputs, menu items), surfaces (cards, panels, dialogs).
+      // Rounded throughout: tags are pills, generic boxes are soft, surfaces (cards, panels, dialogs) are softer.
+      // Buttons, inputs and selects become pills via the control rule in index.css.
       borderRadius: {
         sm: 'var(--radius-tag)',
         DEFAULT: 'var(--radius-tag)',
-        md: 'var(--radius-control)',
-        lg: 'var(--radius-control)',
+        md: 'var(--radius-box)',
+        lg: 'var(--radius-box)',
         xl: 'var(--radius-surface)',
         '2xl': 'var(--radius-surface)',
         '3xl': 'var(--radius-surface)',

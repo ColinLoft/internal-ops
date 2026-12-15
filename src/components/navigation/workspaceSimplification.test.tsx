@@ -27,9 +27,9 @@ describe('workspace simplification', () => {
       expect(isKnownWorkspacePath(path)).toBe(true);
     }
   });
-  it('retires office routes, not email, calendar or forms', () => {
-    for (const path of ['/drive', '/drive/old', '/docs/old', '/sheets/old', '/slides/old']) expect(isRetiredWorkspacePath(path)).toBe(true);
-    for (const path of ['/email', '/calendar', '/company/forms', '/forms/shared', '/company/automation', '/customers/contracts']) expect(isRetiredWorkspacePath(path)).toBe(false);
+  it('retires office and personal-mail routes, not calendar or forms', () => {
+    for (const path of ['/drive', '/drive/old', '/docs/old', '/sheets/old', '/slides/old', '/email', '/email/old', '/inbox']) expect(isRetiredWorkspacePath(path)).toBe(true);
+    for (const path of ['/calendar', '/company/forms', '/forms/shared', '/company/automation', '/customers/contracts']) expect(isRetiredWorkspacePath(path)).toBe(false);
   });
   it('explains retired links and redirects to the PDF workflow', async () => {
     window.history.replaceState({}, '', '/docs/old');

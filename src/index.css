@@ -3,9 +3,12 @@
 @tailwind utilities;
 
 :root {
-  --radius-tag: 6px;
-  --radius-control: 10px;
-  --radius-surface: 14px;
+  /* Rounded throughout: one-line things are pills (circles when square), boxes are soft. */
+  --radius-pill: 999px;
+  --radius-tag: var(--radius-pill);
+  --radius-control: var(--radius-pill);
+  --radius-box: 14px;
+  --radius-surface: 20px;
 }
 
 [data-workspace-content] {
@@ -30,8 +33,12 @@
   padding: var(--workspace-panel-padding);
 }
 
-[data-workspace-content] :where(button, input:not([type='checkbox']):not([type='radio']), textarea, select):not(.rounded-full, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-none) {
+[data-workspace-content] :where(button, input:not([type='checkbox']):not([type='radio']), select):not(.rounded-full, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-none) {
   border-radius: var(--workspace-radius-control);
+}
+
+[data-workspace-content] :where(textarea):not(.rounded-none) {
+  border-radius: var(--radius-box);
 }
 
 [data-workspace-content] .workspace-control,
@@ -739,7 +746,7 @@ html[data-theme='dark'] #root [class~='bg-brand-600'] {
   color: #ffffff;
 }
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
-html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a, .flown-email-empty a) { color: var(--link); }
+html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {

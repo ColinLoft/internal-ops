@@ -37,7 +37,7 @@ const ProgramsPage = lazy(() => import('./components/programs/ProgramsPage').the
 const EngineeringPage = lazy(() => import('./components/engineering/EngineeringPage').then(module => ({ default: module.EngineeringPage })));
 const WildfirePage = lazy(() => import('./components/wildfire/WildfirePage').then(module => ({ default: module.WildfirePage })));
 const SystemsPage = lazy(() => import('./components/systems').then(module => ({ default: module.SystemsPage })));
-const EmailPage = lazy(() => import('./components/email/EmailPage').then(module => ({ default: module.EmailPage })));
+const MeetingsPage = lazy(() => import('./components/meetings/MeetingsPage').then(module => ({ default: module.MeetingsPage })));
 const AssistantPage = lazy(() => import('./components/assistant/AssistantPage').then(module => ({ default: module.AssistantPage })));
 const ChatPage = lazy(() => import('./components/chat/ChatPage').then(module => ({ default: module.ChatPage })));
 
@@ -140,7 +140,7 @@ const WorkspaceShell: React.FC = () => {
 
   const isUnknownPath = !isKnownWorkspacePath(routePath) && !isRetiredWorkspacePath(routePath) && !legacyWorkspaceRedirect(routePath);
   const isNotificationsPath = /^\/notifications\/?$/.test(routePath);
-  const isEmailPath = /^\/email\/?$/.test(routePath);
+  const isMeetingsPath = /^\/meetings\/?$/.test(routePath);
 
   return (
     <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${railMode ? 'workspace-core-shell' : 'flex'}`}>
@@ -169,7 +169,7 @@ const WorkspaceShell: React.FC = () => {
                 window.dispatchEvent(new PopStateEvent('popstate'));
               }}
             />
-          ) : isNotificationsPath ? <NotificationsPage /> : isEmailPath ? <EmailPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
+          ) : isNotificationsPath ? <NotificationsPage /> : isMeetingsPath ? <MeetingsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
           {activeTab === 'home' && <HomePage />}
           {activeTab === 'assistant' && <AssistantPage />}
           {activeTab === 'chat' && <ChatPage />}

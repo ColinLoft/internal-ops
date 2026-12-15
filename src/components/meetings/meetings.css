@@ -1,21 +1,21 @@
-html[data-theme='dark'] #root [data-workspace-content] > .flown-email {
+html[data-theme='dark'] #root [data-workspace-content] > .flown-meetings {
   background-color: var(--shell-ground);
 }
 
-.flown-email-frame {
+.flown-meetings-frame {
   max-width: 1520px;
   margin-inline: auto;
   padding: 24px var(--shell-content-gutter, 32px) 48px;
 }
 
-#root .flown-email h1 {
+#root .flown-meetings h1 {
   color: var(--shell-ink);
   font-size: clamp(1.625rem, 2.2vw, 2rem);
   font-weight: 700;
   letter-spacing: -0.025em;
 }
 
-.flown-email-empty {
+.flown-meetings-empty {
   display: flex;
   max-width: 560px;
   flex-direction: column;
@@ -27,7 +27,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-email {
   background-color: var(--shell-panel);
 }
 
-.flown-email-icon {
+.flown-meetings-icon {
   display: grid;
   width: 44px;
   aspect-ratio: 1;
@@ -37,26 +37,26 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-email {
   color: var(--shell-ink);
 }
 
-.flown-email-icon svg {
+.flown-meetings-icon svg {
   width: 20px;
   height: 20px;
 }
 
-#root .flown-email-empty h2 {
+#root .flown-meetings-empty h2 {
   margin-top: 18px;
   color: var(--shell-ink);
   font-size: 1.125rem;
   font-weight: 600;
 }
 
-.flown-email-empty p {
+.flown-meetings-empty p {
   margin-top: 6px;
   color: var(--shell-muted);
   font-size: 0.875rem;
   line-height: 1.55;
 }
 
-#root .flown-email-empty a {
+#root .flown-meetings-empty a {
   display: inline-flex;
   height: 36px;
   align-items: center;
@@ -70,6 +70,6 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-email {
   transition: background-color var(--motion-quick) ease;
 }
 
-#root .flown-email-empty a:hover {
+#root .flown-meetings-empty a:hover {
   background-color: #1d4ed8;
 }
