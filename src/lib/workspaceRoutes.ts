@@ -1,11 +1,11 @@
 export const isKnownWorkspacePath = (pathname: string) =>
   !/^\/company\/automation(?:\/|$)/.test(pathname)
-  && /^\/?(|home|assistant|chat|customers(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|notifications|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
+  && /^\/?(|home|assistant|chat|customers(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
 
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
   const path = pathname.replace(/\/+$/, '') || '/';
-  if (path === '/company/home') return '/home';
+  if (path === '/company/home' || path === '/notifications') return '/home';
   if (path === '/company/tasks') return `/programs/tasks${search}`;
   if (path === '/company/ideas' || path === '/company') return `/company/forms${search}`;
   if (path === '/finance/resources' || path === '/company/grant-resources') return `/company/resources${search}`;
@@ -38,7 +38,7 @@ export type WorkspaceTab = 'home' | 'assistant' | 'chat' | 'calendar' | 'admin' 
 export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
   const canonical = legacyWorkspaceRedirect(pathname)?.split('?')[0] ?? pathname;
   const segment = canonical.replace(/^\/+|\/+$/g, '').split('/')[0];
-  if (!segment || ['home', 'meetings', 'operations', 'organization', 'email', 'inbox', 'notifications', 'drive', 'docs', 'slides', 'sheets'].includes(segment)) return 'home';
+  if (!segment || ['home', 'meetings', 'operations', 'organization', 'email', 'inbox', 'drive', 'docs', 'slides', 'sheets'].includes(segment)) return 'home';
   if (segment === 'help') return 'customers';
   if (segment === 'assistant' || segment === 'chat') return segment;
   if (['company', 'finance', 'legal', 'gtm', 'forms'].includes(segment)) return 'company';
@@ -48,4 +48,4 @@ export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
 }
 
 // Pages that use the slim icon rail instead of the full sidebar.
-export const isRailPath = (pathname: string) => /^\/?(|home|assistant|chat|meetings|calendar|notifications)\/?$/.test(pathname);
+export const isRailPath = (pathname: string) => /^\/?(|home|assistant|chat|meetings|calendar)\/?$/.test(pathname);

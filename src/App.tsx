@@ -22,7 +22,6 @@ import { isRetiredWorkspacePath, RetiredWorkspacePage } from './components/Retir
 import { AccessGate } from './components/common/AccessGate';
 import { HomePage } from './components/home/HomePage';
 import { NotFoundPage } from './components/NotFoundPage';
-import { NotificationsPage } from './components/notifications/NotificationsPage';
 import { PendingDocumentPrompt } from './components/organization/PolicySigning';
 import { isKnownWorkspacePath, isRailPath, legacyWorkspaceRedirect, workspaceTabFromPath } from './lib/workspaceRoutes';
 import { TableSkeleton } from './components/common/Feedback';
@@ -140,7 +139,6 @@ const WorkspaceShell: React.FC = () => {
   }
 
   const isUnknownPath = !isKnownWorkspacePath(routePath) && !isRetiredWorkspacePath(routePath) && !legacyWorkspaceRedirect(routePath);
-  const isNotificationsPath = /^\/notifications\/?$/.test(routePath);
   const isMeetingsPath = /^\/meetings\/?$/.test(routePath);
 
   return (
@@ -171,7 +169,7 @@ const WorkspaceShell: React.FC = () => {
                 window.dispatchEvent(new PopStateEvent('popstate'));
               }}
             />
-          ) : isNotificationsPath ? <NotificationsPage /> : isMeetingsPath ? <MeetingsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
+          ) : isMeetingsPath ? <MeetingsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
           {activeTab === 'home' && <HomePage />}
           {activeTab === 'assistant' && <AssistantPage />}
           {activeTab === 'chat' && <ChatPage />}

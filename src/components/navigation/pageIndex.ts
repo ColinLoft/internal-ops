@@ -5,7 +5,6 @@ export type PageEntry = { path: string; label: string; area: string };
 const railPages: PageEntry[] = [
   { path: '/assistant', label: 'Assistant', area: 'Home' },
   { path: '/chat', label: 'Chat', area: 'Home' },
-  { path: '/notifications', label: 'Notifications', area: 'Home' },
   { path: '/settings', label: 'Settings', area: 'Settings' },
 ];
 

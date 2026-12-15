@@ -34,4 +34,11 @@ describe('notification feed', () => {
     expect(isOverdueFollowUp({ ...followUp, type: 'message' })).toBe(false);
     expect(isOverdueFollowUp({ ...followUp, type: 'system', title: 'Follow-up due tomorrow' })).toBe(false);
   });
+
+  it('keeps older loaded items accessible in the popup', () => {
+    const notifications = Array.from({ length: 25 }, (_, index) => item(String(index), new Date(2026, 11, 17, 8, index)));
+    const entries = notificationFeed(notifications, now).flatMap(({ entries }) => entries);
+    expect(entries).toHaveLength(25);
+    expect(entries[entries.length - 1]?.item.id).toBe('0');
+  });
 });

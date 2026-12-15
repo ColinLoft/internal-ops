@@ -24,7 +24,7 @@ export function notificationFeed(notifications: NotificationItem[], now = new Da
     time: item.createdAt ? Date.parse(item.createdAt) : NaN,
   })).sort((a, b) => (Number.isNaN(b.time) ? -Infinity : b.time) - (Number.isNaN(a.time) ? -Infinity : a.time));
 
-  for (const { item, time } of ordered.slice(0, 20)) {
+  for (const { item, time } of ordered) {
     if (Number.isNaN(time)) {
       buckets[4].entries.push({ item, timestamp: item.timestamp });
       continue;

@@ -12,7 +12,6 @@ describe('workspace detail routes', () => {
     expect(isRailPath('/chat')).toBe(true);
     expect(isRailPath('/calendar')).toBe(true);
     expect(isRailPath('/company/grants')).toBe(false);
-    expect(isRailPath('/notifications')).toBe(true);
     expect(isRailPath('/meetings')).toBe(true);
   });
   it.each(['/tasks', '/tasks/task-id', '/programs', '/programs/tasks', '/programs/task/task-id', '/programs/tasks/'])('resolves %s to Tasks before any navigation event', path => {
@@ -40,6 +39,10 @@ describe('workspace detail routes', () => {
 });
 
 describe('legacy workspace redirects', () => {
+  it('sends old notifications page links home without keeping a standalone route', () => {
+    expect(legacyWorkspaceRedirect('/notifications/')).toBe('/home');
+    expect(isKnownWorkspacePath('/notifications')).toBe(false);
+  });
   it('moves old messages and channels links to the restored Chat page', () => {
     expect(legacyWorkspaceRedirect('/messages')).toBe('/chat');
     expect(legacyWorkspaceRedirect('/channels', '?c=team')).toBe('/chat?c=team');

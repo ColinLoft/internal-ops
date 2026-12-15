@@ -1,9 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { ArrowRight, Bell, Check, Clock, X } from 'lucide-react';
+import { AtSign, Bell, Building2, Calendar, Check, Clock, Info, ListChecks, Megaphone, MessageSquare, Phone, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import type { NotificationItem } from '../../types';
 import { isOverdueFollowUp, notificationCategory, notificationFeed } from './notificationFeed';
-import { notificationIcon } from './NotificationsPage';
 import { useOpenNotification } from './useOpenNotification';
 import './notificationCenter.css';
 
@@ -16,6 +15,17 @@ const typeLabels: Record<NotificationItem['type'], string> = {
   organization: 'Organization',
   system: 'System',
   task: 'Task',
+};
+
+const typeIcons: Record<NotificationItem['type'], typeof Bell> = {
+  announcement: Megaphone,
+  calendar: Calendar,
+  call: Phone,
+  mention: AtSign,
+  message: MessageSquare,
+  organization: Building2,
+  system: Info,
+  task: ListChecks,
 };
 
 const tabs = [
@@ -99,7 +109,7 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
             <ul>
               {entries.map(({ item, date, timestamp, fullTimestamp }) => {
                 const overdue = isOverdueFollowUp(item);
-                const Icon = overdue ? Clock : notificationIcon(item.type);
+                const Icon = overdue ? Clock : typeIcons[item.type];
                 return (
                   <li key={item.id} className="notification-popover-item" data-unread={!item.isRead}>
                     <button type="button" className="notification-popover-row" onClick={() => {
@@ -150,17 +160,6 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
         )}
       </div>
 
-      <footer>
-        <a href="/notifications" onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          window.history.pushState({}, '', '/notifications');
-          window.dispatchEvent(new PopStateEvent('popstate'));
-          onClose();
-        }}>
-          View all notifications <ArrowRight size={16} aria-hidden="true" />
-        </a>
-      </footer>
     </div>
   );
 };
