@@ -10,35 +10,29 @@ import { DictationButton } from './Dictation';
 import { GlobalSearch } from './GlobalSearch';
 import { QuickAddMenu, quickAddItemsFor } from './QuickAddMenu';
 import { allowedPages } from './pageIndex';
+import { appIcon } from './appIcons';
 
 const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => {
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
   const pages = allowedPages(access, isVisible);
-  const groups = new Map<string, typeof pages>();
-  for (const page of pages) {
-    const entries = groups.get(page.area);
-    if (entries) entries.push(page);
-    else groups.set(page.area, [page]);
-  }
   return (
     <nav aria-label="Workspace apps" className="workspace-apps">
-      <h2 className="px-2 pb-2 text-sm font-semibold">Workspace apps</h2>
-      {Array.from(groups, ([area, entries]) => (
-        <div key={area} className="border-t border-white/10 px-2 py-2">
-          <h3 className="mb-1 text-xs text-slate-400">{area === 'Home' ? 'Essentials' : area}</h3>
-          <ul className="grid grid-cols-2 gap-x-2">
-            {entries.map(({ path, label }) => (
-              <li key={path}>
-                <a href={path} className="flex min-h-11 items-center rounded-md px-2 py-1 text-sm hover:bg-white/10" onClick={(event) => {
-                  followWorkspaceLink(event, path);
-                  if (event.defaultPrevented) onNavigate();
-                }}>{label}</a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+      <ul className="workspace-apps-grid">
+        {pages.map(({ path, label }) => {
+          const Icon = appIcon(path);
+          return (
+            <li key={path}>
+              <a href={path} aria-label={label} title={label} className="workspace-app" onClick={(event) => {
+                followWorkspaceLink(event, path);
+                if (event.defaultPrevented) onNavigate();
+              }}>
+                <Icon aria-hidden="true" strokeWidth={1.75} />
+              </a>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 };

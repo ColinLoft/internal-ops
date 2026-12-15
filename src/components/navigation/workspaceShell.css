@@ -662,8 +662,37 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   right: 0;
 }
 
+.workspace-apps-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 8px;
+}
+
+.workspace-app {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid var(--shell-rule);
+  border-radius: var(--radius-box);
+  background: var(--shell-raised);
+  color: var(--shell-ink);
+  transition: background-color var(--motion-quick) ease, border-color var(--motion-quick) ease, color var(--motion-quick) ease;
+}
+
+.workspace-app:hover,
+.workspace-app:focus-visible {
+  border-color: rgb(var(--brand-600) / 0.6);
+  background: rgb(var(--brand-600) / 0.16);
+  color: rgb(var(--brand-200));
+}
+
+.workspace-app svg {
+  width: 22px;
+  height: 22px;
+}
+
 .workspace-apps {
-  width: min(24rem, calc(100vw - 24px));
+  width: min(22rem, calc(100vw - 24px));
   max-height: min(68dvh, 30rem);
   overflow: auto;
   padding: 12px;
