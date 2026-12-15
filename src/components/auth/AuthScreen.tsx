@@ -6,7 +6,6 @@ import './auth-screen.css';
 
 export const AuthScreen: React.FC = () => {
   const { login, backendIssue } = useWorkspace();
-  const [step, setStep] = useState<'email' | 'password'>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -15,13 +14,6 @@ export const AuthScreen: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError('');
-
-    if (step === 'email') {
-      setEmail(email.trim());
-      setStep('password');
-      return;
-    }
-
     setLoading(true);
     try {
       const result = await login(email.trim(), password);
@@ -35,17 +27,11 @@ export const AuthScreen: React.FC = () => {
     }
   };
 
-  const changeEmail = () => {
-    setError('');
-    setPassword('');
-    setStep('email');
-  };
-
   return (
     <main className="auth-screen">
       <div className="auth-content">
         <div className="auth-stack">
-          <span role="img" aria-label="Flown" className="auth-logo" />
+          <img src="/flown-logo-dark.png" alt="Flown" width="615" height="145" className="auth-logo" />
           <div className="auth-form">
             <h1>Sign in to Flown</h1>
             <p className="auth-intro">Sign in with your staff account.</p>
@@ -58,52 +44,42 @@ export const AuthScreen: React.FC = () => {
             )}
 
             <form onSubmit={handleSubmit}>
-              {step === 'email' ? (
-                <div className="auth-field">
-                  <label htmlFor="flown-email">Email address</label>
-                  <span className="auth-input">
-                    <Mail className="auth-field-icon" aria-hidden="true" strokeWidth={1.75} />
-                    <input
-                      id="flown-email"
-                      name="email"
-                      type="email"
-                      autoComplete="username"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="you@flown.org"
-                      required
-                      autoFocus
-                    />
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <input type="hidden" name="email" autoComplete="username" value={email} />
-                  <div className="auth-account">
-                    <span>{email}</span>
-                    <button type="button" onClick={changeEmail} disabled={loading}>Change</button>
-                  </div>
-                  <div className="auth-field">
-                    <label htmlFor="flown-password">Password or invite code</label>
-                    <span className="auth-input">
-                      <LockKeyhole className="auth-field-icon" aria-hidden="true" strokeWidth={1.75} />
-                      <input
-                        id="flown-password"
-                        name="password"
-                        type="password"
-                        autoComplete="current-password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        required
-                        autoFocus
-                      />
-                    </span>
-                  </div>
-                </>
-              )}
+              <div className="auth-field">
+                <label htmlFor="flown-email">Email address</label>
+                <span className="auth-input">
+                  <Mail className="auth-field-icon" aria-hidden="true" strokeWidth={1.75} />
+                  <input
+                    id="flown-email"
+                    name="email"
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@flown.org"
+                    required
+                    autoFocus
+                  />
+                </span>
+              </div>
+              <div className="auth-field">
+                <label htmlFor="flown-password">Password or invite code</label>
+                <span className="auth-input">
+                  <LockKeyhole className="auth-field-icon" aria-hidden="true" strokeWidth={1.75} />
+                  <input
+                    id="flown-password"
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    required
+                  />
+                </span>
+              </div>
               <button className="auth-submit" type="submit" disabled={loading} aria-busy={loading || undefined}>
                 {loading && <LoaderCircle className="auth-spinner" aria-hidden="true" strokeWidth={2.25} />}
-                {loading ? 'Signing in…' : step === 'email' ? 'Continue' : 'Sign in'}
+                <span>{loading ? 'Signing in…' : 'Sign in'}</span>
                 {!loading && <ArrowRight className="auth-submit-arrow" aria-hidden="true" strokeWidth={2} />}
               </button>
             </form>

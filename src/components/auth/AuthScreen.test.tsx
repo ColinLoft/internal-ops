@@ -47,33 +47,24 @@ describe('AuthScreen', () => {
     });
   }
 
-  it('continues from email to password and signs in with the same credentials', async () => {
+  it('shows email and password together and signs in with both', async () => {
     auth.login.mockResolvedValue({ success: true });
-    expect(container.querySelector('#flown-password')).toBeNull();
-    await enterValue('#flown-email', 'staff@flown.org');
-    await submit();
-    expect(auth.login).not.toHaveBeenCalled();
-    expect(container.textContent).toContain('staff@flown.org');
-    expect(document.activeElement?.id).toBe('flown-password');
+    expect(container.querySelector('#flown-password')).not.toBeNull();
+    await enterValue('#flown-email', ' staff@flown.org ');
     await enterValue('#flown-password', 'invite-code');
     await submit();
     expect(auth.login).toHaveBeenCalledWith('staff@flown.org', 'invite-code');
   });
 
-  it('shows sign-in errors and lets staff change the email without retaining the password', async () => {
-    auth.login.mockResolvedValue({ success: false, message: 'Invalid login credentials' });
+  it('shows sign-in errors and clears them on the next attempt', async () => {
+    auth.login.mockResolvedValueOnce({ success: false, message: 'Invalid login credentials' });
     await enterValue('#flown-email', 'staff@flown.org');
-    await submit();
     await enterValue('#flown-password', 'wrong-password');
     await submit();
     expect(container.querySelector('[role="alert"]')?.textContent).toBeTruthy();
-    await act(async () => {
-      Array.from(container.querySelectorAll('button')).find((button) => button.textContent === 'Change')!.click();
-    });
-    expect(container.querySelector('[role="alert"]')).toBeNull();
-    expect(container.querySelector<HTMLInputElement>('#flown-email')?.value).toBe('staff@flown.org');
+    auth.login.mockResolvedValueOnce({ success: true });
     await submit();
-    expect(container.querySelector<HTMLInputElement>('#flown-password')?.value).toBe('');
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it('displays backend errors and provides the support email', async () => {
