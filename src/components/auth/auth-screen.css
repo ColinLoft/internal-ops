@@ -14,26 +14,9 @@
   height: 100dvh;
   overflow-x: hidden;
   overflow-y: auto;
-  background:
-    radial-gradient(ellipse 70% 45% at 50% -8%, rgb(37 99 235 / 0.14), transparent 70%), /* taste-skill-ignore: faint atmosphere requested for sign-in. */
-    #000000;
+  background: #000000 url('/signin-background.png') center / cover no-repeat;
   color: var(--auth-ink);
   color-scheme: dark;
-}
-
-/* A very faint Flown symbol, low and to the right, behind everything. */
-.auth-screen::before {
-  position: fixed;
-  z-index: -1;
-  right: -8vmax;
-  bottom: -10vmax;
-  width: 56vmax;
-  aspect-ratio: 1;
-  background: url('/brand-icon.png') center / contain no-repeat;
-  opacity: 0.035;
-  filter: grayscale(1) brightness(2);
-  content: '';
-  pointer-events: none;
 }
 
 .auth-content {
@@ -278,6 +261,10 @@
 }
 
 @media (max-width: 520px) {
+  .auth-screen {
+    background-position: right center;
+  }
+
   .auth-stack {
     justify-content: flex-start;
     gap: 22px;
@@ -291,10 +278,6 @@
   .auth-form {
     padding: 28px 22px;
     border-radius: 16px;
-  }
-
-  .auth-screen::before {
-    opacity: 0.025;
   }
 
   .auth-field input {
