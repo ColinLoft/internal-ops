@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle, LoaderCircle } from 'lucide-react';
+import { AlertCircle, ArrowRight, LoaderCircle, LockKeyhole, Mail } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { userFacingError } from '../../lib/userFacingError';
 import './auth-screen.css';
@@ -45,7 +45,7 @@ export const AuthScreen: React.FC = () => {
     <main className="auth-screen">
       <div className="auth-content">
         <div className="auth-stack">
-          <img src="/flown-logo.png" alt="Flown" className="auth-logo" />
+          <span role="img" aria-label="Flown" className="auth-logo" />
           <div className="auth-form">
             <h1>Sign in to Flown</h1>
             <p className="auth-intro">Sign in with your staff account.</p>
@@ -61,17 +61,20 @@ export const AuthScreen: React.FC = () => {
               {step === 'email' ? (
                 <div className="auth-field">
                   <label htmlFor="flown-email">Email address</label>
-                  <input
-                    id="flown-email"
-                    name="email"
-                    type="email"
-                    autoComplete="username"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@flown.org"
-                    required
-                    autoFocus
-                  />
+                  <span className="auth-input">
+                    <Mail className="auth-field-icon" aria-hidden="true" strokeWidth={1.75} />
+                    <input
+                      id="flown-email"
+                      name="email"
+                      type="email"
+                      autoComplete="username"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="you@flown.org"
+                      required
+                      autoFocus
+                    />
+                  </span>
                 </div>
               ) : (
                 <>
@@ -82,30 +85,33 @@ export const AuthScreen: React.FC = () => {
                   </div>
                   <div className="auth-field">
                     <label htmlFor="flown-password">Password or invite code</label>
-                    <input
-                      id="flown-password"
-                      name="password"
-                      type="password"
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      autoFocus
-                    />
+                    <span className="auth-input">
+                      <LockKeyhole className="auth-field-icon" aria-hidden="true" strokeWidth={1.75} />
+                      <input
+                        id="flown-password"
+                        name="password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
+                        autoFocus
+                      />
+                    </span>
                   </div>
                 </>
               )}
               <button className="auth-submit" type="submit" disabled={loading} aria-busy={loading || undefined}>
                 {loading && <LoaderCircle className="auth-spinner" aria-hidden="true" strokeWidth={2.25} />}
                 {loading ? 'Signing in…' : step === 'email' ? 'Continue' : 'Sign in'}
+                {!loading && <ArrowRight className="auth-submit-arrow" aria-hidden="true" strokeWidth={2} />}
               </button>
             </form>
           </div>
+          <footer className="auth-help">
+            Need help? <a href="mailto:team@flown.org">team@flown.org</a>
+          </footer>
         </div>
-
-        <footer className="auth-help">
-          Need help? <a href="mailto:team@flown.org">team@flown.org</a>
-        </footer>
       </div>
 
     </main>
