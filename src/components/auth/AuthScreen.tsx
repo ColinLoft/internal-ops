@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, LoaderCircle } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { userFacingError } from '../../lib/userFacingError';
 import './auth-screen.css';
@@ -44,11 +44,8 @@ export const AuthScreen: React.FC = () => {
   return (
     <main className="auth-screen">
       <div className="auth-content">
-        <header className="auth-header">
+        <div className="auth-stack">
           <img src="/flown-logo.png" alt="Flown" className="auth-logo" />
-        </header>
-
-        <div className="auth-form-wrap">
           <div className="auth-form">
             <h1>Sign in to Flown</h1>
             <p className="auth-intro">Sign in with your staff account.</p>
@@ -98,8 +95,9 @@ export const AuthScreen: React.FC = () => {
                   </div>
                 </>
               )}
-              <button className="auth-submit" type="submit" disabled={loading}>
-                {loading ? 'Signing in...' : step === 'email' ? 'Continue' : 'Sign in'}
+              <button className="auth-submit" type="submit" disabled={loading} aria-busy={loading || undefined}>
+                {loading && <LoaderCircle className="auth-spinner" aria-hidden="true" strokeWidth={2.25} />}
+                {loading ? 'Signing in…' : step === 'email' ? 'Continue' : 'Sign in'}
               </button>
             </form>
           </div>
