@@ -1,12 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, Grip, Mic, Plus, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Bell, Grip, Plus, Sparkles, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { AssistantConversation } from '../assistant/AssistantPage';
-import { DictationPanel } from './Dictation';
+import { DictationButton } from './Dictation';
 import { GlobalSearch } from './GlobalSearch';
 import { QuickAddMenu, quickAddItemsFor } from './QuickAddMenu';
 import { allowedPages } from './pageIndex';
@@ -33,7 +33,7 @@ const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => 
   );
 };
 
-type Menu = 'quickadd' | 'voice' | 'notifications' | 'apps' | 'assistant';
+type Menu = 'quickadd' | 'notifications' | 'apps' | 'assistant';
 
 export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) => {
   const { unreadNotificationCount, setIsAddEventOpen } = useWorkspace();
@@ -45,12 +45,10 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
   const actionsRef = useRef<HTMLDivElement>(null);
   const triggers = {
     quickadd: useRef<HTMLButtonElement>(null),
-    voice: useRef<HTMLButtonElement>(null),
     notifications: useRef<HTMLButtonElement>(null),
     apps: useRef<HTMLButtonElement>(null),
     assistant: useRef<HTMLButtonElement>(null),
   };
-  const voiceInputRef = useRef<(text: string) => void>(null);
   const toggle = (menu: Menu) => {
     if (menu === 'assistant' && /^\/assistant\/?$/.test(routePath)) {
       document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message the Flown assistant"]')?.focus();
@@ -93,7 +91,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
         <img src="/brand-icon.png" alt="" />
       </a>
       <div className="workspace-topbar-search-slot">
-        <GlobalSearch variant="topbar" className="workspace-topbar-search" voiceInputRef={voiceInputRef} />
+        <GlobalSearch variant="topbar" className="workspace-topbar-search" />
       </div>
       <div ref={actionsRef} className="workspace-topbar-actions">
         <button ref={triggers.quickadd} type="button" title="Create something new" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-create" onClick={() => toggle('quickadd')}>
@@ -104,15 +102,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
             <QuickAddMenu items={quickAddItems} onAddEvent={() => setIsAddEventOpen(true)} onDone={() => setOpen(null)} />
           </div>
         )}
-        <button ref={triggers.voice} type="button" className="workspace-topbar-control workspace-voice-trigger" title="Voice input" aria-label="Voice input" aria-expanded={open === 'voice'} aria-haspopup="dialog" onClick={() => toggle('voice')}>
-          <Mic aria-hidden="true" strokeWidth={1.75} />
-        </button>
-        {open === 'voice' && <div className="workspace-topbar-panel">
-          <DictationPanel onCancel={() => closeTo('voice')} onInsert={(text) => {
-            setOpen(null);
-            voiceInputRef.current?.(text);
-          }} />
-        </div>}
+        <DictationButton key={routePath} />
         <button ref={triggers.notifications} type="button" data-onboarding-target="notifications-button" title="Notifications" aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'} aria-expanded={open === 'notifications'} aria-haspopup="dialog" className="workspace-topbar-control" onClick={() => toggle('notifications')}>
           <Bell aria-hidden="true" strokeWidth={1.75} />
           {count > 0 && <span className="workspace-topbar-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}

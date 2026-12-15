@@ -56,33 +56,6 @@ describe('Workspace top bar', () => {
     history.replaceState({}, '', '/');
   });
 
-  it.each([false, true])('inserts a manual voice draft without submitting (smart: %s)', async (smart) => {
-    vi.stubGlobal('SpeechRecognition', undefined);
-    vi.stubGlobal('webkitSpeechRecognition', undefined);
-    runSmartSearch.mockClear();
-    if (smart) await act(async () => host.querySelector<HTMLButtonElement>('.workspace-search-smart')!.click());
-    const mic = host.querySelector<HTMLButtonElement>('button[aria-label="Voice input"]')!;
-    await act(async () => mic.click());
-    const draft = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Transcription"]')!;
-    expect(draft.parentElement?.textContent).toContain('Speech recognition is unavailable');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(draft, 'Station parts');
-      draft.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    await act(async () => host.querySelector<HTMLButtonElement>('.workspace-voice-insert')!.click());
-    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
-    expect(input.value).toBe('Station parts');
-    expect(input.getAttribute('aria-label')).toBe(smart ? 'Smart search: describe the records you need' : 'Search Flown');
-    expect(document.activeElement).toBe(input);
-    expect(runSmartSearch).not.toHaveBeenCalled();
-    expect(location.pathname).toBe('/home');
-
-    await act(async () => mic.click());
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(host.querySelector('textarea[aria-label="Transcription"]')).toBeNull();
-    expect(document.activeElement).toBe(mic);
-  });
-
   it('opens notifications with the real unread count and restores focus when dismissed', async () => {
     const bell = host.querySelector<HTMLButtonElement>('[aria-label="Notifications, 3 unread"]')!;
     await act(async () => bell.click());

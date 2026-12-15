@@ -1,144 +1,229 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Square } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertCircle, Check, LoaderCircle, Mic, Square, X } from 'lucide-react';
+import { MAX_VOICE_MS, openMicrophone, recordVoice, transcribeVoice, voiceError } from '../../lib/voiceCapture';
+import { captureVoiceTarget, copyVoiceText, reserveVoiceClipboard } from '../../lib/voiceDestination';
+import { useVoicePreferences, voiceShortcut, voiceShortcutLabel } from '../../lib/voicePreferences';
 
-type Recognition = {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((event: { resultIndex: number; results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((event: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
+type Status = 'Ready' | 'Listening' | 'Transcribing' | 'Copied' | 'Error';
+type Session = {
+  abort: AbortController;
+  destination: ReturnType<typeof captureVoiceTarget>;
+  stream?: MediaStream;
+  recording?: ReturnType<typeof recordVoice>;
+  limit?: ReturnType<typeof setTimeout>;
+  finishing?: boolean;
 };
-type RecognitionConstructor = new () => Recognition;
-const recognitionConstructor = () => {
-  const scope: Window & { SpeechRecognition?: RecognitionConstructor; webkitSpeechRecognition?: RecognitionConstructor } = window;
-  return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
-};
-const append = (base: string, text: string) => !text ? base : `${base}${base && !/\s$/.test(base) ? ' ' : ''}${text}`;
 
-export function DictationPanel({ onInsert, onCancel }: { onInsert: (text: string) => void; onCancel: () => void }) {
-  const [state, setState] = useState<'idle' | 'listening' | 'stopping' | 'stopped'>('idle');
-  const [draft, setDraft] = useState('');
-  const [message, setMessage] = useState('');
-  const editor = useRef<HTMLTextAreaElement>(null);
-  const recognition = useRef<Recognition | null>(null);
-  const progress = useRef({ committed: '', seen: 0, committedThrough: 0 });
-  const supported = Boolean(recognitionConstructor());
+function release(session: Session) {
+  clearTimeout(session.limit);
+  try { session.recording?.stop(); }
+  finally { session.stream?.getTracks().forEach((track) => track.stop()); }
+}
 
-  useEffect(() => {
-    editor.current?.focus();
-    return () => {
-      const active = recognition.current;
-      recognition.current = null;
-      active?.abort();
-    };
+export function DictationButton() {
+  const preferences = useVoicePreferences();
+  const session = useRef<Session | null>(null);
+  const buttonTarget = useRef<ReturnType<typeof captureVoiceTarget>>(undefined);
+  const [status, setStatus] = useState<Status>('Ready');
+  const [detail, setDetail] = useState('');
+  const [uncopied, setUncopied] = useState('');
+
+  const cancel = useCallback(() => {
+    const active = session.current;
+    session.current = null;
+    if (active) {
+      active.abort.abort();
+      try { release(active); }
+      catch (error) { console.warn('Could not cancel voice recording:', error); }
+    }
+    setStatus('Ready');
+    setDetail('');
+    setUncopied('');
   }, []);
 
-  const start = () => {
-    const Constructor = recognitionConstructor();
-    if (!Constructor || recognition.current) return;
-    const listener = new Constructor();
-    recognition.current = listener;
-    progress.current = { committed: draft, seen: 0, committedThrough: 0 };
-    listener.continuous = true;
-    listener.interimResults = true;
-    listener.lang = navigator.language || 'en-US';
-    const finish = () => {
-      recognition.current = null;
-      setState('stopped');
-    };
-    listener.onresult = ({ results }) => {
-      if (recognition.current !== listener) return;
-      const session = progress.current;
-      session.seen = results.length;
-      session.committedThrough = Math.min(session.committedThrough, results.length);
-      let interim = '';
-      for (let index = session.committedThrough; index < results.length; index += 1) {
-        const result = results[index];
-        const text = result[0].transcript.trim();
-        if (result.isFinal) {
-          session.committed = append(session.committed, text);
-          session.committedThrough = index + 1;
-        } else {
-          interim = append(interim, text);
-        }
-      }
-      setDraft(append(session.committed, interim));
-    };
-    listener.onerror = ({ error }) => {
-      if (recognition.current !== listener) return;
-      setMessage(error === 'not-allowed' || error === 'service-not-allowed'
-        ? 'Allow microphone access to record.'
-        : error === 'no-speech' ? 'No speech detected. You can try again or type below.'
-        : 'Recording stopped unexpectedly. You can try again or type below.');
-      finish();
-    };
-    listener.onend = () => { if (recognition.current === listener) finish(); };
-    setMessage('');
-    setState('listening');
-    try {
-      listener.start();
-      editor.current?.focus();
-    } catch (error) {
-      console.warn('Voice input could not start:', error);
-      setMessage('Recording could not start. Try again or type below.');
-      finish();
-    }
-  };
+  const fail = useCallback((active: Session, error: unknown) => {
+    if (session.current !== active) return;
+    cancel();
+    setDetail(voiceError(error));
+    setStatus('Error');
+  }, [cancel]);
 
-  const listening = state === 'listening';
-  const stopping = state === 'stopping';
-  const stop = () => {
-    const active = recognition.current;
-    if (!active) return;
-    setState('stopping');
-    editor.current?.focus();
-    try {
-      active.stop();
-    } catch (error) {
-      console.warn('Voice input could not stop:', error);
-      recognition.current = null;
-      setState('stopped');
-      setMessage('Recording ended. Your draft is still available.');
-      active.abort();
+  const stop = useCallback(() => {
+    const active = session.current;
+    if (!active || active.finishing) return;
+    if (!active.recording) { cancel(); return; }
+    active.finishing = true;
+    setStatus('Transcribing');
+    try { release(active); }
+    catch (error) { fail(active, error); return; }
+
+    const text = active.recording.audio.then((audio) => transcribeVoice(audio, active.abort.signal));
+    const clipboard = reserveVoiceClipboard(text);
+    void (async () => {
+      try {
+        const transcript = await text;
+        if (session.current !== active) return;
+        const inserted = active.destination?.(transcript);
+        const copied = await clipboard || (session.current === active && await copyVoiceText(transcript));
+        if (session.current !== active) return;
+        session.current = null;
+        if (copied) setStatus('Copied');
+        else {
+          setUncopied(transcript);
+          setStatus('Error');
+          setDetail(inserted ? 'Inserted. Clipboard access was blocked.' : 'Clipboard access was blocked.');
+        }
+      } catch (error) { fail(active, error); }
+    })();
+  }, [cancel, fail]);
+
+  const start = useCallback((destination: Session['destination']) => {
+    if (session.current) return;
+    const active: Session = { abort: new AbortController(), destination };
+    session.current = active;
+    setDetail('Opening microphone…');
+    setUncopied('');
+    setStatus('Listening');
+    void (async () => {
+      try {
+        if (typeof MediaRecorder === 'undefined') throw new Error('This browser does not support audio recording.');
+        active.stream = await openMicrophone(preferences.microphone);
+        if (session.current !== active) { release(active); return; }
+        active.recording = recordVoice(active.stream);
+        void active.recording.audio.catch((error) => fail(active, error));
+        for (const track of active.stream.getAudioTracks()) {
+          track.addEventListener('ended', () => fail(active, new Error('Microphone disconnected. Reconnect it and try again.')), { once: true });
+        }
+        active.limit = setTimeout(stop, MAX_VOICE_MS);
+        setDetail('');
+      } catch (error) { fail(active, error); }
+    })();
+  }, [fail, preferences.microphone, stop]);
+
+  const toggle = useCallback((destination: Session['destination']) => {
+    if (session.current) stop();
+    else start(destination);
+  }, [start, stop]);
+
+  useEffect(() => {
+    let press: ReturnType<typeof setTimeout> | undefined;
+    let held = false;
+    let key = '';
+    let lastTap = -Infinity;
+    let paired = false;
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && session.current) {
+        event.preventDefault();
+        clearTimeout(press);
+        held = false;
+        paired = false;
+        key = '';
+        lastTap = -Infinity;
+        cancel();
+        return;
+      }
+      if (event.defaultPrevented || (event.target instanceof Element && event.target.closest('[data-voice-shortcut]')) ||
+          voiceShortcut(event) !== preferences.shortcut) return;
+      event.preventDefault();
+      if (event.repeat || key) return;
+      key = event.code;
+      const target = captureVoiceTarget(document.activeElement);
+      const now = performance.now();
+      if (now - lastTap < 350) {
+        paired = true;
+        lastTap = -Infinity;
+        toggle(target);
+      } else if (preferences.mode === 'hold') {
+        press = setTimeout(() => {
+          if (session.current) return;
+          held = true;
+          start(target);
+        }, 160);
+      } else if (!preferences.doubleTap) {
+        toggle(target);
+      }
+    };
+    const keyup = (event: KeyboardEvent) => {
+      if (!key || (event.code !== key && !['Control', 'Alt', 'Meta', 'Shift'].includes(event.key))) return;
+      clearTimeout(press);
+      key = '';
+      if (paired) paired = false;
+      else if (held) { held = false; stop(); }
+      else if (preferences.mode === 'hold' || preferences.doubleTap) lastTap = performance.now();
+    };
+    const blur = () => {
+      clearTimeout(press);
+      if (held) cancel();
+      held = false;
+      key = '';
+      lastTap = -Infinity;
+      paired = false;
+    };
+    window.addEventListener('keydown', keydown, true);
+    window.addEventListener('keyup', keyup);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keydown', keydown, true);
+      window.removeEventListener('keyup', keyup);
+      window.removeEventListener('blur', blur);
+      blur();
+    };
+  }, [cancel, preferences, start, stop, toggle]);
+
+  useEffect(() => () => {
+    const active = session.current;
+    session.current = null;
+    if (active) {
+      active.abort.abort();
+      try { release(active); }
+      catch (error) { console.warn('Could not close voice recording:', error); }
     }
-  };
-  return (
-    <section role="dialog" aria-label="Voice input" className="workspace-voice-panel" data-listening={listening}>
-      <header className="workspace-voice-head">
-        <Mic size={20} aria-hidden="true" />
-        <div>
-          <h2>Voice input</h2>
-          <p role="status">{listening ? 'Listening…' : stopping ? 'Finishing recording…' : state === 'stopped' ? 'Recording stopped' : 'Ready to record'}</p>
-        </div>
-        <span className="workspace-voice-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
-      </header>
-      <textarea
-        ref={editor}
-        aria-label="Transcription"
-        placeholder={listening ? 'Start speaking…' : 'Speak or type your search here'}
-        value={draft}
-        onChange={(event) => {
-          const text = event.target.value;
-          // Once edited, leave the displayed speech alone and append only new recognition results.
-          progress.current.committed = text;
-          progress.current.committedThrough = progress.current.seen;
-          setDraft(text);
-        }}
-      />
-      {message && <p className="workspace-voice-note" role="status">{message}</p>}
-      {!supported && <p className="workspace-voice-note">Speech recognition is unavailable in this browser. You can still type and insert text.</p>}
-      <footer className="workspace-voice-actions">
-        <button type="button" disabled={!supported || stopping} onClick={listening ? stop : start}>
-          {listening || stopping ? <Square size={14} aria-hidden="true" /> : <Mic size={14} aria-hidden="true" />}
-          {listening || stopping ? 'Stop recording' : 'Start recording'}
-        </button>
-        <button type="button" onClick={onCancel}>Cancel</button>
-        <button type="button" className="workspace-voice-insert" disabled={!draft.trim() || listening || stopping} onClick={() => onInsert(draft.trim())}>Insert</button>
-      </footer>
-    </section>
-  );
+  }, []);
+
+  useEffect(() => {
+    if (status !== 'Copied') return;
+    const timer = setTimeout(() => setStatus('Ready'), 2500);
+    return () => clearTimeout(timer);
+  }, [status]);
+
+  const recording = status === 'Listening';
+  const listening = recording && !detail;
+  const finished = status === 'Transcribing';
+  const Icon = listening ? Square : status === 'Copied' ? Check : status === 'Error' ? AlertCircle : recording || finished ? LoaderCircle : Mic;
+  return <>
+    <button
+      type="button"
+      className="workspace-topbar-control workspace-voice-trigger"
+      title={`Voice input · ${voiceShortcutLabel(preferences.shortcut)}`}
+      aria-label={recording ? 'Stop recording' : 'Start voice input'}
+      aria-pressed={recording}
+      disabled={finished}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        buttonTarget.current = captureVoiceTarget(document.activeElement);
+        if (buttonTarget.current) event.preventDefault();
+      }}
+      onFocus={(event) => {
+        buttonTarget.current ||= captureVoiceTarget(event.relatedTarget instanceof Element ? event.relatedTarget : null);
+      }}
+      onClick={() => {
+        toggle(buttonTarget.current ?? captureVoiceTarget(document.activeElement));
+        buttonTarget.current = undefined;
+      }}
+    >
+      {listening ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" strokeWidth={1.75} />}
+    </button>
+    <div className={status === 'Ready' ? 'sr-only' : 'workspace-topbar-panel workspace-voice-indicator'} data-state={status}>
+      <span className="workspace-voice-status" role="status">
+        <Icon size={15} aria-hidden="true" />
+        {detail || status}
+        {listening && <span className="workspace-voice-wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>}
+      </span>
+      {uncopied && <button type="button" onClick={async () => {
+        if (await copyVoiceText(uncopied)) { setUncopied(''); setDetail(''); setStatus('Copied'); }
+        else setDetail('Copy failed. Allow clipboard access in your browser.');
+      }}>Copy</button>}
+      {(recording || finished || status === 'Error') && <button type="button" aria-label={status === 'Error' ? 'Dismiss voice error' : 'Cancel voice input'} onClick={cancel}><X size={15} aria-hidden="true" /></button>}
+    </div>
+  </>;
 }

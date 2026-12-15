@@ -516,48 +516,37 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   padding: 10px;
 }
 
-.workspace-voice-panel {
-  display: grid;
-  gap: 12px;
-  width: min(28rem, calc(100vw - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
-  max-height: calc(100dvh - var(--shell-header-height) - max(8px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
-  overflow: auto;
-  padding: 14px;
+.workspace-voice-indicator {
+  display: flex;
+  z-index: 1;
+  align-items: center;
+  gap: 4px;
+  width: max-content;
+  max-width: min(22rem, calc(100vw - 24px));
+  padding: 3px 4px 3px 12px;
   border: 1px solid var(--shell-rule);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-control);
   background: var(--shell-panel);
   color: var(--shell-ink);
-  font-size: 0.875rem;
-  box-shadow: 0 14px 36px #0009;
+  font-size: 0.75rem;
+  box-shadow: 0 6px 18px #0008;
 }
 
-.workspace-voice-head {
+.workspace-voice-status {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-height: 28px;
+  padding-inline-end: 8px;
 }
 
-.workspace-voice-head h2 {
-  font-size: 1rem;
-  font-weight: 650;
-}
-
-.workspace-voice-head p,
-.workspace-voice-note {
-  color: var(--shell-muted);
-  font-size: 0.75rem;
-}
-
-.workspace-voice-panel[data-listening='true'] .workspace-voice-head {
-  color: var(--shell-blue-ink);
-}
+.workspace-voice-status svg { flex: none; }
 
 .workspace-voice-wave {
   display: flex;
   align-items: center;
   gap: 3px;
-  margin-inline-start: auto;
-  color: var(--shell-muted);
+  color: var(--shell-blue-ink);
 }
 
 .workspace-voice-wave i {
@@ -568,78 +557,30 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   transform: scaleY(0.35);
 }
 
-.workspace-voice-panel[data-listening='true'] .workspace-voice-wave {
-  color: var(--shell-blue-ink);
-}
-
-.workspace-voice-panel[data-listening='true'] .workspace-voice-wave i:nth-child(even) {
+.workspace-voice-wave i:nth-child(even) {
   transform: scaleY(0.8);
 }
 
-.workspace-voice-panel textarea {
-  width: 100%;
-  min-height: 104px;
-  resize: vertical;
-  padding: 10px 12px;
-  border: 1px solid var(--shell-rule);
-  border-radius: var(--radius-box);
-  background: var(--shell-raised);
-  color: var(--shell-ink);
-  caret-color: var(--shell-blue-ink);
-  line-height: 1.5;
-}
-
-.workspace-voice-panel textarea::placeholder {
-  color: var(--shell-muted);
-}
-
-.workspace-voice-panel :is(textarea, button):focus-visible {
+.workspace-voice-indicator button:focus-visible {
   outline: 2px solid var(--shell-blue-ink);
   outline-offset: -2px;
 }
 
-.workspace-voice-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.workspace-voice-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 40px;
-  padding-inline: 10px;
+.workspace-voice-indicator button {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding-inline: 4px;
   border-radius: var(--radius-control);
   color: var(--shell-muted);
   font-size: 0.8125rem;
   font-weight: 500;
 }
 
-.workspace-voice-actions button:first-child {
-  margin-inline-end: auto;
-  color: var(--shell-ink);
-}
-
-.workspace-voice-actions button:enabled:hover {
+.workspace-voice-indicator button:hover {
   background: var(--shell-raised);
   color: var(--shell-ink);
-}
-
-.workspace-voice-actions .workspace-voice-insert {
-  background: var(--shell-blue);
-  color: white;
-}
-
-.workspace-voice-actions .workspace-voice-insert:enabled:hover {
-  background: rgb(var(--brand-700));
-  color: white;
-}
-
-.workspace-voice-actions button:disabled {
-  opacity: 0.5;
 }
 
 .workspace-assistant-panel {
@@ -920,7 +861,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-motion='reduced']) .workspace-voice-panel[data-listening='true'] .workspace-voice-wave i {
+  html:not([data-motion='reduced']) .workspace-voice-wave i {
     animation: workspace-voice-wave 850ms ease-in-out infinite alternate;
   }
 
@@ -928,9 +869,6 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
     animation-delay: -400ms;
   }
 
-  html:not([data-motion='reduced']) .workspace-voice-actions button {
-    transition: background-color var(--motion-quick) ease, opacity var(--motion-quick) ease;
-  }
 }
 
 @keyframes workspace-voice-wave {

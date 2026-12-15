@@ -1,4 +1,4 @@
-import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Search, Sparkles } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { navigate } from '../../lib/navigate';
@@ -8,7 +8,7 @@ import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { allowedPages, matchPages } from './pageIndex';
 
-export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void; variant?: 'sidebar' | 'topbar'; voiceInputRef?: React.Ref<(text: string) => void> }> = ({ className = '', onRequestOpen, variant = 'sidebar', voiceInputRef }) => {
+export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => void; variant?: 'sidebar' | 'topbar' }> = ({ className = '', onRequestOpen, variant = 'sidebar' }) => {
   const {
     users, calendarEvents, searchQuery, setSearchQuery, setActiveTab, openUserProfile,
   } = useWorkspace();
@@ -82,16 +82,6 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
   }).slice(0, 16);
 
   const inputRef = useRef<HTMLInputElement>(null);
-  useImperativeHandle(voiceInputRef, () => (text: string) => {
-    if (smart) {
-      smartRun.current += 1;
-      setSmartResult(null);
-      setSmartPrompt(text);
-    } else {
-      setSearchQuery(text);
-    }
-    inputRef.current?.focus();
-  }, [smart, setSearchQuery]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {

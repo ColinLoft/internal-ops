@@ -10,6 +10,7 @@ import { AdminPage } from '../admin/AdminPage';
 import { OutlookSettings } from './OutlookSettings';
 import { TestDataPage } from './TestDataPage';
 import { SlackRemindersPage } from './SlackRemindersPage';
+import { VoiceInputSettings } from './VoiceInputSettings';
 
 type Section = 'profile' | 'general' | 'appearance' | 'notifications' | 'calls' | 'ai' | 'security' | 'privacy' | 'admin' | 'email' | 'slack' | 'test-data';
 
@@ -175,6 +176,8 @@ export const SettingsPage: React.FC = () => {
                 {secMsg && <p role="status" className={`pt-3 text-xs ${secMsg.ok ? 'text-emerald-600' : 'text-rose-600'}`}>{secMsg.text}</p>}
               </section>
             )}
+
+            {section === 'general' && <VoiceInputSettings />}
 
             {section === 'appearance' && (
               <section className={card}>

@@ -14,6 +14,12 @@ single-page app (`vercel.json`).
   not let you suspend yourself or the last active admin.
 - **Slack mentions:** add the person's Slack member ID under Settings, then Slack reminders.
 
+## Voice input
+
+The toolbar mic toggles recording. Set the in-app shortcut, hold-to-talk or toggle mode, and microphone under Preferences → General → Voice input. Escape cancels. Recording stops after one minute. Flown inserts at the original selection when the field is still editable and unchanged, and copies the result when clipboard access is allowed. It never submits the field.
+
+English transcription uses the local Whisper Tiny model in a web worker. The first run downloads public model files from Hugging Face and the ONNX runtime as needed; microphone audio and transcripts are not uploaded. An HTTPS origin, microphone permission, and a browser that supports MediaRecorder and WebAssembly are required. The web shortcut only works while Flown is focused; OS-wide shortcuts and insertion into other apps require a future desktop companion.
+
 ## Jobs that run on their own (pg_cron)
 
 | Job | When | What it does |
