@@ -664,8 +664,8 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 
 .workspace-apps-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(3, 64px);
+  gap: 10px;
 }
 
 .workspace-app {
@@ -692,7 +692,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 }
 
 .workspace-apps {
-  width: min(22rem, calc(100vw - 24px));
+  width: max-content;
   max-height: min(68dvh, 30rem);
   overflow: auto;
   padding: 12px;

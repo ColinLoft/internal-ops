@@ -46,6 +46,8 @@ describe('Workspace top bar', () => {
     const launcher = host.querySelector('nav[aria-label="Workspace apps"]')!;
     expect(launcher.querySelector('a[href="/company/grants"]')).toBeNull();
     expect(launcher.querySelector('a[href="/engineering/flown/requests"]')).toBeNull();
+    expect(launcher.querySelector('a[aria-label="Finance"]')?.getAttribute('href')).toBe('/engineering/flown/budget-expenses');
+    expect(launcher.querySelector('a[href="/calendar"], a[href="/home"]')).toBeNull();
     await act(async () => launcher.querySelector<HTMLAnchorElement>('a[href="/programs/tasks"]')!.click());
     expect(location.pathname).toBe('/programs/tasks');
     expect(host.querySelector('nav[aria-label="Workspace apps"]')).toBeNull();

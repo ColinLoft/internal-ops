@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { FIELD_DEFAULTS, FLOWN_AREAS, FLOWN_MODULES, flownModuleByKey, statusesFor } from './registry';
 
 describe('Flown module registry', () => {
-  it('covers the 29 modules across the seven spec areas', () => {
-    expect(FLOWN_MODULES).toHaveLength(29);
+  it('covers the 28 modules across the seven spec areas', () => {
+    expect(FLOWN_MODULES).toHaveLength(28);
     expect([...new Set(FLOWN_MODULES.map((module) => module.area))]).toEqual(FLOWN_AREAS);
-    expect(new Set(FLOWN_MODULES.map((module) => module.key)).size).toBe(29);
+    expect(new Set(FLOWN_MODULES.map((module) => module.key)).size).toBe(28);
   });
 
   it('gives every module records, screens, workflow, automation and connections', () => {

@@ -1,0 +1,54 @@
+import { FolderOpen, Landmark, ListChecks, Scale, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected, pinnedFlownItems } from './flownAreas';
+
+type NavItem = (typeof pinnedFlownItems)[number];
+type Member = { path: string; label: string };
+export type AppGroup = { id: string; label: string; icon: LucideIcon; members: Member[] };
+export type AllowedAppGroup = Omit<AppGroup, 'members'> & { members: Member[]; href: string };
+
+const flown = (key: string) => `/engineering/flown/${key}`;
+
+/** The launcher's apps. Each combines several pages, shown as tabs across the top of every member page. */
+export const APP_GROUPS: AppGroup[] = [
+  { id: 'tasks', label: 'Tasks', icon: ListChecks, members: [
+    { path: '/programs/tasks', label: 'Tasks' }, { path: flown('requests'), label: 'Requests' },
+  ] },
+  { id: 'finance', label: 'Finance', icon: Landmark, members: [
+    { path: '/company/grants', label: 'Grants' }, { path: '/company/find-grants', label: 'Find grants' },
+    { path: '/company/resources', label: 'Grant resources' }, { path: flown('budget-expenses'), label: 'Budget and expenses' },
+    { path: flown('donations'), label: 'Donations' }, { path: flown('fiscal-sponsor'), label: 'Fiscal sponsor' },
+  ] },
+  { id: 'crm', label: 'CRM', icon: Users, members: [
+    { path: '/customers/organizations', label: 'Contacts' }, { path: flown('sponsor-outreach'), label: 'Sponsors and in-kind' },
+    { path: '/wildfire/opportunities', label: 'Customers' }, { path: '/customers/support', label: 'Support' },
+  ] },
+  { id: 'legal', label: 'Legal', icon: Scale, members: [{ path: flown('space-legal'), label: 'Legal' }] },
+  { id: 'make', label: 'Make', icon: Wrench, members: [
+    { path: flown('station-designs'), label: 'Designs' }, { path: '/engineering/inventory', label: 'Parts' },
+    { path: flown('build-jobs'), label: 'Builds' }, { path: flown('machines'), label: 'Machines' },
+    { path: '/wildfire/deployments', label: 'Stations' }, { path: flown('monitoring'), label: 'Monitoring' },
+    { path: flown('field-tests'), label: 'Field tests' }, { path: flown('aircraft'), label: 'Aircraft' },
+    { path: flown('compliance'), label: 'Compliance' }, { path: '/engineering/projects', label: 'Engineering' },
+  ] },
+  { id: 'drive', label: 'Drive', icon: FolderOpen, members: [
+    { path: flown('files'), label: 'Files' }, { path: flown('templates-knowledge'), label: 'Templates and knowledge' },
+    { path: flown('search-history'), label: 'History and export' },
+  ] },
+];
+
+const navItems: NavItem[] = [...pinnedFlownItems, ...FLOWN_AREAS.flatMap((area) => flownAreaItems(area))];
+const navItemFor = (path: string) => navItems.find((item) => item.path === path);
+
+/** The apps this person can open, each pointing at its first page they can see. */
+export function allowedAppGroups(access: Record<string, number> | null, isVisible: (key: string) => boolean): AllowedAppGroup[] {
+  return APP_GROUPS.flatMap((group) => {
+    const members = group.members.filter((member) => {
+      const item = navItemFor(member.path);
+      return !!item && flownItemAllowed(item, access, isVisible);
+    });
+    return members.length ? [{ ...group, members, href: members[0].path }] : [];
+  });
+}
+
+export const appGroupForPath = (path: string) =>
+  APP_GROUPS.find((group) => group.members.some((member) => isFlownItemSelected(member.path, path))) ?? null;

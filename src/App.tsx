@@ -5,6 +5,7 @@ import { Sidebar } from './components/navigation/Sidebar';
 import { NavigationRail } from './components/navigation/NavigationRail';
 import { WorkspaceTopBar } from './components/navigation/WorkspaceTopBar';
 import { MobileTabBar } from './components/navigation/MobileTabBar';
+import { AppTabs } from './components/navigation/AppTabs';
 import { CalendarView } from './components/calendar/CalendarView';
 
 // Auth & Modals
@@ -160,6 +161,7 @@ const WorkspaceShell: React.FC = () => {
         {/* Workspace Body */}
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${railMode ? ' workspace-core-main' : ''}`}>
           <BackendStatusBanner />
+          {!isUnknownPath && <AppTabs routePath={routePath} />}
           <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-50">
           <Suspense fallback={<div className="flex-1 bg-slate-50 p-6"><TableSkeleton /></div>}>
           {isUnknownPath ? (

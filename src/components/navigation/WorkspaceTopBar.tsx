@@ -10,28 +10,24 @@ import { DictationButton } from './Dictation';
 import { GlobalSearch } from './GlobalSearch';
 import { QuickAddMenu, quickAddItemsFor } from './QuickAddMenu';
 import { allowedPages } from './pageIndex';
-import { appIcon } from './appIcons';
+import { allowedAppGroups } from './appGroups';
 
 const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => {
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
-  const pages = allowedPages(access, isVisible);
   return (
     <nav aria-label="Workspace apps" className="workspace-apps">
       <ul className="workspace-apps-grid">
-        {pages.map(({ path, label }) => {
-          const Icon = appIcon(path);
-          return (
-            <li key={path}>
-              <a href={path} aria-label={label} title={label} className="workspace-app" onClick={(event) => {
-                followWorkspaceLink(event, path);
-                if (event.defaultPrevented) onNavigate();
-              }}>
-                <Icon aria-hidden="true" strokeWidth={1.75} />
-              </a>
-            </li>
-          );
-        })}
+        {allowedAppGroups(access, isVisible).map(({ id, label, href, icon: Icon }) => (
+          <li key={id}>
+            <a href={href} aria-label={label} title={label} className="workspace-app" onClick={(event) => {
+              followWorkspaceLink(event, href);
+              if (event.defaultPrevented) onNavigate();
+            }}>
+              <Icon aria-hidden="true" strokeWidth={1.75} />
+            </a>
+          </li>
+        ))}
       </ul>
     </nav>
   );

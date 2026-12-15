@@ -746,7 +746,7 @@ html[data-theme='dark'] #root [class~='bg-brand-600'] {
   color: #ffffff;
 }
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
-html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
+html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .app-tabs a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {

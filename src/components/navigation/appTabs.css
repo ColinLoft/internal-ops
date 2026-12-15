@@ -1,0 +1,67 @@
+.app-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 24px;
+  border-bottom: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.app-tabs-title {
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.app-tabs ul {
+  display: flex;
+  min-width: 0;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.app-tabs ul::-webkit-scrollbar { display: none; }
+
+.app-tabs a {
+  display: block;
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  color: #475569;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.app-tabs a:hover { background: #f1f5f9; color: #0f172a; }
+
+.app-tabs a[aria-current='page'] {
+  background: rgb(var(--brand-600) / 0.1);
+  color: rgb(var(--brand-700));
+}
+
+html[data-theme='dark'] .app-tabs {
+  border-bottom-color: #202631;
+  background: #000000;
+  color: #f8fafc;
+}
+
+html[data-theme='dark'] .app-tabs a { color: #a1aab9; }
+html[data-theme='dark'] .app-tabs a:hover { background: #111827; color: #f8fafc; }
+
+html[data-theme='dark'] .app-tabs a[aria-current='page'] {
+  background: rgb(var(--brand-600) / 0.18);
+  color: rgb(var(--brand-200));
+}
+
+@media (max-width: 767px) {
+  .app-tabs { gap: 12px; padding: 8px 16px; }
+  .app-tabs-title { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tabs a { transition: none; }
+}
