@@ -3,51 +3,49 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 }
 
 .flown-home {
-  --home-gutter: clamp(20px, 3vw, 40px);
-  --home-radius: 12px;
+  --home-gutter: var(--shell-content-gutter, 32px);
+  --home-radius: 14px;
+  --home-section: 32px;
+  --home-card-line: #1a1f29;
   background-color: var(--shell-ground);
   color: var(--shell-ink);
 }
 
 .flown-home-frame {
-  max-width: 1280px;
+  max-width: 1520px;
   margin-inline: auto;
-  padding: var(--home-gutter);
+  padding: 24px var(--home-gutter) 48px;
 }
 
+/* Welcome */
 .flown-home-welcome {
-  position: relative;
-  isolation: isolate;
-  margin-bottom: 32px;
+  margin-bottom: 28px;
 }
 
 #root .flown-home-welcome h1 {
   font-size: clamp(1.625rem, 2.2vw, 2rem);
   font-weight: 700;
   line-height: 1.2;
-  letter-spacing: -0.03em;
-}
-
-.flown-home-welcome-line,
-.flown-home-welcome-copy {
-  max-width: 60ch;
-  color: var(--shell-muted);
+  letter-spacing: -0.025em;
 }
 
 .flown-home-welcome-line {
-  margin-top: 4px;
-  font-size: clamp(1.0625rem, 1.4vw, 1.25rem);
-  line-height: 1.35;
-  letter-spacing: -0.02em;
+  margin-top: 6px;
+  color: var(--shell-muted);
+  font-size: 1.125rem;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
 }
 
 .flown-home-welcome-copy {
-  margin-top: 10px;
+  max-width: 60ch;
+  margin-top: 8px;
+  color: #cbd2dd;
   font-size: 0.9375rem;
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
-
+/* Destination cards */
 .flown-home-shortcuts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -59,137 +57,163 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   isolation: isolate;
   display: flex;
   min-width: 0;
-  min-height: 172px;
+  min-height: 184px;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: space-between;
   overflow: hidden;
   padding: 22px;
-  border: 1px solid var(--shell-rule);
+  border: 1px solid var(--home-card-line);
   border-radius: var(--home-radius);
   background-color: var(--shell-panel);
   color: var(--shell-ink);
-  transition: border-color var(--motion-quick) ease, background-color var(--motion-quick) ease;
+  transition: border-color var(--motion-quick) ease, background-color var(--motion-quick) ease, transform var(--motion-quick) var(--motion-ease);
 }
 
+/* One quiet arc in the lower right, the same in every card. */
 .flown-home-shortcut::before {
   position: absolute;
   z-index: -1;
-  inset: 28% -70% -100% 28%;
-  border: 1px solid #21314c55;
-  border-radius: 60% 0 0;
-  background: #10203840;
+  right: -38%;
+  bottom: -62%;
+  width: 90%;
+  aspect-ratio: 1;
+  border: 1px solid rgb(148 163 184 / 0.07);
+  border-radius: 50%;
   content: '';
   pointer-events: none;
 }
 
-.flown-home-shortcut[data-home] {
-  border-color: #2c5596;
-  background-color: var(--shell-raised);
-}
-
 .flown-home-shortcut:hover,
 .flown-home-shortcut:focus-visible {
-  border-color: var(--shell-blue);
-  background-color: var(--shell-raised);
+  border-color: #2a3344;
+  background-color: #0e1118;
 }
 
-.flown-home-shortcut-icon,
-.flown-home-shortcut-arrow {
-  display: grid;
-  flex: none;
-  place-items: center;
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html:not([data-motion='reduced']) .flown-home-shortcut:hover {
+    transform: translateY(-1px);
+  }
+}
+
+.flown-home-shortcut[data-home] {
+  border-color: rgb(37 99 235 / 0.55);
+  background-color: #0b1120;
+}
+
+.flown-home-shortcut[data-home]:hover {
+  border-color: var(--shell-blue);
 }
 
 .flown-home-shortcut-icon {
-  width: 44px;
+  display: grid;
+  width: 48px;
   aspect-ratio: 1;
-  margin-bottom: 18px;
-  border-radius: 10px;
+  place-items: center;
+  border-radius: 12px;
   background-color: var(--shell-raised);
-  color: #d4e2fb;
+  color: var(--shell-ink);
 }
 
 .flown-home-shortcut[data-home] .flown-home-shortcut-icon {
-  background-color: #1a2f52;
-  color: #ffffff;
+  background-color: rgb(37 99 235 / 0.18);
+  color: #bcd3ff;
 }
 
 .flown-home-shortcut-icon svg {
-  width: 52%;
+  width: 22px;
   height: auto;
 }
 
 .flown-home-shortcut-title {
   margin-top: auto;
+  padding-top: 20px;
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.3;
-  letter-spacing: -0.01em;
 }
 
 .flown-home-shortcut-copy {
-  max-width: 26ch;
+  max-width: 28ch;
   margin-top: 6px;
-  margin-right: 36px;
-  color: #c2ccdc;
+  color: #c3cad6;
   font-size: 0.875rem;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 .flown-home-shortcut-arrow {
   position: absolute;
-  right: 18px;
-  bottom: 18px;
-  width: 28px;
+  top: 22px;
+  right: 22px;
+  display: grid;
+  width: 32px;
   aspect-ratio: 1;
+  place-items: center;
+  border: 1px solid var(--home-card-line);
   border-radius: 50%;
-  background-color: #ffffff0e;
+  color: var(--shell-muted);
+  transition: color var(--motion-quick) ease, border-color var(--motion-quick) ease, background-color var(--motion-quick) ease;
+}
+
+.flown-home-shortcut:hover .flown-home-shortcut-arrow {
+  border-color: transparent;
+  background-color: var(--shell-blue);
+  color: #ffffff;
 }
 
 .flown-home-shortcut-arrow svg {
-  width: 52%;
+  width: 16px;
   height: auto;
 }
 
+/* Operations banner */
 .flown-home-operations {
   display: grid;
-  min-height: 156px;
-  grid-template-columns: minmax(0, 40%) minmax(0, 1fr) minmax(0, 24%);
-  align-items: center;
+  min-height: 176px;
+  grid-template-columns: minmax(0, 44%) minmax(0, 1fr) minmax(220px, 26%);
+  align-items: stretch;
   overflow: hidden;
-  margin-top: 32px;
-  border: 1px solid var(--shell-rule);
+  margin-top: var(--home-section);
+  border: 1px solid var(--home-card-line);
   border-radius: var(--home-radius);
   background-color: var(--shell-panel);
 }
 
 .flown-home-operations-photo {
   position: relative;
-  align-self: stretch;
 }
 
 .flown-home-operations-photo img {
   position: absolute;
   width: 100%;
   height: 100%;
-  mask-image: linear-gradient(to right, #000 79%, transparent); /* taste-skill-ignore: fade the photo edge only. */
+  mask-image: linear-gradient(to right, #000 55%, rgb(0 0 0 / 0.6) 78%, transparent); /* taste-skill-ignore: fade the photo edge only. */
   object-fit: cover;
   object-position: center 55%;
 }
 
 .flown-home-operations-copy,
 .flown-home-motto {
-  margin-block: 14px;
-  padding: 6px 32px;
-  border-inline-start: 1px solid var(--shell-rule);
-  color: #c2ccdc;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 28px 36px;
+  color: #c3cad6;
   font-size: 0.875rem;
   line-height: 1.55;
 }
 
+.flown-home-motto::before {
+  position: absolute;
+  inset-block: 32px;
+  inset-inline-start: 0;
+  width: 1px;
+  background-color: var(--home-card-line);
+  content: '';
+}
+
 .flown-home-operations h2 {
-  margin-top: 8px;
+  margin-top: 10px;
   color: var(--shell-ink);
   font-size: 1.25rem;
   font-weight: 600;
@@ -197,21 +221,24 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 }
 
 .flown-home-operations h2 + p {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .flown-home-status {
   display: flex;
   align-items: center;
   gap: 8px;
+  font-size: 0.8125rem;
+  font-weight: 500;
 }
 
 .flown-home-status::before {
-  width: 0.59em;
+  width: 8px;
   aspect-ratio: 1;
   flex: none;
   border-radius: 50%;
   background: currentColor;
+  box-shadow: 0 0 0 3px rgb(64 215 162 / 0.15);
   content: '';
 }
 
@@ -219,42 +246,137 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   color: #40d7a2;
 }
 
+.flown-home-status[data-state='pending'] {
+  color: var(--shell-muted);
+}
+
 .flown-home-status[data-state='issue'] {
   color: #f0c071;
 }
 
-.flown-home-motto::before {
-  display: block;
-  width: min(38%, 90px);
-  height: 2px;
-  margin-bottom: 10px;
-  background: var(--shell-blue);
-  content: '';
+.flown-home-motto p {
+  color: var(--shell-ink);
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
 .flown-home-motto a {
-  display: inline-block;
-  margin-top: 5px;
-  color: var(--shell-muted);
+  align-self: flex-start;
+  margin-top: 10px;
+  color: #6b7586;
   font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.flown-home-motto a:hover {
+  color: var(--shell-muted);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 
-.flown-home-motto a:hover {
+/* Needs attention, with its counts and Customize on the heading line */
+.flown-home-attention {
+  margin-top: var(--home-section);
+}
+
+.flown-home-attention ~ * {
+  margin-top: 16px;
+}
+
+.flown-home-glance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 18px;
+}
+
+.flown-home-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--shell-muted);
+  font-size: 0.875rem;
+  transition: color var(--motion-quick) ease;
+}
+
+.flown-home-stat:hover {
   color: var(--shell-ink);
 }
 
-.flown-home-frame > .flown-home-glance {
-  margin-top: 48px;
+.flown-home-stat b {
+  color: var(--shell-ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.flown-home-glance ~ * {
-  margin-top: 24px;
+.flown-home-stat[data-alert]::before {
+  width: 6px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-color: #f87171;
+  content: '';
+}
+
+.flown-home-stat[data-alert] b {
+  color: #fca5a5;
+}
+
+.flown-home-customize {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 2px;
+  padding-inline: 10px;
+  border-radius: 8px;
+  color: var(--shell-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: background-color var(--motion-quick) ease, color var(--motion-quick) ease;
+}
+
+.flown-home-customize:hover,
+.flown-home-customize[aria-pressed='true'] {
+  background-color: var(--shell-raised);
+  color: var(--shell-ink);
+}
+
+.flown-home-customize svg {
+  width: 14px;
+  height: auto;
+}
+
+html[data-theme='dark'] #root .flown-home-attention,
+html[data-theme='dark'] #root .flown-home-frame article[class~='bg-white'] {
+  border-color: var(--home-card-line);
+  border-radius: var(--home-radius);
+}
+
+.flown-home-attention-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  padding: 18px 12px 16px 20px;
+}
+
+.flown-home-attention-head h2 {
+  color: var(--shell-ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.flown-home-attention-head p {
+  margin-top: 2px;
+  color: #b4bccb;
+  font-size: 0.875rem;
 }
 
 .flown-home-attention-list > li + li {
-  border-top: 1px solid var(--shell-rule);
+  border-top: 1px solid var(--home-card-line);
 }
 
 .flown-home-attention-row {
@@ -262,21 +384,21 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   grid-template-columns: 92px minmax(0, 1.3fr) minmax(0, 1.2fr) 128px;
   align-items: center;
   gap: 20px;
-  padding: 14px 20px;
+  padding: 12px 20px;
   transition: background-color var(--motion-quick) ease;
 }
 
 .flown-home-attention-list > li:first-child .flown-home-attention-row {
-  border-top: 1px solid var(--shell-rule);
+  border-top: 1px solid var(--home-card-line);
 }
 
 .flown-home-attention-list > li:last-child .flown-home-attention-row {
-  border-radius: 0 0 12px 12px;
+  border-radius: 0 0 var(--home-radius) var(--home-radius);
 }
 
 .flown-home-attention-row:hover,
 .flown-home-attention-row:focus-visible {
-  background-color: var(--shell-raised);
+  background-color: #0e1118;
 }
 
 .flown-home-attention-tone {
@@ -286,21 +408,24 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 
 .flown-home-attention-action {
   display: inline-flex;
+  height: 32px;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  justify-self: end;
+  padding-inline: 12px;
   border: 1px solid var(--shell-rule);
   border-radius: 8px;
   background-color: var(--shell-raised);
-  color: #9cc2ff;
-  justify-self: end;
+  color: #bcd3ff;
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
+  transition: background-color var(--motion-quick) ease, border-color var(--motion-quick) ease, color var(--motion-quick) ease;
 }
 
 .flown-home-attention-row:hover .flown-home-attention-action {
-  border-color: #2c5596;
+  border-color: transparent;
+  background-color: var(--shell-blue);
   color: #ffffff;
 }
 
@@ -309,26 +434,30 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px 20px;
-  padding: 16px 20px 20px;
-  border-top: 1px solid var(--shell-rule);
+  padding: 14px 20px;
+  border-top: 1px solid var(--home-card-line);
 }
 
 #needs-attention-title {
   scroll-margin-top: 20px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1100px) {
   .flown-home-shortcuts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .flown-home-shortcut {
+    min-height: 168px;
+  }
+
   .flown-home-operations {
-    grid-template-columns: minmax(0, 34%) minmax(0, 1fr) minmax(0, 28%);
+    grid-template-columns: minmax(0, 38%) minmax(0, 1fr) minmax(0, 30%);
   }
 
   .flown-home-operations-copy,
   .flown-home-motto {
-    padding-inline: 14px;
+    padding-inline: 24px;
   }
 
   .flown-home-attention-row {
@@ -344,53 +473,50 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 
   .flown-home-attention-action {
     justify-self: start;
-    margin-top: 4px;
+    margin-top: 6px;
   }
 }
 
 @media (max-width: 639px) {
   .flown-home {
-    --home-gutter: 16px;
+    --home-section: 24px;
   }
 
   .flown-home-frame {
-    padding-top: 28px;
+    padding-top: 20px;
   }
 
-  #root .flown-home-welcome h1,
-  .flown-home-welcome-line,
-  .flown-home-welcome-copy {
-    max-width: 100%;
+  .flown-home-shortcuts {
+    gap: 12px;
   }
-
 
   .flown-home-shortcut {
-    min-height: 140px;
-    padding: 14px;
+    min-height: 152px;
+    padding: 16px;
   }
 
   .flown-home-shortcut-icon {
-    width: 38px;
-    margin-bottom: 12px;
+    width: 40px;
+    border-radius: 10px;
   }
 
-  .flown-home-shortcut::before {
-    inset-inline-start: 45%;
+  .flown-home-shortcut-icon svg {
+    width: 20px;
   }
 
-  .flown-home-shortcut-copy {
-    margin-right: 0;
+  .flown-home-shortcut-title {
+    padding-top: 14px;
   }
 
   .flown-home-shortcut-arrow {
-    top: 12px;
-    right: 10px;
-    bottom: auto;
-    width: 27px;
+    top: 16px;
+    right: 16px;
+    width: 28px;
   }
 
   .flown-home-operations {
-    grid-template-columns: minmax(0, 32%) minmax(0, 1fr);
+    min-height: 0;
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
     grid-template-rows: auto auto;
   }
 
@@ -400,25 +526,24 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 
   .flown-home-operations-copy,
   .flown-home-motto {
-    margin: 0;
-    padding: 10px 12px;
-  }
-
-  .flown-home-motto {
-    border-top: 1px solid var(--shell-rule);
+    padding: 14px 16px;
   }
 
   .flown-home-motto::before {
-    display: none;
+    inset: 0 16px auto;
+    width: auto;
+    height: 1px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flown-home-shortcut {
+  .flown-home-shortcut,
+  .flown-home-shortcut-arrow,
+  .flown-home-attention-action {
     transition: none;
   }
 }
 
-html[data-motion='reduced'] .flown-home-shortcut {
+html[data-motion='reduced'] :is(.flown-home-shortcut, .flown-home-shortcut-arrow, .flown-home-attention-action) {
   transition: none;
 }

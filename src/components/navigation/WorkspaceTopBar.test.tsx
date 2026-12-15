@@ -52,7 +52,7 @@ describe('Workspace top bar', () => {
   });
 
   it('offers only the quick-add forms the person can open', async () => {
-    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Quick add"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('button.workspace-topbar-create')!.click());
     const items = [...host.querySelectorAll('[role="menuitem"]')].map((item) => item.querySelector('.workspace-menu-label')?.textContent);
     expect(items).toEqual(['New task', 'New event']);
     await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
@@ -61,7 +61,7 @@ describe('Workspace top bar', () => {
   });
 
   it('opens the calendar event form from quick add', async () => {
-    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Quick add"]')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('button.workspace-topbar-create')!.click());
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')][1].click());
     expect(setIsAddEventOpen).toHaveBeenCalledWith(true);
   });

@@ -3,14 +3,18 @@
   --shell-chrome: #000000;
   --shell-panel: #0b0d12;
   --shell-raised: #111827;
-  --shell-ink: #f5f7fc;
-  --shell-muted: #aab7cd;
+  --shell-ink: #f8fafc;
+  --shell-muted: #a1aab9;
   --shell-rule: #202631;
-  --shell-blue: #3184fb;
-  --shell-rail-width: 64px;
-  --shell-header-height: 44px;
-  --shell-rail-control: 40px;
+  --shell-rail-line: #171c25;
+  --shell-hover: #151b26;
+  --shell-blue: #2563eb;
+  --shell-blue-ink: #8fb4ff;
+  --shell-rail-width: 72px;
+  --shell-header-height: 56px;
+  --shell-rail-control: 44px;
   --shell-gap: 8px;
+  --shell-content-gutter: clamp(20px, 2.6vw, 36px);
 
   display: grid;
   grid-template-areas: 'rail top' 'rail main';
@@ -21,7 +25,7 @@
   background: var(--shell-ground);
 }
 
-/* The ground and the content panel are both true black; only the hairline and the rail's one-step-lighter surface separate them. */
+/* The ground and the content are both true black; only the rail is a raised surface. */
 html[data-theme='dark'] #root .workspace-core-shell.workspace-core-shell,
 html[data-theme='dark'] #root .workspace-core-main.workspace-core-main,
 html[data-theme='dark'] #root .workspace-core-main [data-workspace-content],
@@ -29,7 +33,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   background-color: var(--shell-ground);
 }
 
-/* The rail and the content float as two panels on the black ground. */
+/* The rail floats on the black ground; the content sits on it directly, with no frame. */
 .workspace-core-column {
   display: contents;
 }
@@ -37,8 +41,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 .workspace-core-main {
   grid-area: main;
   overflow: hidden;
-  border: 1px solid var(--shell-rule);
-  border-radius: 14px;
+  margin-top: calc(var(--shell-gap) * -1);
 }
 
 .workspace-icon-rail {
@@ -49,24 +52,30 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   flex-direction: column;
   align-items: center;
   min-height: 0;
-  padding-block: 0 12px;
-  border: 1px solid var(--shell-rule);
-  border-radius: 14px;
+  padding-block: 0 14px;
+  border: 1px solid var(--shell-rail-line);
+  border-radius: 16px;
   background: var(--shell-panel);
   color: var(--shell-muted);
 }
 
 .workspace-rail-brand {
   display: grid;
-  flex: 0 0 var(--shell-header-height);
+  flex: 0 0 auto;
   width: var(--shell-rail-control);
+  height: var(--shell-rail-control);
   place-items: center;
-  margin-bottom: 4px;
-  border-radius: 10px;
+  margin-block: 8px 20px;
+  border-radius: 12px;
+  transition: background-color var(--motion-quick) ease;
+}
+
+.workspace-rail-brand:hover {
+  background-color: var(--shell-hover);
 }
 
 .workspace-rail-brand img {
-  width: 26px;
+  width: 30px;
 }
 
 .workspace-rail-pages,
@@ -74,14 +83,21 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 
-
 .workspace-rail-utilities {
+  position: relative;
   margin-top: auto;
-  padding-top: 12px;
-  border-top: 1px solid var(--shell-rule);
+  padding-top: 16px;
+}
+
+.workspace-rail-utilities::before {
+  position: absolute;
+  inset: 0 6px auto;
+  height: 1px;
+  background-color: var(--shell-rail-line);
+  content: '';
 }
 
 .workspace-rail-control,
@@ -90,7 +106,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   display: grid;
   flex: none;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 12px;
   color: var(--shell-muted);
   transition: background-color var(--motion-quick) ease, color var(--motion-quick) ease;
 }
@@ -103,29 +119,36 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 .workspace-rail-control > svg,
 .workspace-topbar-control > svg {
   width: 20px;
-  height: auto;
+  height: 20px;
+}
+
+.workspace-rail-control > svg {
+  width: 22px;
+  height: 22px;
 }
 
 .workspace-rail-control:hover,
 .workspace-rail-control[aria-expanded='true'],
 .workspace-topbar-control:hover,
 .workspace-topbar-control[aria-expanded='true'] {
-  background-color: var(--shell-panel);
+  background-color: var(--shell-hover);
   color: var(--shell-ink);
 }
 
 .workspace-rail-control[aria-current='page'] {
-  background-color: var(--shell-raised);
-  color: var(--shell-ink);
+  background-color: rgb(37 99 235 / 0.16);
+  color: #ffffff;
 }
 
 .workspace-rail-control[aria-current='page']::before {
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: calc((var(--shell-rail-control) - var(--shell-rail-width)) / 2 + 1px);
+  top: 50%;
+  inset-inline-start: calc((var(--shell-rail-control) - var(--shell-rail-width)) / 2);
   width: 3px;
+  height: 22px;
   border-radius: 0 3px 3px 0;
   background-color: var(--shell-blue);
+  transform: translateY(-50%);
   content: '';
 }
 
@@ -136,12 +159,12 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 .workspace-rail-avatar {
   position: relative;
   display: grid;
-  width: 32px;
+  width: 34px;
   aspect-ratio: 1;
   place-items: center;
-  border: 1px solid #43546a;
+  border: 1px solid #2b3445;
   border-radius: 50%;
-  background-color: #1a2a40;
+  background-color: #172238;
   color: var(--shell-ink);
   font-size: 0.75rem;
   font-weight: 600;
@@ -156,13 +179,13 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 
 .workspace-rail-presence {
   position: absolute;
-  right: 2%;
-  bottom: 2%;
-  width: 24%;
+  right: -1px;
+  bottom: -1px;
+  width: 11px;
   aspect-ratio: 1;
   border: 2px solid var(--shell-panel);
   border-radius: 50%;
-  background-color: #2ac078;
+  background-color: #22c55e;
 }
 
 .workspace-rail-popover {
@@ -185,8 +208,9 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 460px) minmax(max-content, 1fr);
   align-items: center;
-  gap: 16px;
+  column-gap: 0;
   height: var(--shell-header-height);
+  padding-inline: var(--shell-content-gutter) calc(var(--shell-content-gutter) - 8px);
 }
 
 .workspace-topbar-search-slot {
@@ -214,8 +238,8 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 .workspace-search-input {
   display: block;
   width: 100%;
-  height: 36px;
-  padding-inline: 36px 128px;
+  height: 38px;
+  padding-inline: 38px 128px;
   border: 1px solid var(--shell-rule);
   border-radius: 999px;
   background-color: var(--shell-panel);
@@ -249,8 +273,8 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 .workspace-search-icon {
   position: absolute;
   top: 50%;
-  inset-inline-start: 13px;
-  width: 15px;
+  inset-inline-start: 14px;
+  width: 16px;
   height: auto;
   transform: translateY(-50%);
   pointer-events: none;
@@ -258,8 +282,8 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 
 .workspace-search-smart {
   position: absolute;
-  top: 4px;
-  inset-inline-end: 4px;
+  top: 5px;
+  inset-inline-end: 5px;
   display: inline-flex;
   height: 28px;
   align-items: center;
@@ -365,12 +389,13 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   display: flex;
   justify-self: end;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+  margin-inline-start: 16px;
 }
 
 .workspace-topbar-control {
-  width: 36px;
-  height: 36px;
+  width: 38px;
+  height: 38px;
   border-radius: 10px;
 }
 
@@ -378,36 +403,66 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   opacity: 0.5;
 }
 
-.workspace-topbar-control > svg {
-  width: 18px;
+.workspace-topbar-create {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 6px;
+  padding-inline: 10px 14px;
+  border-radius: 10px;
+  background-color: var(--shell-blue);
+  color: #ffffff;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: background-color var(--motion-quick) ease;
+}
+
+.workspace-topbar-create:hover,
+.workspace-topbar-create[aria-expanded='true'] {
+  background-color: #1d4ed8;
+}
+
+.workspace-topbar-create > svg {
+  width: 16px;
+  height: 16px;
 }
 
 .workspace-topbar-badge {
   position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  min-width: 15px;
-  padding-inline: 3px;
+  top: 5px;
+  right: 4px;
+  min-width: 16px;
+  height: 16px;
+  padding-inline: 4px;
+  border: 2px solid var(--shell-ground);
   border-radius: 999px;
-  background: #1558c5;
-  color: white;
+  background: var(--shell-blue);
+  color: #ffffff;
   font-size: 0.625rem;
-  font-weight: 600;
-  line-height: 15px;
+  font-weight: 700;
+  line-height: 12px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-sizing: content-box;
+  transform: translate(25%, -25%);
+}
+
+.workspace-topbar-divider {
+  width: 1px;
+  height: 20px;
+  margin-inline: 4px;
+  background-color: var(--shell-rule);
 }
 
 .workspace-topbar-ai {
-  margin-inline-start: 6px;
-  border: 1px solid var(--shell-rule);
-  background-color: var(--shell-panel);
-  color: #68a7ff;
+  color: var(--shell-blue-ink);
 }
 
 .workspace-topbar-ai:hover,
 .workspace-topbar-ai[aria-expanded='true'] {
-  background-color: var(--shell-raised);
-  color: #9ac5ff;
+  background-color: rgb(37 99 235 / 0.16);
+  color: #c7d9ff;
 }
 
 .workspace-menu {
@@ -652,8 +707,8 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   }
 
   .workspace-core-main {
-    border-width: 1px 0 0;
-    border-radius: 0;
+    margin-top: 0;
+    border-top: 1px solid var(--shell-rule);
   }
 
   .workspace-icon-rail {
@@ -723,8 +778,16 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
     display: none;
   }
 
-  .workspace-topbar-ai {
-    margin-inline-start: 2px;
+  .workspace-topbar-divider {
+    display: none;
+  }
+
+  .workspace-topbar-create {
+    width: 38px;
+    justify-content: center;
+    margin-inline-end: 2px;
+    padding: 0;
+    font-size: 0;
   }
 
   .workspace-search-input {
@@ -757,6 +820,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 @media (prefers-reduced-motion: reduce) {
   .workspace-rail-control,
   .workspace-topbar-control,
+  .workspace-topbar-create,
   .workspace-search-input,
   .workspace-search-smart,
   .workspace-search-hit,
@@ -775,7 +839,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   50% { opacity: 0.35; }
 }
 
-html[data-motion='reduced'] :is(.workspace-rail-control, .workspace-topbar-control, .workspace-search-input, .workspace-search-smart, .workspace-search-hit, .workspace-menu-item) {
+html[data-motion='reduced'] :is(.workspace-rail-control, .workspace-topbar-control, .workspace-topbar-create, .workspace-search-input, .workspace-search-smart, .workspace-search-hit, .workspace-menu-item) {
   transition: none;
 }
 

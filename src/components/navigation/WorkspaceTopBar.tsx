@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Bell, LayoutGrid, Plus, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Bell, Grip, Plus, Sparkles, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
@@ -105,8 +105,8 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
         <GlobalSearch variant="topbar" className="workspace-topbar-search" />
       </div>
       <div ref={actionsRef} className="workspace-topbar-actions">
-        <button ref={triggers.quickadd} type="button" title="Quick add" aria-label="Quick add" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-control" onClick={() => toggle('quickadd')}>
-          <Plus aria-hidden="true" strokeWidth={1.75} />
+        <button ref={triggers.quickadd} type="button" title="Create something new" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-create" onClick={() => toggle('quickadd')}>
+          <Plus aria-hidden="true" strokeWidth={2.25} />New
         </button>
         {open === 'quickadd' && (
           <div className="workspace-topbar-panel">
@@ -120,9 +120,10 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
         </button>
         {open === 'notifications' && <div className="workspace-topbar-panel"><NotificationCenter onClose={() => closeTo('notifications')} /></div>}
         <button ref={triggers.apps} type="button" title="Workspace apps" aria-label="Workspace apps" aria-expanded={open === 'apps'} className="workspace-topbar-control" onClick={() => toggle('apps')}>
-          <LayoutGrid aria-hidden="true" strokeWidth={1.75} />
+          <Grip aria-hidden="true" strokeWidth={1.75} />
         </button>
         {open === 'apps' && <div className="workspace-topbar-panel"><WorkspaceApps onNavigate={() => setOpen(null)} /></div>}
+        <span className="workspace-topbar-divider" aria-hidden="true" />
         <button ref={triggers.assistant} type="button" title="Assistant" aria-label="Assistant" aria-haspopup="dialog" aria-expanded={open === 'assistant'} className="workspace-topbar-control workspace-topbar-ai" onClick={() => toggle('assistant')}>
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
         </button>

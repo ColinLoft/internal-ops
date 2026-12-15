@@ -299,20 +299,18 @@ export const HomePage: React.FC = () => {
           </div>
         </section>
 
-        <section aria-label="At a glance" className="flown-home-glance flex flex-wrap items-center gap-x-1 gap-y-1 text-sm text-slate-600">
-          {loading ? <Skeleton className="h-4 w-56" /> : shownGlance.map((stat, index) => <React.Fragment key={stat.one}>
-            {index > 0 && <span aria-hidden className="text-slate-400">·</span>}
-            <button type="button" onClick={stat.go} className="min-h-11 px-1 text-left hover:text-slate-900 sm:min-h-0"><span className={`font-semibold tabular-nums ${stat.alert ? 'text-rose-600' : 'text-slate-900'}`}>{stat.value}</span> {stat.value === 1 ? stat.one : stat.many}</button>
-          </React.Fragment>)}
-          {ticketCountError && <span className="px-1 text-xs text-slate-500">{ticketCountError}</span>}
-          <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="ml-auto inline-flex min-h-11 items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 sm:min-h-0"><Settings2 className="h-3.5 w-3.5" />{editing ? 'Done' : 'Customize'}</button>
-        </section>
-
         <section aria-labelledby="needs-attention-title" className="flown-home-attention rounded-xl border border-slate-200 bg-white">
-          <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-5 pb-3 pt-5">
+          <header className="flown-home-attention-head">
             <div className="min-w-0">
-              <h2 id="needs-attention-title" tabIndex={-1} className="text-lg font-semibold tracking-tight text-slate-900 sm:text-xl">Needs attention</h2>
-              <p className="mt-1 text-sm text-slate-600">{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+              <h2 id="needs-attention-title" tabIndex={-1}>Needs attention</h2>
+              <p>{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+            </div>
+            <div aria-label="At a glance" role="group" className="flown-home-glance">
+              {loading ? <Skeleton className="h-4 w-56" /> : shownGlance.map((stat) => (
+                <button key={stat.one} type="button" onClick={stat.go} className="flown-home-stat" data-alert={stat.alert || undefined}><b>{stat.value}</b> {stat.value === 1 ? stat.one : stat.many}</button>
+              ))}
+              {ticketCountError && <span className="text-xs text-slate-500">{ticketCountError}</span>}
+              <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="flown-home-customize"><Settings2 aria-hidden="true" />{editing ? 'Done' : 'Customize'}</button>
             </div>
           </header>
           {loading ? <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-12 w-full" />)}</div> : attentionItems.length ? (
