@@ -31,7 +31,7 @@ export const AuthScreen: React.FC = () => {
     <main className="auth-screen">
       <div className="auth-content">
         <div className="auth-stack">
-          <img src="/flown-logo-dark.png" alt="Flown" width="615" height="145" className="auth-logo" />
+          <img src="/flown-logo-official.png" alt="Flown" width="796" height="286" className="auth-logo" />
           <div className="auth-form">
             <h1>Sign in to Flown</h1>
             <p className="auth-intro">Sign in with your staff account.</p>

@@ -47,10 +47,14 @@
   padding-block: 32px 5vh;
 }
 
+/* The official logo is used unaltered; its navy wordmark needs a light plate to read on the dark page. */
 .auth-logo {
   display: block;
-  width: 156px;
+  width: 188px;
   height: auto;
+  border-radius: 14px;
+  background-color: #f8fafc;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
 .auth-form {
@@ -263,7 +267,8 @@
   }
 
   .auth-logo {
-    width: 136px;
+    width: 164px;
+    border-radius: 12px;
   }
 
   .auth-form {
