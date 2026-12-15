@@ -37,7 +37,7 @@
   padding: 24px max(20px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
 }
 
-/* Logo, card and help form one centred column. */
+/* Card and help text sit in one centred column. */
 .auth-stack {
   display: flex;
   flex-direction: column;
@@ -45,16 +45,6 @@
   justify-content: center;
   gap: 28px;
   padding-block: 32px 5vh;
-}
-
-/* The official logo is used unaltered; its navy wordmark needs a light plate to read on the dark page. */
-.auth-logo {
-  display: block;
-  width: 188px;
-  height: auto;
-  border-radius: var(--radius-control);
-  background-color: #f8fafc;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
 .auth-form {
@@ -264,11 +254,6 @@
     justify-content: flex-start;
     gap: 24px;
     padding-block: 9vh 32px;
-  }
-
-  .auth-logo {
-    width: 164px;
-    border-radius: var(--radius-control);
   }
 
   .auth-form {
