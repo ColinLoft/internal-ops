@@ -7,7 +7,7 @@ import { userFacingError } from '../../lib/userFacingError';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { CustomSelect } from '../common/CustomSelect';
 import { useConfirm } from '../common/useConfirm';
-import { navigate } from '../../lib/navigate';
+import { consumeNewParam, navigate } from '../../lib/navigate';
 import { SupportPage } from '../support/SupportPage';
 import { ContractSuite } from './ContractSuite';
 import { CustomerWorkspace, type CrmOrg, type CrmContact, type CrmInteraction, type CrmDeal } from './CustomerWorkspace';
@@ -35,6 +35,13 @@ export const CustomerPage: React.FC = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const { confirm, dialog: confirmation } = useConfirm();
+
+  useEffect(() => {
+    const openRequested = () => { if (consumeNewParam(/^\/customers\/organizations\/?$/) === 'contact') setDialog({ kind: 'contact' }); };
+    openRequested();
+    window.addEventListener('popstate', openRequested);
+    return () => window.removeEventListener('popstate', openRequested);
+  }, []);
 
   useEffect(() => {
     const sync = () => {

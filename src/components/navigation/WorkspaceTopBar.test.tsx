@@ -4,7 +4,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceTopBar } from './WorkspaceTopBar';
 
-vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ unreadNotificationCount: 3 }) }));
+const setIsAddEventOpen = vi.hoisted(() => vi.fn());
+vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ unreadNotificationCount: 3, setIsAddEventOpen }) }));
+vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
+vi.mock('../assistant/AssistantPage', () => ({ AssistantConversation: () => <p>Assistant conversation</p> }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 2, finance: 0 }) }));
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key !== 'requests' }) }));
 vi.mock('./GlobalSearch', () => ({ GlobalSearch: () => <input aria-label="Search Flown" /> }));
@@ -46,5 +49,32 @@ describe('Workspace top bar', () => {
     await act(async () => launcher.querySelector<HTMLAnchorElement>('a[href="/programs/tasks"]')!.click());
     expect(location.pathname).toBe('/programs/tasks');
     expect(host.querySelector('nav[aria-label="Workspace apps"]')).toBeNull();
+  });
+
+  it('offers only the quick-add forms the person can open', async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Quick add"]')!.click());
+    const items = [...host.querySelectorAll('[role="menuitem"]')].map((item) => item.querySelector('.workspace-menu-label')?.textContent);
+    expect(items).toEqual(['New task', 'New event']);
+    await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
+    expect(`${location.pathname}${location.search}`).toBe('/programs/tasks?newTask=');
+    expect(host.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it('opens the calendar event form from quick add', async () => {
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Quick add"]')!.click());
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')][1].click());
+    expect(setIsAddEventOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('keeps the Assistant conversation when the panel is closed and reopened', async () => {
+    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Assistant"]')!;
+    await act(async () => trigger.click());
+    const panel = host.querySelector<HTMLElement>('section[aria-label="Assistant"]')!;
+    expect(panel.hidden).toBe(false);
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(panel.hidden).toBe(true);
+    expect(document.activeElement).toBe(trigger);
+    await act(async () => trigger.click());
+    expect(host.querySelector('section[aria-label="Assistant"]')).toBe(panel);
   });
 });

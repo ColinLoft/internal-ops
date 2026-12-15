@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, LayoutGrid, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Bell, LayoutGrid, Plus, Sparkles, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { NotificationCenter } from '../notifications/NotificationCenter';
+import { AssistantConversation } from '../assistant/AssistantPage';
+import { DictationButton } from './Dictation';
 import { GlobalSearch } from './GlobalSearch';
+import { QuickAddMenu, quickAddItemsFor } from './QuickAddMenu';
 import { allowedPages } from './pageIndex';
 
 const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => {
@@ -40,13 +43,33 @@ const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => 
   );
 };
 
+type Menu = 'quickadd' | 'notifications' | 'apps' | 'assistant';
+
 export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) => {
-  const { unreadNotificationCount } = useWorkspace();
-  const [open, setOpen] = useState<'notifications' | 'apps' | null>(null);
+  const { unreadNotificationCount, setIsAddEventOpen } = useWorkspace();
+  const access = useAllAppAccess();
+  const { isVisible } = useModuleVisibility();
+  const quickAddItems = quickAddItemsFor(new Set(allowedPages(access, isVisible).map((page) => page.path)));
+  const [open, setOpen] = useState<Menu | null>(null);
+  const [assistantStarted, setAssistantStarted] = useState(false);
   const actionsRef = useRef<HTMLDivElement>(null);
-  const notificationsRef = useRef<HTMLButtonElement>(null);
-  const appsRef = useRef<HTMLButtonElement>(null);
-  const closeNotifications = () => { setOpen(null); notificationsRef.current?.focus(); };
+  const triggers = {
+    quickadd: useRef<HTMLButtonElement>(null),
+    notifications: useRef<HTMLButtonElement>(null),
+    apps: useRef<HTMLButtonElement>(null),
+    assistant: useRef<HTMLButtonElement>(null),
+  };
+  const searchRef = useRef<HTMLDivElement>(null);
+  const toggle = (menu: Menu) => {
+    if (menu === 'assistant' && /^\/assistant\/?$/.test(routePath)) {
+      document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message the Flown assistant"]')?.focus();
+      setOpen(null);
+      return;
+    }
+    if (menu === 'assistant') setAssistantStarted(true);
+    setOpen(open === menu ? null : menu);
+  };
+  const closeTo = (menu: Menu) => { setOpen(null); triggers[menu].current?.focus(); };
 
   useEffect(() => {
     if (!open) return;
@@ -59,7 +82,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
       close();
-      (open === 'notifications' ? notificationsRef : appsRef).current?.focus();
+      triggers[open].current?.focus();
     };
     window.addEventListener('popstate', close);
     window.addEventListener('pointerdown', onPointerDown);
@@ -72,27 +95,51 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
   }, [open]);
 
   const count = unreadNotificationCount ?? 0;
+  const onAssistantPage = /^\/assistant\/?$/.test(routePath);
   return (
     <header className="workspace-topbar" aria-label="Workspace tools">
       <a href="/home" aria-label="Flown home" onClick={(event) => followWorkspaceLink(event, '/home')} className="workspace-topbar-brand">
         <img src="/brand-icon.png" alt="" />
       </a>
-      <GlobalSearch variant="topbar" className="workspace-topbar-search" />
+      <div ref={searchRef} className="workspace-topbar-search-slot">
+        <GlobalSearch variant="topbar" className="workspace-topbar-search" />
+      </div>
       <div ref={actionsRef} className="workspace-topbar-actions">
-        <button ref={notificationsRef} type="button" data-onboarding-target="notifications-button" title="Notifications" aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'} aria-expanded={open === 'notifications'} aria-haspopup="dialog" className="workspace-topbar-control" onClick={() => setOpen(open === 'notifications' ? null : 'notifications')}>
+        <button ref={triggers.quickadd} type="button" title="Quick add" aria-label="Quick add" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-control" onClick={() => toggle('quickadd')}>
+          <Plus aria-hidden="true" strokeWidth={1.75} />
+        </button>
+        {open === 'quickadd' && (
+          <div className="workspace-topbar-panel">
+            <QuickAddMenu items={quickAddItems} onAddEvent={() => setIsAddEventOpen(true)} onDone={() => setOpen(null)} />
+          </div>
+        )}
+        <DictationButton fallbackTarget={() => searchRef.current?.querySelector('input') ?? null} />
+        <button ref={triggers.notifications} type="button" data-onboarding-target="notifications-button" title="Notifications" aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'} aria-expanded={open === 'notifications'} aria-haspopup="dialog" className="workspace-topbar-control" onClick={() => toggle('notifications')}>
           <Bell aria-hidden="true" strokeWidth={1.75} />
           {count > 0 && <span className="workspace-topbar-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
         </button>
-        {open === 'notifications' && <div className="workspace-topbar-panel"><NotificationCenter onClose={closeNotifications} /></div>}
-        <button ref={appsRef} type="button" title="Workspace apps" aria-label="Workspace apps" aria-expanded={open === 'apps'} className="workspace-topbar-control" onClick={() => setOpen(open === 'apps' ? null : 'apps')}>
+        {open === 'notifications' && <div className="workspace-topbar-panel"><NotificationCenter onClose={() => closeTo('notifications')} /></div>}
+        <button ref={triggers.apps} type="button" title="Workspace apps" aria-label="Workspace apps" aria-expanded={open === 'apps'} className="workspace-topbar-control" onClick={() => toggle('apps')}>
           <LayoutGrid aria-hidden="true" strokeWidth={1.75} />
         </button>
         {open === 'apps' && <div className="workspace-topbar-panel"><WorkspaceApps onNavigate={() => setOpen(null)} /></div>}
-        <div className="workspace-topbar-assistant">
-          <a href="/assistant" title="Assistant" aria-label="Open Assistant" aria-current={/^\/assistant\/?$/.test(routePath) ? 'page' : undefined} className="workspace-topbar-control" onClick={(event) => followWorkspaceLink(event, '/assistant')}>
-            <Sparkles aria-hidden="true" strokeWidth={1.75} />
-          </a>
-        </div>
+        <button ref={triggers.assistant} type="button" title="Assistant" aria-label="Assistant" aria-haspopup="dialog" aria-expanded={open === 'assistant'} className="workspace-topbar-control workspace-topbar-ai" onClick={() => toggle('assistant')}>
+          <Sparkles aria-hidden="true" strokeWidth={1.75} />
+        </button>
+        {assistantStarted && !onAssistantPage && (
+          <section role="dialog" aria-label="Assistant" hidden={open !== 'assistant'} className="workspace-assistant-panel">
+            <header className="workspace-assistant-head">
+              <h2>Assistant</h2>
+              <a href="/assistant" className="workspace-assistant-full" onClick={(event) => { followWorkspaceLink(event, '/assistant'); setOpen(null); }}>
+                Open full page <ArrowUpRight aria-hidden="true" strokeWidth={1.75} />
+              </a>
+              <button type="button" aria-label="Close Assistant" className="workspace-topbar-control" onClick={() => closeTo('assistant')}>
+                <X aria-hidden="true" strokeWidth={1.75} />
+              </button>
+            </header>
+            <AssistantConversation compact autoFocus={open === 'assistant'} />
+          </section>
+        )}
       </div>
     </header>
   );

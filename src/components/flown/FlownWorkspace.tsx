@@ -5,6 +5,7 @@ import { userFacingError } from '../../lib/userFacingError';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
 import { FIELD_DEFAULTS, FLOWN_AREAS, FLOWN_MODULES, allStatuses, flownModuleByKey, statusesFor, type FlownModule } from './registry';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
+import { consumeNewParam } from '../../lib/navigate';
 import { LibraryTools } from './LibraryTools';
 
 type RecordRow = {
@@ -136,6 +137,15 @@ export const FlownWorkspace: React.FC<{ moduleKey?: string | null }> = ({ module
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (!module) return;
+    const page = new RegExp(`^/engineering/flown/${module.key}/?$`);
+    const openRequested = () => { if (consumeNewParam(page)) setDialog({ module }); };
+    openRequested();
+    window.addEventListener('popstate', openRequested);
+    return () => window.removeEventListener('popstate', openRequested);
+  }, [module]);
 
   useEffect(() => {
     if (!selectedId) {

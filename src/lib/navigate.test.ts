@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { navigate } from './navigate';
+import { consumeNewParam, navigate } from './navigate';
 
 afterEach(() => { vi.restoreAllMocks(); history.replaceState({}, '', '/'); });
 describe('workspace navigation', () => {
@@ -29,4 +29,13 @@ describe('workspace navigation', () => {
     navigate('/customers/organizations?company=two#activity');
     expect(location.hash).toBe('#activity');
   });
+
+  it('hands a quick-add request only to the page it was meant for, once', () => {
+    history.replaceState({}, '', '/company/grants?new=1&view=all');
+    expect(consumeNewParam(/^\/customers\/organizations\/?$/)).toBeNull();
+    expect(consumeNewParam(/^\/company\/grants\/?$/)).toBe('1');
+    expect(`${location.pathname}${location.search}`).toBe('/company/grants?view=all');
+    expect(consumeNewParam(/^\/company\/grants\/?$/)).toBeNull();
+  });
 });
+

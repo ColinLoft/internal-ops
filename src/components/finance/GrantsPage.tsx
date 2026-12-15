@@ -3,6 +3,7 @@ import { CustomSelect } from "../common/CustomSelect";
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Download, Plus, Search, Upload, Settings2, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { consumeNewParam } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
 import { field } from '../work/EntityPanels';
 import { GrantImport } from './GrantImport';
@@ -45,6 +46,12 @@ export const GrantsPage: React.FC = () => {
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const openRequested = () => { if (consumeNewParam(/^\/company\/grants\/?$/)) setCreating(true); };
+    openRequested();
+    window.addEventListener('popstate', openRequested);
+    return () => window.removeEventListener('popstate', openRequested);
+  }, []);
 
   const shown = useMemo(() => grants.filter((grant) => (view === 'all' || grantView(grant.stage) === view) && (stage === 'all' || grant.stage === stage) && `${grant.name} ${grant.funder_name || ''} ${grant.next_action || ''}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => (nextGrantDate(a) || '9999').localeCompare(nextGrantDate(b) || '9999') || a.name.localeCompare(b.name)), [grants, stage, query, view]);

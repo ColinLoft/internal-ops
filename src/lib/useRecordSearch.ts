@@ -21,7 +21,29 @@ const sources: Source[] = [
   { type: 'Flown record', table: 'flown_records', column: 'title', detail: 'status', path: '/engineering/flown', extra: 'module_key', pathFor: (row) => `/engineering/flown/${encodeURIComponent(row.module_key || '')}?record=${encodeURIComponent(row.id)}` },
 ];
 
+export const recordTypes = sources.map((source) => source.type);
+
 // Row-level security limits each table to what the signed-in user may read.
+export async function searchRecords(term: string, options: { types?: string[]; limit?: number } = {}): Promise<RecordHit[]> {
+  const pattern = `%${term.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const chosen = options.types?.length ? sources.filter((source) => options.types!.includes(source.type)) : sources;
+  const results = await Promise.all(chosen.map(async (s) => {
+    let request = supabase.from(s.table).select(`id,${s.column},${s.detail}${s.extra ? `,${s.extra}` : ''}`).ilike(s.column, pattern);
+    if (s.live) request = request.is('deleted_at', null);
+    const { data, error } = await request.limit(options.limit ?? 3);
+    if (error || !data) return [];
+    return (data as unknown as Record<string, string>[]).map((row) => ({
+      id: `${s.table}-${row.id}`,
+      recordId: String(row.id),
+      type: s.type,
+      title: String(row[s.column] ?? ''),
+      detail: String(row[s.detail] ?? ''),
+      path: s.pathFor ? s.pathFor(row) : s.path,
+    }));
+  }));
+  return results.flat();
+}
+
 export function useRecordSearch(query: string): RecordHit[] {
   const [hits, setHits] = useState<RecordHit[]>([]);
   useEffect(() => {
@@ -29,22 +51,8 @@ export function useRecordSearch(query: string): RecordHit[] {
     if (term.length < 2) { setHits([]); return; }
     let cancelled = false;
     const timer = setTimeout(async () => {
-      const pattern = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-      const results = await Promise.all(sources.map(async (s) => {
-        let request = supabase.from(s.table).select(`id,${s.column},${s.detail}${s.extra ? `,${s.extra}` : ''}`).ilike(s.column, pattern);
-        if (s.live) request = request.is('deleted_at', null);
-        const { data, error } = await request.limit(3);
-        if (error || !data) return [];
-        return (data as unknown as Record<string, string>[]).map((row) => ({
-          id: `${s.table}-${row.id}`,
-          recordId: String(row.id),
-          type: s.type,
-          title: String(row[s.column] ?? ''),
-          detail: String(row[s.detail] ?? ''),
-          path: s.pathFor ? s.pathFor(row) : s.path,
-        }));
-      }));
-      if (!cancelled) setHits(results.flat());
+      const results = await searchRecords(term);
+      if (!cancelled) setHits(results);
     }, 250);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [query]);

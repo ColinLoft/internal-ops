@@ -141,7 +141,7 @@ const WorkspaceShell: React.FC = () => {
   const isNotificationsPath = /^\/notifications\/?$/.test(routePath);
 
   return (
-    <div className={`flex h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50${railMode ? ' workspace-core-shell' : ''}`}>
+    <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${railMode ? 'workspace-core-shell' : 'flex'}`}>
       {railMode ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
       {!railMode && isNavOpen && (
         <button
@@ -153,10 +153,10 @@ const WorkspaceShell: React.FC = () => {
       )}
 
       {/* 2. Main Workspace Layout */}
-      <div className={`${railMode ? '' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] md:mb-0'} flex min-w-0 flex-1 flex-col overflow-hidden`}>
+      <div className={railMode ? 'workspace-core-column' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0'}>
         {railMode && <WorkspaceTopBar routePath={routePath} />}
         {/* Workspace Body */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50">
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${railMode ? ' workspace-core-main' : ''}`}>
           <BackendStatusBanner />
           <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-50">
           <Suspense fallback={<div className="flex-1 bg-slate-50 p-6"><TableSkeleton /></div>}>
