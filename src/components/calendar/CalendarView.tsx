@@ -203,7 +203,6 @@ export const CalendarView: React.FC = () => {
                       <span className="flown-cal-dot" />
                       {!evt.isAllDay && <span className="flown-cal-chip-time">{shortTime(evt.startTime)}</span>}
                       <span className="flown-cal-chip-title">{evt.title}</span>
-
                     </button>
                   );
                 })}
