@@ -1,7 +1,7 @@
 .notification-popover {
-  width: min(25rem, calc(100vw - 24px));
+  width: min(22rem, calc(100vw - 24px));
   border: 1px solid var(--shell-rule, #202631);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-box);
   background: var(--shell-panel, #0b0d12);
   color: var(--shell-ink, #f8fafc);
   box-shadow: 0 14px 36px #0009;
@@ -13,12 +13,12 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 4px;
-  padding: 10px 12px 10px 16px;
+  padding: 4px 4px 4px 12px;
   border-bottom: 1px solid var(--shell-rule, #202631);
 }
 
 .notification-popover-header h2 {
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 650;
 }
 
@@ -31,8 +31,7 @@
   font-size: 0.75rem;
 }
 
-.notification-popover-mark,
-.notification-popover-close {
+.notification-popover :is(.notification-popover-mark, .notification-popover-close, .notification-popover-read) {
   display: grid;
   min-height: 44px;
   place-items: center;
@@ -50,20 +49,21 @@
   opacity: 0.5;
 }
 
-.notification-popover-close {
+.notification-popover-close,
+.notification-popover-read {
   width: 44px;
   color: var(--shell-muted, #a1aab9);
 }
 
 .notification-popover-feed {
-  max-height: min(27rem, max(5rem, calc(100dvh - 13rem)));
+  max-height: min(20rem, max(5rem, calc(100dvh - 12rem)));
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 4px 8px 8px;
+  padding: 2px 6px 6px;
 }
 
 .notification-popover-feed h3 {
-  margin: 8px 8px 4px;
+  margin: 8px 6px 3px;
   font-weight: 600;
 }
 
@@ -73,27 +73,37 @@
 }
 
 .notification-popover-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
   border-radius: var(--radius-box);
-}
-
-.notification-popover-item[data-unread='true'] {
-  background: var(--shell-raised, #111827);
 }
 
 .notification-popover-row {
   display: grid;
-  width: 100%;
-  grid-template-columns: 18px minmax(0, 1fr) 8px;
+  grid-column: 1 / -1;
+  grid-row: 1;
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: start;
-  gap: 10px;
-  padding: 10px 8px;
-  border-radius: var(--radius-box);
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: inherit;
   text-align: left;
   overflow-wrap: anywhere;
 }
 
+.notification-popover-item[data-unread='true'] .notification-popover-row {
+  padding-inline-end: 46px;
+}
+
+.notification-popover-read {
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+}
+
 .notification-popover-row:hover,
-.notification-popover-actions button:hover,
+.notification-popover-read:hover,
 .notification-popover-mark:enabled:hover,
 .notification-popover-close:hover,
 .notification-popover footer a:hover {
@@ -106,21 +116,24 @@
 }
 
 .notification-popover-type {
+  position: relative;
   margin-top: 2px;
   color: var(--shell-muted, #a1aab9);
 }
 
 .notification-popover-dot {
-  width: 8px;
-  height: 8px;
-  margin-top: 6px;
+  position: absolute;
+  inset: -2px -2px auto auto;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--shell-panel, #0b0d12);
   border-radius: 50%;
   background: rgb(var(--brand-400));
 }
 
 .notification-popover-copy {
   display: grid;
-  gap: 3px;
+  gap: 1px;
 }
 
 .notification-popover-title {
@@ -133,17 +146,16 @@
 }
 
 .notification-popover-description {
-  display: -webkit-box;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .notification-popover-empty {
   display: grid;
   justify-items: center;
   gap: 6px;
-  padding: 24px 12px;
+  padding: 18px 12px;
   text-align: center;
 }
 
@@ -161,31 +173,8 @@
   min-height: 44px;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 12px;
   color: rgb(var(--brand-300));
   font-size: 0.8125rem;
   font-weight: 600;
-}
-
-.notification-popover-actions {
-  display: flex;
-  gap: 4px;
-  margin-top: -6px;
-  padding: 0 8px 8px 36px;
-}
-
-.notification-popover-actions button {
-  min-height: 32px;
-  padding-inline: 10px;
-  border: 1px solid var(--shell-rule, #202631);
-  border-radius: var(--radius-control);
-  color: var(--shell-ink, #f8fafc);
-  font-size: 0.75rem;
-  font-weight: 600;
-  transition: background-color var(--motion-quick, 120ms) ease;
-}
-
-.notification-popover-actions button + button {
-  border-color: transparent;
-  color: var(--shell-muted, #a1aab9);
 }

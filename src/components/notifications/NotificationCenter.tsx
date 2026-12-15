@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { ArrowRight, Bell, X } from 'lucide-react';
+import { ArrowRight, Bell, Check, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import type { NotificationItem } from '../../types';
 import { notificationFeed } from './notificationFeed';
@@ -18,33 +18,29 @@ const typeLabels: Record<NotificationItem['type'], string> = {
   task: 'Task',
 };
 
-const actionLabels: Partial<Record<NotificationItem['type'], string>> = {
-  message: 'Reply',
-  mention: 'Reply',
-  calendar: 'View event',
-  task: 'Open task',
-};
-
 export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const { notifications, unreadNotificationCount, markAllNotificationsRead, markNotificationRead } = useWorkspace();
   const openNotification = useOpenNotification();
   const groups = notificationFeed(notifications);
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => { closeRef.current?.focus(); }, []);
+  useEffect(() => { dialogRef.current?.focus(); }, []);
 
   return (
-    <div role="dialog" aria-label="Notifications" className="notification-popover">
+    <div ref={dialogRef} role="dialog" aria-label="Notifications" tabIndex={-1} className="notification-popover">
       <header className="notification-popover-header">
         <div>
           <h2>Notifications</h2>
-          <p aria-live="polite">{unreadNotificationCount ? `${unreadNotificationCount} unread` : 'No unread notifications'}</p>
+          <p aria-live="polite">{unreadNotificationCount ? `${unreadNotificationCount} unread` : 'All read'}</p>
         </div>
-        <button type="button" className="notification-popover-mark" disabled={!unreadNotificationCount} onClick={markAllNotificationsRead}>
+        <button type="button" className="notification-popover-mark" disabled={!unreadNotificationCount} onClick={() => {
+          dialogRef.current?.focus();
+          markAllNotificationsRead();
+        }}>
           Mark all as read
         </button>
-        <button ref={closeRef} type="button" className="notification-popover-close" onClick={onClose} aria-label="Close notifications">
-          <X size={18} aria-hidden="true" />
+        <button type="button" className="notification-popover-close" onClick={onClose} aria-label="Close notifications">
+          <X size={16} aria-hidden="true" />
         </button>
       </header>
 
@@ -55,12 +51,16 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
             <ul>
               {entries.map(({ item, date, timestamp, fullTimestamp }) => {
                 const Icon = notificationIcon(item.type);
-                const action = actionLabels[item.type];
-                const open = () => { openNotification(item); onClose(); };
                 return (
                   <li key={item.id} className="notification-popover-item" data-unread={!item.isRead}>
-                    <button type="button" className="notification-popover-row" onClick={open}>
-                      <Icon className="notification-popover-type" size={18} aria-hidden="true" />
+                    <button type="button" className="notification-popover-row" onClick={() => {
+                      openNotification(item);
+                      onClose();
+                    }}>
+                      <span className="notification-popover-type" aria-hidden="true">
+                        <Icon size={16} />
+                        {!item.isRead && <span className="notification-popover-dot" />}
+                      </span>
                       <span className="notification-popover-copy">
                         <span className="notification-popover-title">{item.title}</span>
                         {item.description && <span className="notification-popover-description">{item.description}</span>}
@@ -73,13 +73,21 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
                           </>}
                         </span>
                       </span>
-                      {!item.isRead && <span className="notification-popover-dot" aria-hidden="true" />}
                     </button>
-                    {(action || !item.isRead) && (
-                      <div className="notification-popover-actions">
-                        {action && <button type="button" onClick={open}>{action}</button>}
-                        {!item.isRead && <button type="button" onClick={() => markNotificationRead(item.id)}>Mark as read</button>}
-                      </div>
+                    {!item.isRead && (
+                      <button
+                        type="button"
+                        className="notification-popover-read"
+                        aria-label={`Mark as read: ${item.title}`}
+                        title="Mark as read"
+                        onClick={(event) => {
+                          const row = event.currentTarget.previousElementSibling;
+                          if (row instanceof HTMLButtonElement) row.focus();
+                          markNotificationRead(item.id);
+                        }}
+                      >
+                        <Check size={16} aria-hidden="true" />
+                      </button>
                     )}
                   </li>
                 );
