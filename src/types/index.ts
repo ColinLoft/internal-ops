@@ -107,7 +107,7 @@ export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   desktopNotifications: false,
 };
 
-export type CalendarScope = 'team' | 'personal';
+export type CalendarScope = 'team' | 'personal' | 'invited';
 
 export type EventCategory = 'standup' | 'fundraiser' | 'community' | 'board' | 'personal';
 
@@ -119,7 +119,7 @@ export interface CalendarEvent {
   startTime: string; // HH:mm
   endTime: string; // HH:mm
   isAllDay?: boolean;
-  scope: CalendarScope; // 'team' (shared with everyone) vs 'personal'
+  scope: CalendarScope; // 'team' (shared with everyone), 'personal', or 'invited' (only the attendees, such as a meeting)
   category: EventCategory;
   location?: string;
   attendees?: string[]; // user IDs

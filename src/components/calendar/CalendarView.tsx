@@ -23,8 +23,10 @@ const toLocalDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 
 
 const EVERYONE_COLOR = '#2563EB';
 const PERSONAL_COLOR = '#8B5CF6';
+const MEETING_COLOR = '#0EA5E9';
 const eventGroup = (evt: CalendarEntry) => evt.taskId ? { key: 'task', label: 'Task due', color: EVERYONE_COLOR } : evt.scope === 'personal'
   ? { key: 'personal', label: 'Only me', color: PERSONAL_COLOR }
+  : evt.scope === 'invited' ? { key: 'meeting', label: 'Meeting', color: MEETING_COLOR }
   : { key: 'everyone', label: 'Everyone', color: EVERYONE_COLOR };
 
 export const CalendarView: React.FC = () => {
@@ -529,7 +531,7 @@ export const CalendarView: React.FC = () => {
                   {evt.location && <div className="flex items-center gap-2"><MapPin className="h-4 w-4 text-brand-600" />{evt.location}</div>}
                   {evt.isCall && <div className="flex items-center gap-2"><Video className="h-4 w-4 text-brand-600" />Scheduled as a call</div>}
                   {evt.recurrenceId && <div className="flex items-center gap-2"><Repeat className="h-4 w-4 text-brand-600" />Part of a recurring series</div>}
-                  <div className="flex items-center gap-2"><Users className="h-4 w-4 text-brand-600" />{evt.scope === 'personal' ? 'Only you' : 'Shared with everyone'}</div>
+                  <div className="flex items-center gap-2"><Users className="h-4 w-4 text-brand-600" />{evt.scope === 'personal' ? 'Only you' : evt.scope === 'invited' ? 'Invited people only' : 'Shared with everyone'}</div>
                   {creator && <div className="text-slate-500">Created by {creator.name}</div>}
                 </dl>
                 {evt.description && <p className="whitespace-pre-wrap rounded-2xl bg-slate-50 p-3 text-xs text-slate-700">{evt.description}</p>}

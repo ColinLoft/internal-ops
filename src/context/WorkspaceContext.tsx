@@ -80,7 +80,7 @@ interface WorkspaceContextType {
   setActiveTab: (tab: WorkspaceTab) => void;
   setSearchQuery: (query: string) => void;
   
-  createCalendarEvent: (event: Omit<CalendarEvent, 'id' | 'createdBy'>, recurrence?: { days: number[]; count: number }) => Promise<void>;
+  createCalendarEvent: (event: Omit<CalendarEvent, 'id' | 'createdBy'>, recurrence?: { days: number[]; count: number }) => Promise<CalendarEvent[]>;
   deleteCalendarEvent: (id: string) => void;
   
   markNotificationRead: (id: string) => void;
@@ -330,7 +330,7 @@ const loadSupabaseCalendarEvents = async (): Promise<CalendarEvent[]> => {
     date: row.date,
     startTime: String(row.start_time || '').slice(0, 5),
     endTime: String(row.end_time || '').slice(0, 5),
-    scope: row.scope === 'personal' ? 'personal' : 'team',
+    scope: row.scope === 'personal' || row.scope === 'invited' ? row.scope : 'team',
     category: row.category || 'community',
     location: row.location || undefined,
     color: row.color || undefined,
@@ -1247,7 +1247,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     const teamIds = event.scope === 'team' ? event.teamIds || [] : [];
     const attendees = event.scope === 'team'
       ? [...new Set([currentUser.id, ...users.filter((user) => !teamIds.length || teamIds.includes(user.department)).map((user) => user.id)])]
-      : [currentUser.id];
+      : event.scope === 'invited' ? [...new Set([currentUser.id, ...(event.attendees || [])])] : [currentUser.id];
     const dates = [event.date];
     if (recurrence && recurrence.count > 1 && recurrence.days.length) {
       const [y, m, d] = event.date.split('-').map(Number);
@@ -1293,12 +1293,13 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     sounds.playNotification();
     void recordSystemActivity({
       eventType: 'calendar_event_created',
-      summary: event.scope === 'team' ? `Scheduled a shared calendar event: ${event.title}.` : 'Added a personal calendar event.',
+      summary: event.scope === 'team' ? `Scheduled a shared calendar event: ${event.title}.` : event.scope === 'invited' ? 'Scheduled a meeting.' : 'Added a personal calendar event.',
       targetType: 'calendar_event',
       targetId: event.scope === 'team' ? created[0].id : undefined,
       targetName: event.scope === 'team' ? event.title : undefined,
       metadata: { date: event.date, scope: event.scope, occurrences: created.length },
     });
+    return created;
   };
 
   const deleteCalendarEvent = async (id: string) => {
