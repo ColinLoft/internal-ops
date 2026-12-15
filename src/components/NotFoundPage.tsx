@@ -17,7 +17,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({ onGoHome }) => (
         <button type="button" onClick={() => window.history.back()} className="inline-flex items-center justify-center gap-2 rounded-full bg-white/10 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/15">
           <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Go back
         </button>
-        <button type="button" onClick={onGoHome} className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700">
+        <button type="button" onClick={onGoHome} className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700">
           Go to Home <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>

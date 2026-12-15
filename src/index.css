@@ -2,11 +2,17 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --radius-tag: 6px;
+  --radius-control: 10px;
+  --radius-surface: 14px;
+}
+
 [data-workspace-content] {
   --workspace-page-padding: 24px;
   --workspace-panel-padding: 20px;
-  --workspace-radius-panel: 12px;
-  --workspace-radius-control: 8px;
+  --workspace-radius-panel: var(--radius-surface);
+  --workspace-radius-control: var(--radius-control);
   --workspace-control-height: 40px;
 }
 
@@ -24,11 +30,7 @@
   padding: var(--workspace-panel-padding);
 }
 
-[data-workspace-content] :where(.rounded-lg, .rounded-xl, .rounded-2xl) {
-  border-radius: var(--workspace-radius-panel);
-}
-
-[data-workspace-content] :where(button, input:not([type='checkbox']):not([type='radio']), textarea, select):not(.rounded-full) {
+[data-workspace-content] :where(button, input:not([type='checkbox']):not([type='radio']), textarea, select):not(.rounded-full, .rounded-xl, .rounded-2xl, .rounded-3xl, .rounded-none) {
   border-radius: var(--workspace-radius-control);
 }
 
@@ -102,7 +104,7 @@
   width: max-content;
   max-width: calc(100vw - 32px);
   padding: 14px 20px;
-  border-radius: 12px;
+  border-radius: var(--radius-surface);
   background: #1c1c1c;
   color: #ffffff;
   font-size: 13px;
@@ -484,8 +486,6 @@ html[data-theme='dark'] #root [class*='hover:bg-brand-50']:hover {
 }
 
 /* Density and consistency pass: one card radius, quieter shadows, readable secondary text. */
-#root .rounded-2xl { border-radius: 0.875rem; }
-#root .rounded-3xl { border-radius: 1rem; }
 #root .shadow-md,
 #root .shadow-lg { box-shadow: 0 1px 2px rgb(15 23 42 / 0.06); }
 #root table { font-variant-numeric: tabular-nums; }
@@ -695,7 +695,7 @@ html[data-theme='dark'] #root .rail-section-label {
   place-items: center;
   flex-shrink: 0;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background-color: #0d1220;
   border: 1px solid rgb(140 170 255 / 0.25);
   color: #ffffff;
@@ -739,7 +739,7 @@ html[data-theme='dark'] #root [class~='bg-brand-600'] {
   color: #ffffff;
 }
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
-html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a) { color: var(--link); }
+html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-control, .workspace-topbar-control, .workspace-apps a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a, .flown-email-empty a) { color: var(--link); }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {

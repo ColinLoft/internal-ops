@@ -552,7 +552,7 @@ function EmptyState({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg bg-[#181818] px-4 py-5 text-sm text-[#b4b4b4]">{children}</p>;
 }
 function FilterButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" onClick={onClick} aria-pressed={active} className={`rounded-full px-3 py-1.5 ${active ? 'bg-[#2a2a2a] text-white' : 'text-[#b4b4b4] hover:bg-[#222]'}`}>{children}</button>;
+  return <button type="button" onClick={onClick} aria-pressed={active} className={`rounded-lg px-3 py-1.5 ${active ? 'bg-[#2a2a2a] text-white' : 'text-[#b4b4b4] hover:bg-[#222]'}`}>{children}</button>;
 }
 function Status({ level }: { level: ReturnType<typeof stockLevel> }) {
   const names = { unknown: 'Uncounted', out: 'Out of stock', low: 'Reorder', in_stock: 'In stock' };
@@ -578,7 +578,7 @@ function FormField({ name, label: title, type = 'text', required = false, min, m
 function DialogShell({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-label={title} className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl bg-[#181818] p-5">
-      <header className="mb-4 flex items-center justify-between gap-3"><h2 className="text-base font-medium">{title}</h2><button type="button" className="rounded-full p-2 text-[#b4b4b4] hover:bg-[#2a2a2a]" onClick={onClose} aria-label="Close"><X size={17} /></button></header>
+      <header className="mb-4 flex items-center justify-between gap-3"><h2 className="text-base font-medium">{title}</h2><button type="button" className="rounded-lg p-2 text-[#b4b4b4] hover:bg-[#2a2a2a]" onClick={onClose} aria-label="Close"><X size={17} /></button></header>
       {children}
     </section>
   </div>;

@@ -4,7 +4,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 
 .flown-home {
   --home-gutter: var(--shell-content-gutter, 32px);
-  --home-radius: 14px;
+  --home-radius: var(--radius-surface);
   --home-section: 32px;
   --home-card-line: #1a1f29;
   background-color: var(--shell-ground);
@@ -109,7 +109,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   width: 48px;
   aspect-ratio: 1;
   place-items: center;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background-color: var(--shell-raised);
   color: var(--shell-ink);
 }
@@ -149,7 +149,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   aspect-ratio: 1;
   place-items: center;
   border: 1px solid var(--home-card-line);
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   color: var(--shell-muted);
   transition: color var(--motion-quick) ease, border-color var(--motion-quick) ease, background-color var(--motion-quick) ease;
 }
@@ -329,7 +329,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
   gap: 6px;
   margin-inline-start: 2px;
   padding-inline: 10px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   color: var(--shell-muted);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -414,7 +414,7 @@ html[data-theme='dark'] #root .flown-home-frame article[class~='bg-white'] {
   justify-self: end;
   padding-inline: 12px;
   border: 1px solid var(--shell-rule);
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   background-color: var(--shell-raised);
   color: #bcd3ff;
   font-size: 0.8125rem;
@@ -497,7 +497,7 @@ html[data-theme='dark'] #root .flown-home-frame article[class~='bg-white'] {
 
   .flown-home-shortcut-icon {
     width: 40px;
-    border-radius: 10px;
+    border-radius: var(--radius-control);
   }
 
   .flown-home-shortcut-icon svg {

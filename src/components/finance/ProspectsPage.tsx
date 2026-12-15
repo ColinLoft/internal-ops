@@ -62,7 +62,7 @@ export const ProspectsPage: React.FC = () => {
         {loading ? <TableSkeleton /> : shown.length ? (
           <div className="space-y-3">{shown.map((row) => (
             <button type="button" key={row.id} onClick={() => setOpen(row)} className={`${card} grid w-full gap-3 text-left hover:border-brand-400 sm:grid-cols-[minmax(0,1fr)_auto]`}>
-              <div><div className="flex items-start gap-3"><h3 className="text-sm font-bold text-slate-900">{row.name}</h3>{row.fit_score != null && <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-bold ${scoreTone(row.fit_score)}`}>{row.fit_score}% fit</span>}</div>
+              <div><div className="flex items-start gap-3"><h3 className="text-sm font-bold text-slate-900">{row.name}</h3>{row.fit_score != null && <span className={`shrink-0 rounded px-2 py-0.5 text-xs font-bold ${scoreTone(row.fit_score)}`}>{row.fit_score}% fit</span>}</div>
               <p className="text-xs text-slate-500">{row.funder_name || 'Unknown funder'}</p>
               <p className="mt-2 text-xs capitalize text-slate-500">{row.status}{row.owner_id ? ` · ${users.find((user) => user.id === row.owner_id)?.name || 'Unassigned'}` : ''}</p></div>
               <div className="sm:text-right"><p className="text-sm font-medium tabular-nums text-slate-700">{row.amount_min != null || row.amount_max != null ? row.amount_min != null && row.amount_max != null ? `${money(row.amount_min)} – ${money(row.amount_max)}` : row.amount_max != null ? `Up to ${money(row.amount_max)}` : `From ${money(row.amount_min)}` : 'Amount not listed'}</p>
@@ -83,7 +83,7 @@ export const ProspectsPage: React.FC = () => {
 const DeadlineChip: React.FC<{ date: string | null }> = ({ date }) => {
   const days = daysFromNow(date);
   if (days == null || days < 0 || days >= 14) return null;
-  return <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${days < 3 ? 'bg-rose-50 text-rose-700' : 'bg-brand-50 text-brand-700'}`}>{days === 0 ? 'Due today' : `${days} ${days === 1 ? 'day' : 'days'} left`}</span>;
+  return <span className={`mt-1 inline-flex rounded px-2 py-0.5 text-[11px] font-semibold tabular-nums ${days < 3 ? 'bg-rose-50 text-rose-700' : 'bg-brand-50 text-brand-700'}`}>{days === 0 ? 'Due today' : `${days} ${days === 1 ? 'day' : 'days'} left`}</span>;
 };
 
 const ProspectModal: React.FC<{ prospect: Prospect | null; userId: string; users: { id: string; name: string }[]; onClose: () => void; onSaved: () => void; onConvert: (row: Prospect) => Promise<void> }> = ({ prospect, userId, users, onClose, onSaved, onConvert }) => {
@@ -201,7 +201,7 @@ const ResearchModal: React.FC<{ userId: string; onClose: () => void; onAdded: ()
           <p className="mt-4 text-xs text-slate-500">{items.length} opportunities found. Open each result to verify and edit the details before saving.</p>
           <ul className="mt-2 divide-y divide-slate-100">{items.map((item, index) => (
             <li key={`${item.name}-${index}`} className="flex flex-wrap items-start gap-3 py-3">
-              <span className={`mt-0.5 rounded-full px-2 py-0.5 text-xs font-bold ${scoreTone(item.fit_score)}`}>{item.fit_score}% fit</span>
+              <span className={`mt-0.5 rounded px-2 py-0.5 text-xs font-bold ${scoreTone(item.fit_score)}`}>{item.fit_score}% fit</span>
               <div className="min-w-0 flex-1"><h3 className="text-sm font-semibold text-slate-900">{item.name}</h3>
                 <p className="text-xs text-slate-500">{item.funder_name || 'Funder not confirmed'} · {item.amount_min != null || item.amount_max != null ? `${money(item.amount_min)} – ${money(item.amount_max)}` : 'Award amount not listed'} · {item.deadline || 'Deadline not confirmed'}</p>
                 <p className="mt-1 line-clamp-2 text-xs text-slate-600">{item.why_fit}</p>
@@ -259,7 +259,7 @@ const ReviewSuggestion: React.FC<{ suggestion: Suggestion; grantType: string; us
         <div className="mb-4 flex items-start justify-between gap-4"><div><h3 className="text-lg font-bold text-slate-900">Review opportunity</h3><p className="mt-1 text-xs text-slate-500">Check and edit the researched details before adding this lead.</p></div><button type="button" aria-label="Close review" onClick={onClose}><X className="h-4 w-4" /></button></div>
         {error && <p role="alert" className="mb-3 rounded-lg bg-rose-50 p-2 text-xs text-rose-700">{userFacingError(error)}</p>}
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-xl bg-slate-50 p-3">
-          <span className={`rounded-full px-2 py-1 text-xs font-bold ${scoreTone(suggestion.fit_score)}`}>{suggestion.fit_score}% fit</span>
+          <span className={`rounded px-2 py-1 text-xs font-bold ${scoreTone(suggestion.fit_score)}`}>{suggestion.fit_score}% fit</span>
           <p className="min-w-0 flex-1 text-sm text-slate-700">{suggestion.why_fit}</p>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

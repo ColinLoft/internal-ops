@@ -90,7 +90,7 @@ export const AddEventModal: React.FC = () => {
               <p className="text-xs text-slate-500 font-medium">Just for you, or shared with teams</p>
             </div>
           </div>
-          <button onClick={close} aria-label="Close" className="p-2.5 -m-1.5 md:p-1 md:m-0 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors">
+          <button onClick={close} aria-label="Close" className="p-2.5 -m-1.5 md:p-1 md:m-0 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/60 transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>

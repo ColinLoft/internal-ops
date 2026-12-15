@@ -192,7 +192,7 @@ const PostDialog: React.FC<{
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
       <div className="max-h-[90vh] w-full max-w-lg space-y-3 overflow-y-auto rounded-2xl bg-white p-5 shadow-xl">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold text-slate-900">{post ? 'Post' : 'New post'} {post && <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${statusStyle[post.status]}`}>{label(post.status)}</span>}</h2>
+          <h2 className="text-sm font-bold text-slate-900">{post ? 'Post' : 'New post'} {post && <span className={`ml-2 rounded px-2 py-0.5 text-xs ${statusStyle[post.status]}`}>{label(post.status)}</span>}</h2>
           <button type="button" aria-label="Close" onClick={onClose}><X className="h-4 w-4 text-slate-400" /></button>
         </div>
         {post && <p className="text-xs text-slate-400">By {authorName}{post.reviewed_by ? ` · reviewed by ${reviewerName}` : ''}</p>}

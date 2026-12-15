@@ -72,7 +72,7 @@ export const ProjectList: React.FC<{ discipline: Discipline | 'all' }> = ({ disc
               const overdue = project.target_date && project.target_date < today() && !['completed', 'archived'].includes(project.status);
               return (
                 <button key={project.id} type="button" onClick={() => navigate(`/engineering/${project.discipline}/${project.id}`)} className="rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:border-brand-400">
-                  <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">{project.name}</h3><span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${statusTone[project.status]}`}>{PROJECT_STATUS[project.status]}</span></div>
+                  <div className="flex items-start justify-between gap-2"><h3 className="text-sm font-bold text-slate-900">{project.name}</h3><span className={`shrink-0 rounded px-2 py-0.5 text-xs font-semibold ${statusTone[project.status]}`}>{PROJECT_STATUS[project.status]}</span></div>
                   <p className="mt-1 line-clamp-2 min-h-8 text-xs text-slate-500">{project.description || 'No description yet.'}</p>
                   {discipline === 'all' && <p className="mt-2 text-xs text-slate-700">{disciplineOf(project.discipline).label}</p>}
                   <div className="mt-3"><div className="mb-1 flex justify-between text-xs text-slate-500"><span>{taskError ? 'Task progress unknown' : `${done}/${total} tasks done`}</span><span>{taskError || !total ? 'Not measured' : `${pct}%`}</span></div>{!taskError && <div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} /></div>}</div>

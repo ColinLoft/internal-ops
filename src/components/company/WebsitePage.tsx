@@ -161,7 +161,7 @@ export const WebsitePage: React.FC = () => {
                   <h2 className="text-base font-semibold text-white">Public website analytics</h2>
                   <p className="mt-1 text-sm text-slate-400">{settings.public_site_url || 'Add your public website URL in Website setup.'}</p>
                 </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-800 px-2.5 py-1 text-xs text-slate-300">
+                <span className="inline-flex items-center gap-1.5 rounded bg-slate-800 px-2.5 py-1 text-xs text-slate-300">
                   <span className={`h-1.5 w-1.5 rounded-full ${settings.analytics_provider === 'not_connected' ? 'bg-amber-400' : 'bg-emerald-400'}`} />
                   {settings.analytics_provider === 'not_connected' ? 'Not connected' : settings.analytics_dashboard_url ? 'Dashboard linked' : 'Provider selected'}
                 </span>

@@ -118,7 +118,7 @@ const ReviewTeam: React.FC<{ team: Reviewer[]; isAdmin: boolean; users: ReturnTy
             <div key={item.id} className="rounded-xl bg-slate-50 p-3">
               <p className="text-xs font-bold text-slate-700">{item.label}</p>
               <div className="mt-2 flex flex-wrap gap-1.5">
-                {members.map((member) => <span key={member.user_id} className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-1 text-xs text-slate-700 ring-1 ring-slate-200">{users.find((user) => user.id === member.user_id)?.name || 'Unknown'}{isAdmin && <button type="button" aria-label="Remove reviewer" onClick={() => void remove(member)}><X className="h-3 w-3 text-slate-400" /></button>}</span>)}
+                {members.map((member) => <span key={member.user_id} className="inline-flex items-center gap-1 rounded bg-white px-2 py-1 text-xs text-slate-700 ring-1 ring-slate-200">{users.find((user) => user.id === member.user_id)?.name || 'Unknown'}{isAdmin && <button type="button" aria-label="Remove reviewer" onClick={() => void remove(member)}><X className="h-3 w-3 text-slate-400" /></button>}</span>)}
                 {!members.length && <span className="text-xs text-slate-400">No reviewers yet. Admins can vote.</span>}
               </div>
               {isAdmin && (adding === item.id ? (

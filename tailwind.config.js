@@ -29,6 +29,16 @@ export default {
           600: '#2d3a58',
         },
       },
+      // Three radii for the whole app: tags, controls (buttons, inputs, menu items), surfaces (cards, panels, dialogs).
+      borderRadius: {
+        sm: 'var(--radius-tag)',
+        DEFAULT: 'var(--radius-tag)',
+        md: 'var(--radius-control)',
+        lg: 'var(--radius-control)',
+        xl: 'var(--radius-surface)',
+        '2xl': 'var(--radius-surface)',
+        '3xl': 'var(--radius-surface)',
+      },
       boxShadow: {
         'subtle': '0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05)',
         'elevated': '0 4px 20px -2px rgba(15, 23, 42, 0.08)',

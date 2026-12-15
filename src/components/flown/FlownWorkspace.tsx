@@ -427,7 +427,7 @@ function ModuleIndex({ onOpen, onQuickAdd }: { onOpen: (key: string) => void; on
           <div className="flex items-center gap-2">{module.key === 'parts-inventory'
             ? <button type="button" className={buttonClass} onClick={() => onOpen(module.key)}><ArrowUpRight size={14} />Open inventory</button>
             : <button type="button" className={buttonClass} onClick={() => onQuickAdd(module)}><Plus size={14} />Quick add</button>}
-            <button type="button" className="rounded-full p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900" aria-label={`Open ${module.title}`} onClick={() => onOpen(module.key)}><ArrowUpRight size={16} /></button></div>
+            <button type="button" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900" aria-label={`Open ${module.title}`} onClick={() => onOpen(module.key)}><ArrowUpRight size={16} /></button></div>
         </li>)}</ul>
       </section>;
     })}
@@ -442,7 +442,7 @@ function RecordDialog({ state, profiles, saving, onClose, onSubmit }: {
   if (!config) return null;
   return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
     <section role="dialog" aria-modal="true" aria-label={state.record ? 'Edit record' : 'Quick add record'} className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-5 shadow-lg">
-      <header className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-base font-medium">{state.record ? 'Edit record' : 'Quick add'}</h2><p className="mt-1 text-sm text-slate-500">{state.module.title}</p></div><button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-2 text-slate-600 hover:bg-slate-100"><X size={17} /></button></header>
+      <header className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-base font-medium">{state.record ? 'Edit record' : 'Quick add'}</h2><p className="mt-1 text-sm text-slate-500">{state.module.title}</p></div><button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-600 hover:bg-slate-100"><X size={17} /></button></header>
       <form className="space-y-3" onSubmit={onSubmit}>
         <label className="block"><span className={labelClass}>Record type</span><select name="record_type" className={fieldClass} value={type} onChange={(event) => setType(event.target.value)} disabled={!!state.record}>{state.module.records.map((record) => <option key={record.key} value={record.key}>{record.label}</option>)}</select></label>
         <FormField name="title" label="Title" required defaultValue={state.record?.title ?? ''} />

@@ -48,5 +48,5 @@ const provenance = {
 
 /** Distinguishes manually completed, rule-automated and AI-assisted items. */
 export const ProvenanceBadge: React.FC<{ kind: keyof typeof provenance }> = ({ kind }) => (
-  <span className={`inline-flex items-center rounded-full px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${provenance[kind].style}`}>{provenance[kind].label}</span>
+  <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${provenance[kind].style}`}>{provenance[kind].label}</span>
 );

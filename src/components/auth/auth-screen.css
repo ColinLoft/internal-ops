@@ -7,7 +7,7 @@
   --auth-blue-hover: #3b7af7;
   --auth-ink: #f8fafc;
   --auth-muted: #a1aab9;
-  --auth-radius: 10px;
+  --auth-radius: var(--radius-control);
   --auth-ease: 0.16s ease;
 
   position: relative;
@@ -52,7 +52,7 @@
   display: block;
   width: 188px;
   height: auto;
-  border-radius: 14px;
+  border-radius: var(--radius-control);
   background-color: #f8fafc;
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
 }
@@ -62,7 +62,7 @@
   max-width: 460px;
   padding: 36px;
   border: 1px solid var(--auth-line);
-  border-radius: 16px;
+  border-radius: var(--radius-surface);
   background: var(--auth-card);
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
 }
@@ -268,12 +268,12 @@
 
   .auth-logo {
     width: 164px;
-    border-radius: 12px;
+    border-radius: var(--radius-control);
   }
 
   .auth-form {
     padding: 28px 22px;
-    border-radius: 14px;
+    border-radius: var(--radius-surface);
   }
 
   .auth-field input,

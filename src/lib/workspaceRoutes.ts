@@ -31,6 +31,7 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
   if (path === '/wildfire' || path === '/wildfire/overview') return '/wildfire/opportunities';
   if (path === '/wildfire/requests') return `/customers/support${search}`;
   if (path === '/messages' || path === '/channels') return `/chat${search}`;
+  if (path === '/inbox') return '/email';
   return null;
 };
 export type WorkspaceTab = 'home' | 'assistant' | 'chat' | 'calendar' | 'admin' | 'customers' | 'company' | 'engineering' | 'settings' | 'insights' | 'programs' | 'wildfire' | 'systems';
@@ -48,4 +49,4 @@ export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
 }
 
 // Pages that use the slim icon rail instead of the full sidebar.
-export const isRailPath = (pathname: string) => /^\/?(|home|assistant|chat|calendar|notifications)\/?$/.test(pathname);
+export const isRailPath = (pathname: string) => /^\/?(|home|assistant|chat|email|calendar|notifications)\/?$/.test(pathname);

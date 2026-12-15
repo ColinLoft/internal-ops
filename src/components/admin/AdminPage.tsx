@@ -322,7 +322,7 @@ export const AdminPage: React.FC = () => {
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-800">
                   <Clock3 className="h-4 w-4 text-brand-600" />
                   System activity
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
+                  <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
                     {systemActivityLogs.length}{systemActivityLogs.length === 500 ? '+' : ''}
                   </span>
                 </div>
@@ -479,7 +479,7 @@ const ActivityRow: React.FC<{ entry: SystemActivityLog }> = ({ entry }) => {
     <article className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
+          <span className="shrink-0 rounded bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700">
             {activityLabel(entry.event_type)}
           </span>
           <span className="text-xs font-semibold text-slate-700">{entry.actor_name}</span>
