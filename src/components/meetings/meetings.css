@@ -71,5 +71,5 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-meetings {
 }
 
 #root .flown-meetings-empty a:hover {
-  background-color: #1d4ed8;
+  background-color: rgb(var(--brand-700));
 }

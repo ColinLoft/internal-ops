@@ -62,7 +62,7 @@
   --motion-enter: 180ms;
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --accent: 86 149 250;
-  --link: #78abff;
+  --link: rgb(var(--brand-300));
   --brand-50: 239 246 255;
   --brand-100: 224 238 255;
   --brand-200: 191 219 254;
@@ -606,7 +606,7 @@ html[data-motion='reduced'] *::after {
   scroll-behavior: auto !important;
 }
 
-html[data-theme='dark'] #root .rail-active-bar { width: 2px; height: 1.25rem; border-radius: 0 2px 2px 0; background-color: #5695fa; box-shadow: none; }
+html[data-theme='dark'] #root .rail-active-bar { width: 2px; height: 1.25rem; border-radius: 0 2px 2px 0; background-color: rgb(var(--brand-400)); box-shadow: none; }
 
 html[data-theme='dark'] #root [class~='bg-black'],
 html[data-theme='dark'] #root [class~='bg-slate-950'],
@@ -682,10 +682,10 @@ html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b'],
 html[data-theme='dark'] #root [role='tab'][aria-selected='true'] {
   background-color: transparent;
   color: var(--text-strong);
-  box-shadow: inset 0 -2px 0 #5695fa;
+  box-shadow: inset 0 -2px 0 rgb(var(--brand-400));
 }
 html[data-theme='dark'] #root nav [aria-current='page'][class*='border-b'] {
-  border-bottom-color: #5695fa;
+  border-bottom-color: rgb(var(--brand-400));
 }
 
 /* Titles and section labels. */
@@ -788,17 +788,17 @@ html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace
 #root [role='tab'] { transition: background-color var(--motion-enter) var(--motion-ease), color var(--motion-quick) ease, box-shadow var(--motion-enter) var(--motion-ease); }
 
 /* Tab bars with a sliding underline: the indicator replaces each tab's own border. */
-#root .flown-tab-indicator { position: absolute; left: 0; bottom: 0; width: 1px; height: 2px; transform-origin: left center; background-color: #5695fa; pointer-events: none; }
+#root .flown-tab-indicator { position: absolute; left: 0; bottom: 0; width: 1px; height: 2px; transform-origin: left center; background-color: rgb(var(--brand-400)); pointer-events: none; }
 html[data-theme='dark'] #root .flown-tabbar > [aria-current='page'] { border-bottom-color: transparent; }
 
 /* Task cards: a 3px left edge in the status colour. */
 #root .flown-task-card { border-left-width: 3px; border-left-color: rgb(148 163 184 / 0.7); }
-#root .flown-task-card[data-status='in_progress'] { border-left-color: #5695fa; }
+#root .flown-task-card[data-status='in_progress'] { border-left-color: rgb(var(--brand-400)); }
 #root .flown-task-card[data-status='blocked'] { border-left-color: #f87171; }
 #root .flown-task-card[data-status='completed'] { border-left-color: rgb(52 211 153 / 0.5); }
 
 /* Active filter: blue tint, with an x to clear. */
-html[data-theme='dark'] #root .flown-filter-active { background-color: var(--active); border-color: #5695fa; color: var(--link); }
+html[data-theme='dark'] #root .flown-filter-active { background-color: var(--active); border-color: rgb(var(--brand-400)); color: var(--link); }
 
 /* Calendar: today gets a soft blue tint behind its blue dot. */
-html[data-theme='dark'] #root .flown-cal-today { background-color: rgb(86 149 250 / 0.08); box-shadow: inset 0 2px 0 #5695fa; }
+html[data-theme='dark'] #root .flown-cal-today { background-color: rgb(86 149 250 / 0.08); box-shadow: inset 0 2px 0 rgb(var(--brand-400)); }

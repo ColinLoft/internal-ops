@@ -96,7 +96,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 }
 
 .flown-home-shortcut[data-home] {
-  border-color: rgb(37 99 235 / 0.55);
+  border-color: rgb(var(--brand-600) / 0.55);
   background-color: #0b1120;
 }
 
@@ -115,8 +115,8 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 }
 
 .flown-home-shortcut[data-home] .flown-home-shortcut-icon {
-  background-color: rgb(37 99 235 / 0.18);
-  color: #bcd3ff;
+  background-color: rgb(var(--brand-600) / 0.18);
+  color: rgb(var(--brand-200));
 }
 
 .flown-home-shortcut-icon svg {
@@ -416,7 +416,7 @@ html[data-theme='dark'] #root .flown-home-frame article[class~='bg-white'] {
   border: 1px solid var(--shell-rule);
   border-radius: var(--radius-control);
   background-color: var(--shell-raised);
-  color: #bcd3ff;
+  color: rgb(var(--brand-200));
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;

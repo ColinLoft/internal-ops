@@ -62,9 +62,17 @@ export interface SystemActivityInput {
   metadata?: Record<string, unknown>;
 }
 
+export interface CustomStatus {
+  text: string;
+  /** ISO time the status clears itself, or null to keep it until changed. */
+  expiresAt: string | null;
+}
+
 export interface WorkspaceSettings {
   theme: 'dark';
+  /** An accent id from lib/accents, such as 'blue'. */
   accentColor: string;
+  customStatus: CustomStatus | null;
   microphoneDeviceId: string;
   cameraDeviceId: string;
   ringtone: Ringtone;
@@ -82,7 +90,8 @@ export interface WorkspaceSettings {
 
 export const DEFAULT_WORKSPACE_SETTINGS: WorkspaceSettings = {
   theme: 'dark',
-  accentColor: '#2569F5',
+  accentColor: 'blue',
+  customStatus: null,
   microphoneDeviceId: '',
   cameraDeviceId: '',
   ringtone: 'classic',

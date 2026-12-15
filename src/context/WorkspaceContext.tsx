@@ -20,6 +20,8 @@ import { supabase, testSupabaseConnection } from '../lib/supabase';
 import { preloadAppAccess, resetAppAccessCache } from '../lib/useAppAccess';
 import { workspaceTabFromPath as tabFromPath, type WorkspaceTab } from '../lib/workspaceRoutes';
 import { userFacingError } from '../lib/userFacingError';
+import { applyAccent, isAccentId } from '../lib/accents';
+import { readCustomStatus } from '../lib/customStatus';
 
 interface WorkspaceContextType {
   // Auth state
@@ -262,7 +264,8 @@ const mapWorkspaceSettings = (row: { preferences?: unknown }): WorkspaceSettings
   return {
     ...DEFAULT_WORKSPACE_SETTINGS,
     theme: 'dark',
-    accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
+    accentColor: typeof preferences.accentColor === 'string' && isAccentId(preferences.accentColor) ? preferences.accentColor : DEFAULT_WORKSPACE_SETTINGS.accentColor,
+    customStatus: readCustomStatus(preferences.customStatus),
     microphoneDeviceId: typeof preferences.microphoneDeviceId === 'string' ? preferences.microphoneDeviceId : '',
     cameraDeviceId: typeof preferences.cameraDeviceId === 'string' ? preferences.cameraDeviceId : '',
     ringtone: typeof preferences.ringtone === 'string' && ['classic', 'chime', 'pulse', 'soft'].includes(preferences.ringtone)
@@ -930,7 +933,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
     const settings: WorkspaceSettings = {
       ...requested,
       theme: 'dark',
-      accentColor: DEFAULT_WORKSPACE_SETTINGS.accentColor,
+      accentColor: isAccentId(requested.accentColor) ? requested.accentColor : DEFAULT_WORKSPACE_SETTINGS.accentColor,
     };
     const { data, error } = await supabase
       .from('profiles')
@@ -958,6 +961,7 @@ export const WorkspaceProvider: React.FC<{ children: ReactNode }> = ({ children 
 
   useEffect(() => {
     document.documentElement.dataset.theme = workspaceSettings.theme;
+    applyAccent(workspaceSettings.accentColor);
     document.documentElement.dataset.motion = workspaceSettings.reduceMotion ? 'reduced' : 'full';
     document.documentElement.style.fontSize = workspaceSettings.fontSize === 'small' ? '93.75%' : workspaceSettings.fontSize === 'large' ? '112.5%' : '';
     sounds.setRingtone(workspaceSettings.ringtone);

@@ -9,6 +9,8 @@ const GO: Record<string, [Tab, string]> = {
   t: ['programs', 'Projects & tasks'], u: ['customers', 'Customers'], g: ['company', 'Company'], s: ['settings', 'Settings'],
 };
 
+export const OPEN_SHORTCUTS_EVENT = 'flown-open-shortcuts';
+
 const typing = (target: EventTarget | null) => {
   const element = target as HTMLElement | null;
   return !!element && (element.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName));
@@ -20,6 +22,12 @@ export const ShortcutsHelp: React.FC = () => {
   const enabled = workspaceSettings.keyboardShortcuts;
   const [open, setOpen] = useState(false);
   const pending = useRef<{ key: string; at: number } | null>(null);
+
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_SHORTCUTS_EVENT, show);
+    return () => window.removeEventListener(OPEN_SHORTCUTS_EVENT, show);
+  }, []);
 
   useEffect(() => {
     if (!enabled) return undefined;

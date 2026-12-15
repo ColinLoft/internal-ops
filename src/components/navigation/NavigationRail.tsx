@@ -1,15 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bug, CircleHelp, LifeBuoy, LogOut, Settings, UserRound, X } from 'lucide-react';
+import { Bug, CircleHelp, LifeBuoy, UserRound, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
 import { isFlownItemSelected } from './flownAreas';
 import { workspaceDestinations } from './workspaceDestinations';
+import { ProfileMenu } from './ProfileMenu';
+import { checkForUpdate } from '../../lib/appUpdate';
 
 type HelpKind = 'bug' | 'it';
 
 export const NavigationRail: React.FC<{ routePath: string }> = ({ routePath }) => {
-  const { currentUser, logout, setActiveTab, setIsProfileSettingsOpen } = useWorkspace();
+  const { currentUser } = useWorkspace();
   const [openMenu, setOpenMenu] = useState<'help' | 'profile' | null>(null);
   const profileOpen = openMenu === 'profile';
   const helpOpen = openMenu === 'help';
@@ -21,6 +23,13 @@ export const NavigationRail: React.FC<{ routePath: string }> = ({ routePath }) =
   const [submitted, setSubmitted] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === 'visible') void checkForUpdate(); };
+    const timer = window.setInterval(check, 30 * 60_000);
+    document.addEventListener('visibilitychange', check);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', check); };
+  }, []);
 
   useEffect(() => {
     if (!openMenu) return;
@@ -116,23 +125,7 @@ export const NavigationRail: React.FC<{ routePath: string }> = ({ routePath }) =
                 {currentUser.status === 'online' && <span className="workspace-rail-presence" />}
               </span>
             </button>
-            {profileOpen && (
-              <div role="group" aria-label="Profile and settings" className="workspace-rail-popover w-60 p-2">
-                <div className="border-b border-white/10 px-2 pb-2">
-                  <p className="truncate text-sm font-medium text-slate-100">{currentUser.name}</p>
-                  <p className="truncate text-xs text-slate-400">{currentUser.email}</p>
-                </div>
-                <button type="button" onClick={() => { setOpenMenu(null); setIsProfileSettingsOpen(true); }} className="mt-1 flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
-                  <UserRound className="h-4 w-4 text-slate-400" /> Edit profile
-                </button>
-                <button type="button" onClick={() => { setOpenMenu(null); setActiveTab('settings'); }} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
-                  <Settings className="h-4 w-4 text-slate-400" /> Settings
-                </button>
-                <button type="button" onClick={() => void logout()} className="flex min-h-11 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-slate-200 hover:bg-white/10">
-                  <LogOut className="h-4 w-4 text-slate-400" /> Sign out
-                </button>
-              </div>
-            )}
+            {profileOpen && <ProfileMenu initials={initials} onClose={() => setOpenMenu(null)} onHelp={openHelpForm} />}
           </div>
         </div>
       </aside>
