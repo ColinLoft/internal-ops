@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import React, { act } from 'react';
+import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceTopBar } from './WorkspaceTopBar';
@@ -8,27 +8,35 @@ const setIsAddEventOpen = vi.hoisted(() => vi.fn());
 const { markAllNotificationsRead, markNotificationRead } = vi.hoisted(() => ({
   markAllNotificationsRead: vi.fn(), markNotificationRead: vi.fn(),
 }));
-vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({
-  unreadNotificationCount: 3, setIsAddEventOpen, markAllNotificationsRead, markNotificationRead,
-  notifications: [{
-    id: 'notice-1', title: 'Calendar invite', description: 'Site visit', createdAt: new Date().toISOString(),
-    type: 'calendar', isRead: false, linkPath: '/calendar',
-  }, {
-    id: 'notice-2', title: 'Alex mentioned you', createdAt: new Date().toISOString(),
-    type: 'mention', isRead: false, linkPath: '/chat',
-  }, {
-    id: 'notice-3', title: 'New message from Jordan', createdAt: new Date().toISOString(),
-    type: 'message', isRead: true, linkPath: '/chat',
-  }, {
-    id: 'notice-4', title: 'Overdue follow-up: grant application', createdAt: new Date().toISOString(),
-    type: 'system', isRead: false, linkPath: '/company/grants',
-  }],
-}) }));
+const runSmartSearch = vi.hoisted(() => vi.fn());
+vi.mock('../../context/WorkspaceContext', () => ({
+  useWorkspace: () => {
+    const [searchQuery, setSearchQuery] = useState('');
+    return {
+      searchQuery, setSearchQuery, users: [], calendarEvents: [],
+      unreadNotificationCount: 3, setIsAddEventOpen, markAllNotificationsRead, markNotificationRead,
+      notifications: [{
+        id: 'notice-1', title: 'Calendar invite', description: 'Site visit', createdAt: new Date().toISOString(),
+        type: 'calendar', isRead: false, linkPath: '/calendar',
+      }, {
+        id: 'notice-2', title: 'Alex mentioned you', createdAt: new Date().toISOString(),
+        type: 'mention', isRead: false, linkPath: '/chat',
+      }, {
+        id: 'notice-3', title: 'New message from Jordan', createdAt: new Date().toISOString(),
+        type: 'message', isRead: true, linkPath: '/chat',
+      }, {
+        id: 'notice-4', title: 'Overdue follow-up: grant application', createdAt: new Date().toISOString(),
+        type: 'system', isRead: false, linkPath: '/company/grants',
+      }],
+    };
+  },
+}));
 vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
 vi.mock('../assistant/AssistantPage', () => ({ AssistantConversation: () => <p>Assistant conversation</p> }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 2, finance: 0 }) }));
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key !== 'requests' }) }));
-vi.mock('./GlobalSearch', () => ({ GlobalSearch: () => <input aria-label="Search Flown" /> }));
+vi.mock('../../lib/useRecordSearch', () => ({ useRecordSearch: () => [] }));
+vi.mock('../../lib/smartSearch', () => ({ runSmartSearch }));
 
 describe('Workspace top bar', () => {
   let host: HTMLDivElement;
@@ -43,8 +51,36 @@ describe('Workspace top bar', () => {
   });
   afterEach(async () => {
     await act(async () => root.unmount());
+    vi.unstubAllGlobals();
     host.remove();
     history.replaceState({}, '', '/');
+  });
+
+  it.each([false, true])('inserts a manual voice draft without submitting (smart: %s)', async (smart) => {
+    vi.stubGlobal('SpeechRecognition', undefined);
+    vi.stubGlobal('webkitSpeechRecognition', undefined);
+    runSmartSearch.mockClear();
+    if (smart) await act(async () => host.querySelector<HTMLButtonElement>('.workspace-search-smart')!.click());
+    const mic = host.querySelector<HTMLButtonElement>('button[aria-label="Voice input"]')!;
+    await act(async () => mic.click());
+    const draft = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Transcription"]')!;
+    expect(draft.parentElement?.textContent).toContain('Speech recognition is unavailable');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(draft, 'Station parts');
+      draft.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector<HTMLButtonElement>('.workspace-voice-insert')!.click());
+    const input = host.querySelector<HTMLInputElement>('input[type="search"]')!;
+    expect(input.value).toBe('Station parts');
+    expect(input.getAttribute('aria-label')).toBe(smart ? 'Smart search: describe the records you need' : 'Search Flown');
+    expect(document.activeElement).toBe(input);
+    expect(runSmartSearch).not.toHaveBeenCalled();
+    expect(location.pathname).toBe('/home');
+
+    await act(async () => mic.click());
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(host.querySelector('textarea[aria-label="Transcription"]')).toBeNull();
+    expect(document.activeElement).toBe(mic);
   });
 
   it('opens notifications with the real unread count and restores focus when dismissed', async () => {
