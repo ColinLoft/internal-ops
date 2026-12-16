@@ -1,4 +1,4 @@
--- Agent: private AI conversations, their messages and the files they generate.
+-- Flown Agent: private AI conversations, their messages and generated files.
 -- Every row belongs to one person; nobody else (including admins in the app) can read it.
 
 create table if not exists public.agent_conversations (
