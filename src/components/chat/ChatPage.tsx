@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, ChevronRight, Code, Hash, Info, Italic, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, Search, Send, Star, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, ChevronRight, Code, Hash, Info, Italic, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Pin, PinOff, Plus, RefreshCw, Search, Star, Users, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import type { Attachment, Channel, Conversation, Message } from '../../types/chat';
@@ -81,16 +81,17 @@ const messageFromRow = (row: MessageRow): Message => ({
 const categoryFromRow = (value: string | null | undefined): Channel['category'] =>
   value === 'Projects' || value === 'Departments' || value === 'Outreach' ? value : 'General';
 
-type SidebarPreferences = { favorites: string[]; order: string[] };
+type SidebarPreferences = { favorites: string[]; order: string[]; pinnedChats: string[]; pinnedMessages: Record<string, string[]> };
 type ChatViewProps = Pick<ReturnType<typeof useWorkspace>, 'currentUser' | 'users'>;
 const readSidebarPreferences = (key: string): SidebarPreferences => {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? '{}');
     const ids = (entries: unknown) => Array.isArray(entries) ? [...new Set(entries.filter((entry): entry is string => typeof entry === 'string'))] : [];
-    return { favorites: ids(value?.favorites), order: ids(value?.order) };
+    const pinnedMessages = Object.fromEntries(Object.entries(value?.pinnedMessages ?? {}).map(([id, entries]) => [id, ids(entries)]));
+    return { favorites: ids(value?.favorites), order: ids(value?.order), pinnedChats: ids(value?.pinnedChats), pinnedMessages };
   } catch (error) {
     console.warn('Could not load Chat sidebar preferences.', error);
-    return { favorites: [], order: [] };
+    return { favorites: [], order: [], pinnedChats: [], pinnedMessages: {} };
   }
 };
 const presenceLabel = (person: ChatViewProps['users'][number]) => person.status === 'online' ? 'Online now'
@@ -132,6 +133,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const sidebarKey = `flown-chat-sidebar:${currentUser.id}`;
   const [sidebar, setSidebar] = useState(() => readSidebarPreferences(sidebarKey));
   const [sidebarError, setSidebarError] = useState('');
+  const [pinsPanel, setPinsPanel] = useState<{ anchor: HTMLButtonElement; targetId: string; messages?: Message[]; error?: string }>();
   const [activeDocument, setActiveDocument] = useState(() => !document.hidden && document.hasFocus());
   const [chatMenu, setChatMenu] = useState<{ id: string; kind: 'channel' | 'conversation'; name: string; anchor: HTMLButtonElement }>();
   const [notice, setNotice] = useState('');
@@ -140,6 +142,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const [fileError, setFileError] = useState('');
   const [sending, setSending] = useState(false);
   const [showNewMenu, setShowNewMenu] = useState(false);
+  const [formatAnchor, setFormatAnchor] = useState<HTMLButtonElement>();
   const [showDetails, setShowDetails] = useState(false);
   const [showSearch, setShowSearch] = useState(false);
   const [downloadError, setDownloadError] = useState('');
@@ -257,8 +260,8 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     const requestedChannel = loadedChannels.find((channel) => channel.id === requested);
     const requestedConversation = loadedConversations.find((conversation) => conversation.id === requested);
     if (!targetRef.current) setMobileShowingConversation(Boolean(requestedChannel || requestedConversation));
-    const nextKind = requestedChannel || (!requestedConversation && loadedChannels.length) ? 'channel' : 'conversation';
-    const nextId = requestedChannel?.id || requestedConversation?.id || loadedChannels[0]?.id || loadedConversations[0]?.id || '';
+    const nextKind = requestedChannel || (!requestedConversation && !loadedConversations.length) ? 'channel' : 'conversation';
+    const nextId = requestedChannel?.id || requestedConversation?.id || loadedConversations[0]?.id || loadedChannels[0]?.id || '';
     setSelectedKind(nextKind);
     if (targetRef.current !== nextId) {
       loadedTargetRef.current = '';
@@ -468,6 +471,8 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const selectTarget = (id: string, kind: 'channel' | 'conversation') => {
     setShowNewMenu(false);
     setChatMenu(undefined);
+    setPinsPanel(undefined);
+    setFormatAnchor(undefined);
     if (id !== targetRef.current) {
       viewGeneration.current++;
       setThread(undefined);
@@ -822,6 +827,8 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
 
   const otherUsers = users.filter((user) => user.id !== currentUser.id);
   const favoriteIds = new Set(sidebar.favorites);
+  const pinnedChats = sidebar.pinnedChats.flatMap((id) => conversations.filter((conversation) => conversation.id === id));
+  const pinnedMessageIds = sidebar.pinnedMessages[selectedId] ?? [];
   const orderRanks = new Map(sidebar.order.map((id, index) => [id, index]));
   const orderedChannels = [...channels].sort((a, b) => (orderRanks.get(a.id) ?? Infinity) - (orderRanks.get(b.id) ?? Infinity) || 0);
   const favorites = orderedChannels.filter((channel) => favoriteIds.has(channel.id));
@@ -832,6 +839,25 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     setSidebar(next);
     try { localStorage.setItem(sidebarKey, JSON.stringify(next)); setSidebarError(''); }
     catch { setSidebarError('Chat preferences could not be saved on this device.'); }
+  };
+  const togglePin = (ids: string[], id: string) => ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+  const toggleMessagePin = (id: string) => {
+    const ids = togglePin(pinnedMessageIds, id);
+    const pinnedMessages = { ...sidebar.pinnedMessages };
+    if (ids.length) pinnedMessages[selectedId] = ids;
+    else delete pinnedMessages[selectedId];
+    saveSidebar({ ...sidebar, pinnedMessages });
+  };
+  const openPins = async (anchor: HTMLButtonElement) => {
+    if (pinsPanel) { setPinsPanel(undefined); return; }
+    const panel = { anchor, targetId: selectedId };
+    setPinsPanel(panel);
+    const { data, error } = await supabase.from('messages').select(messageColumns)
+      .eq('conversation_id', selectedId).is('deleted_at', null).in('id', pinnedMessageIds);
+    setPinsPanel((current) => current === panel ? {
+      ...panel, messages: ((data ?? []) as MessageRow[]).map(messageFromRow),
+      error: error ? `Could not load pinned messages: ${error.message}` : undefined,
+    } : current);
   };
   const toggleFavorite = (id: string) => {
     saveSidebar({ ...sidebar, favorites: favoriteIds.has(id) ? sidebar.favorites.filter((item) => item !== id) : [...sidebar.favorites, id] });
@@ -872,21 +898,23 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
       else field.setSelectionRange(start + marker.length, start + marker.length + content.length);
     });
   };
+  const targetPerson = (item: Channel | Conversation) => 'participants' in item && item.type === 'direct'
+    ? users.find((user) => user.id !== currentUser.id && item.participants.includes(user.id)) : undefined;
   const renderTarget = (item: Channel | Conversation, kind: 'channel' | 'conversation') => {
     const channel = 'isPrivate' in item ? item : undefined;
-    const dm = 'participants' in item && item.type === 'direct' ? users.find((user) => user.id !== currentUser.id && item.participants.includes(user.id)) : undefined;
+    const dm = targetPerson(item);
     const ai = !!dm && isFlownAI(dm.name, dm.role, dm.id);
     const name = ai ? chatAIName : dm?.name || item.name;
     const count = unread?.[item.id] ?? 0;
     const active = item.id === selectedId;
     const Icon = channel ? channel.isPrivate ? LockKeyhole : Hash : Users;
-    return <div className="chat-target" key={item.id} data-selected={active ? '' : undefined} data-unread={count ? '' : undefined}>
+    return <div className="chat-target" key={item.id} data-kind={kind} data-selected={active ? '' : undefined} data-unread={count ? '' : undefined}>
       <button type="button" onClick={() => selectTarget(item.id, kind)} aria-current={active ? 'page' : undefined} className="chat-row">
         {channel ? <span className="chat-channel-icon" role="img" aria-label={channel.isPrivate ? 'Private channel' : 'Public channel'}>
           {channel.imageUrl ? <ChatAvatar name={name} src={channel.imageUrl} fallback={<Icon />} /> : <Icon />}
           {channel.imageUrl && channel.isPrivate && <LockKeyhole className="chat-channel-lock" />}
         </span> : <ChatAvatar name={name} src={dm?.avatar} ai={ai} online={dm?.status ? dm.status === 'online' : undefined} fallback={!dm ? <Icon /> : undefined} />}
-        <span className="truncate">{name}</span>
+        <span className="chat-row-copy"><span className="truncate">{name}</span>{!channel && <span className="chat-row-detail">{ai ? 'Flown assistant' : dm?.status === 'online' ? 'Online now' : dm ? 'Direct message' : 'Group message'}</span>}</span>
         {!!count && <span className="chat-unread" aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>}
       </button>
       <button id={`chat-target-menu-${item.id}`} type="button" className="chat-control chat-target-menu" aria-label={`More options for ${name}`} title={`More options for ${name}`} aria-expanded={chatMenu?.anchor.id === `chat-target-menu-${item.id}`}
@@ -897,6 +925,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const renderMessage = (message: Message, previous?: Message, enableThread = false) => <ChatMessage
     key={message.id} message={message} grouped={continuesGroup(previous, message)} userId={currentUser.id}
     avatar={users.find((user) => user.id === message.senderId)?.avatar} replyCount={enableThread ? replyCounts[message.id] : undefined}
+    pinned={pinnedMessageIds.includes(message.id)} onPin={() => toggleMessagePin(message.id)}
     onThread={enableThread && (!message.isDeleted || replyCounts[message.id] > 0) ? () => openThread(message) : undefined}
     onReact={(emoji) => { void reactTo(message, emoji); }} onCopy={() => { void copy(message.text, 'Message copied.'); }}
     onEdit={(text) => editMessage(message, text)} onDelete={() => { void deleteMessage(message); }} onDownload={(attachment) => { void download(attachment); }}
@@ -913,10 +942,10 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     <main className="flown-chat flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <aside className={`chat-sidebar ${mobileShowingConversation ? 'hidden' : 'flex'} w-full shrink-0 flex-col md:flex`}>
         <header className="chat-header chat-sidebar-header flex shrink-0 items-center justify-between">
-          <SidebarTitle className="chat-sidebar-title">Chat</SidebarTitle>
+          <SidebarTitle className="chat-sidebar-title">Messages</SidebarTitle>
           <div className="flex items-center gap-1">
             {unreadError && <button type="button" className="chat-control chat-small" aria-label="Unread counts unavailable. Refresh" title={unreadError} onClick={() => void refreshUnread()}><RefreshCw /></button>}
-            <button ref={newChatRef} type="button" aria-label="New chat" title="New chat" aria-expanded={showNewMenu} onClick={() => setShowNewMenu((open) => !open)} className="chat-control chat-new"><Plus /></button>
+            <button ref={newChatRef} type="button" aria-label="New chat" title="New chat" aria-expanded={currentUser.systemRole === 'admin' ? showNewMenu : undefined} onClick={() => currentUser.systemRole === 'admin' ? setShowNewMenu((open) => !open) : beginCreate('message')} className="chat-control chat-new"><MessageSquarePlus /></button>
             {showNewMenu && newChatRef.current && <ChatPopover anchor={newChatRef.current} label="Create in Chat" onClose={() => setShowNewMenu(false)}>
               <button type="button" onClick={() => beginCreate('message')} className="chat-menu-item"><MessageSquarePlus />New direct message</button>
               {currentUser.systemRole === 'admin' && <button type="button" onClick={() => beginCreate('channel')} className="chat-menu-item"><Hash />Create a channel</button>}
@@ -928,6 +957,29 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
           {loadError && <p role="alert" className="px-2 py-3 text-sm text-[var(--chat-error)]">{loadError}</p>}
           {sidebarError && <p role="alert" className="px-2 py-2 text-xs text-[var(--chat-error)]">{sidebarError}</p>}
           {!loading && !loadError && <>
+            {pinnedChats.length > 0 && <section className="chat-pins" aria-label="Pinned chats">
+              <h2>Pinned</h2>
+              <div className="chat-pin-strip">{pinnedChats.map((conversation) => {
+                const person = targetPerson(conversation);
+                const ai = !!person && isFlownAI(person.name, person.role, person.id);
+                const name = ai ? chatAIName : person?.name || conversation.name;
+                const count = unread?.[conversation.id] ?? 0;
+                return <button key={conversation.id} type="button" className="chat-pin-person" aria-label={`Open pinned chat with ${name}${count ? `, ${count} unread` : ''}`} aria-pressed={conversation.id === selectedId} onClick={() => selectTarget(conversation.id, 'conversation')}>
+                  <span className="chat-pin-avatar"><ChatAvatar name={name} ai={ai} src={person?.avatar || conversation.avatar} fallback={person ? undefined : <Users />} />{count > 0 && <span className="chat-unread">{count > 99 ? '99+' : count}</span>}</span>
+                  <span className="truncate">{name}</span>
+                </button>;
+              })}</div>
+            </section>}
+            <details open={!collapsed.direct} onToggle={(event) => {
+              const closed = !event.currentTarget.open;
+              setCollapsed((current) => current.direct === closed ? current : { ...current, direct: closed });
+            }} className="chat-nav-group chat-direct-group">
+              <summary><ChevronRight aria-hidden="true" />Direct messages{collapsed.direct && directUnread > 0 && <span className="chat-unread" aria-label={`${directUnread} unread in direct messages`}>{directUnread}</span>}</summary>
+              <div className="space-y-0.5">
+                {conversations.map((conversation) => renderTarget(conversation, 'conversation'))}
+                {!conversations.length && <button type="button" className="chat-text-button" onClick={() => beginCreate('message')}><Plus aria-hidden="true" />Start a conversation</button>}
+              </div>
+            </details>
             {favorites.length > 0 && <details open={!collapsed.favorites} onToggle={(event) => {
               const closed = !event.currentTarget.open;
               setCollapsed((current) => current.favorites === closed ? current : { ...current, favorites: closed });
@@ -947,16 +999,6 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
                 {!!channels.length && !publicChannels.length && !privateChannels.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">All channels are in Favorites.</p>}
               </div>
             </details>
-            <details open={!collapsed.direct} onToggle={(event) => {
-              const closed = !event.currentTarget.open;
-              setCollapsed((current) => current.direct === closed ? current : { ...current, direct: closed });
-            }} className="chat-nav-group mt-4">
-              <summary><ChevronRight aria-hidden="true" />Direct messages{collapsed.direct && directUnread > 0 && <span className="chat-unread" aria-label={`${directUnread} unread in direct messages`}>{directUnread}</span>}</summary>
-              <div className="space-y-0.5">
-                {conversations.map((conversation) => renderTarget(conversation, 'conversation'))}
-                {!conversations.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">No direct messages yet.</p>}
-              </div>
-            </details>
           </>}
         </nav>
       </aside>
@@ -964,6 +1006,10 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
         <button type="button" className="chat-menu-item" onClick={() => { selectTarget(chatMenu.id, chatMenu.kind); setShowSearch(false); setShowDetails(true); }}><Info />View details</button>
         <button type="button" className="chat-menu-item" onClick={() => { closeChatMenu(); void markRead(chatMenu.id); }}><Check />Mark as read</button>
         <button type="button" className="chat-menu-item" onClick={() => { closeChatMenu(); copyConversationLink(chatMenu.id); }}><Link />Copy conversation link</button>
+        {chatMenu.kind === 'conversation' && <button type="button" className="chat-menu-item" onClick={() => {
+          closeChatMenu();
+          saveSidebar({ ...sidebar, pinnedChats: togglePin(sidebar.pinnedChats, chatMenu.id) });
+        }}><Pin />{sidebar.pinnedChats.includes(chatMenu.id) ? 'Unpin chat' : 'Pin chat'}</button>}
         {chatMenu.kind === 'channel' && <div className="chat-menu-section">
           <button type="button" className="chat-menu-item" onClick={() => {
             closeChatMenu();
@@ -988,9 +1034,12 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
             {selectedId && <p className="chat-conversation-summary truncate">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
           </div>
           {selectedId && <div className="chat-header-actions">
+            {pinnedMessageIds.length > 0 && <button type="button" className="chat-control" aria-label="Pinned messages" title="Pinned messages" aria-expanded={!!pinsPanel} onClick={(event) => void openPins(event.currentTarget)}><Pin /></button>}
             <button ref={searchRef} type="button" className="chat-control" aria-label="Search conversation" title="Search conversation" aria-expanded={showSearch} onClick={() => { setShowDetails(false); setShowSearch((open) => !open); }}><Search /></button>
-            <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title={people.length ? 'Members and conversation details' : 'Conversation details'} aria-expanded={showDetails} onClick={() => { setShowSearch(false); setShowDetails((open) => !open); }}>{people.length ? <Users /> : <Info />}</button>
-            <button type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: selectedId, kind: selectedKind, name: title, anchor: event.currentTarget })}><MoreHorizontal /></button>
+            <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={showDetails || chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => {
+              if (showDetails) { setShowDetails(false); return; }
+              setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: selectedId, kind: selectedKind, name: title, anchor: event.currentTarget });
+            }}><MoreHorizontal /></button>
           </div>}
           {showDetails && <div className="chat-float chat-details absolute right-3 top-full mt-2 w-80 max-w-[calc(100%-24px)] rounded-lg p-3 text-sm" aria-label="About this conversation" role="region">
             <div className="flex items-start justify-between gap-2 px-1">
@@ -1006,6 +1055,28 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
             <button type="button" className="chat-menu-item mt-2" onClick={() => copyConversationLink(selectedId)}><Link />Copy conversation link</button>
           </div>}
         </header>
+        {pinsPanel?.targetId === selectedId && <ChatPopover anchor={pinsPanel.anchor} label="Pinned messages" onClose={() => setPinsPanel(undefined)}>
+          <div className="chat-pinned-messages">
+            <h2>Pinned messages</h2>
+            <p>Only visible to you on this device.</p>
+            {pinsPanel.error ? <p role="alert">{pinsPanel.error}</p> : !pinsPanel.messages ? <p role="status">Loading pins…</p> : <ul>{pinnedMessageIds.map((id) => {
+              const message = pinsPanel.messages?.find((item) => item.id === id);
+              return <li key={id}>
+                {message ? <button type="button" className="chat-menu-item" onClick={() => {
+                  setPinsPanel(undefined);
+                  pinsPanel.anchor.focus();
+                  void openSearchResult(message, new AbortController().signal).catch((error) => {
+                    if (targetRef.current === message.conversationId) setActionError(`Could not open pinned message: ${error instanceof Error ? error.message : 'Unknown error'}`);
+                  });
+                }}><span className="truncate">{message.text || message.poll?.question || message.attachments?.[0]?.name || 'Open message'}</span></button> : <span className="chat-menu-item">Message unavailable</span>}
+                <button type="button" className="chat-control" aria-label={`Unpin ${message?.text || 'message'}`} title="Unpin message" onClick={() => {
+                  toggleMessagePin(id);
+                  if (pinnedMessageIds.length === 1) { setPinsPanel(undefined); detailsRef.current?.focus(); }
+                }}><PinOff /></button>
+              </li>;
+            })}</ul>}
+          </div>
+        </ChatPopover>}
         {showSearch && <ChatConversationSearch key={selectedId} onSearch={searchMessages} onOpen={openSearchResult} onClose={closeSearch} />}
         <div className="relative flex min-h-0 flex-1 flex-col">
         <div ref={listRef} className="chat-scroll chat-feed chat-gutter min-h-0 flex-1 overflow-y-auto" onScroll={(event) => {
@@ -1022,8 +1093,8 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
               ? <p role="status" className="text-sm text-[var(--chat-muted)]">Loading messages…</p>
               : !threadParent && !loadError && !historyError && visibleMessages.length === 0 && <div className="chat-empty">
                 <TargetIcon aria-hidden="true" />
-                <h2>{selectedId ? 'No messages yet' : 'Choose a conversation'}</h2>
-                <p>{selectedId ? 'Send a message to start the conversation.' : 'Open a channel or start a direct message.'}</p>
+                <h2>{selectedId ? 'Say hello' : 'Your conversations'}</h2>
+                <p>{selectedId ? 'Send the first message to get things going.' : 'Pick a chat or start a new conversation.'}</p>
               </div>}
             {!threadParent && hasOlder && <button type="button" className="chat-history chat-text-button" disabled={loadingOlder} onClick={() => void loadOlder()}>{loadingOlder ? 'Loading…' : 'Load older messages'}</button>}
             {threadParent && <>
@@ -1051,32 +1122,36 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
           {(sendError || fileError) && <p role="alert" className="mb-2 text-sm text-[var(--chat-error)]">{sendError || fileError}</p>}
           <div className="chat-composer">
             {threadParent && <div className="chat-reply-preview"><span>Replying in thread</span><span className="truncate">{threadParent.senderName}: {threadParent.text || threadParent.poll?.question || (threadParent.isCallRecord ? 'Call' : 'Attachment')}</span></div>}
-            <textarea ref={composerRef} aria-label={threadParent ? 'Write a reply' : 'Write a message'} aria-describedby="chat-composer-hint" rows={1} maxLength={10000} value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onBlur={() => reportTyping(false)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-                if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
-                if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
-                  const key = event.key.toLowerCase();
-                  if (key === 'b' || key === 'i') { event.preventDefault(); formatDraft(key === 'b' ? 'bold' : 'italic'); }
-                }
-              }}
-              placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${title}` : title}`}
-              className="block w-full resize-none bg-transparent outline-none placeholder:text-[var(--chat-muted)]" />
-            {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mb-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <ChatAttachmentPreview key={index} file={file} disabled={sending}
+            {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mt-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <ChatAttachmentPreview key={index} file={file} disabled={sending}
               onRemove={() => setPendingFiles((current) => ({ ...current, [composerKey]: (current[composerKey] ?? []).filter((_, position) => position !== index) }))} />)}</ul>}
             <div className="chat-composer-tools">
-              <div className="chat-format-tools" role="group" aria-label="Text formatting">
-                {([['bold', 'Bold', Bold], ['italic', 'Italic', Italic], ['code', 'Inline code', Code]] as const).map(([kind, label, Icon]) =>
-                  <button type="button" key={kind} title={kind === 'code' ? label : `${label} (${kind === 'bold' ? 'Ctrl/⌘ B' : 'Ctrl/⌘ I'})`} aria-label={label}
-                    onPointerDown={(event) => event.preventDefault()} onClick={() => formatDraft(kind)} className="chat-control"><Icon /></button>)}
-              </div>
               <input ref={fileRef} type="file" multiple hidden onChange={pickFiles} />
               <button type="button" disabled={sending} title="Attach files (up to 20 MB each)" aria-label="Attach files (up to 20 MB each)" onClick={() => fileRef.current?.click()} className="chat-control"><Paperclip /></button>
-              <button type="button" title="Dictate with Flown voice" aria-label="Dictate message" onPointerDown={(event) => event.preventDefault()} onClick={() => { if (composerRef.current) toggleVoiceInputFor(composerRef.current); }} className="chat-control"><Mic /></button>
-              <div className="chat-composer-hint"><span id="chat-composer-hint" className="sr-only lg:not-sr-only">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line</span></div>
-              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={sending ? 'Sending' : threadParent ? 'Send reply' : 'Send message'} className="chat-send"><Send aria-hidden="true" /><span>{sending ? 'Sending…' : 'Send'}</span></button>
+              <textarea ref={composerRef} aria-label={threadParent ? 'Write a reply' : 'Write a message'} aria-describedby="chat-composer-hint" rows={1} maxLength={10000} value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onBlur={() => reportTyping(false)}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
+                  if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+                    const key = event.key.toLowerCase();
+                    if (key === 'b' || key === 'i') { event.preventDefault(); formatDraft(key === 'b' ? 'bold' : 'italic'); }
+                  }
+                }}
+                placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${title}` : title}`}
+                className="block w-full resize-none bg-transparent outline-none placeholder:text-[var(--chat-muted)]" />
+              <button type="button" title="Message tools" aria-label="Message tools" aria-expanded={!!formatAnchor} onPointerDown={(event) => event.preventDefault()} onClick={(event) => setFormatAnchor(formatAnchor ? undefined : event.currentTarget)} className="chat-control"><MoreHorizontal /></button>
+              {formatAnchor && <ChatPopover anchor={formatAnchor} label="Message tools" onClose={() => setFormatAnchor(undefined)}>
+                {([['bold', 'Bold', Bold], ['italic', 'Italic', Italic], ['code', 'Inline code', Code]] as const).map(([kind, label, Icon]) =>
+                  <button type="button" key={kind} title={kind === 'code' ? label : `${label} (${kind === 'bold' ? 'Ctrl/⌘ B' : 'Ctrl/⌘ I'})`} aria-label={label}
+                    onClick={() => { setFormatAnchor(undefined); formatDraft(kind); }} className="chat-menu-item"><Icon />{label}</button>)}
+                <button type="button" aria-label="Dictate message" onClick={() => {
+                  setFormatAnchor(undefined);
+                  if (composerRef.current) { composerRef.current.focus(); toggleVoiceInputFor(composerRef.current); }
+                }} className="chat-menu-item"><Mic />Dictate message</button>
+              </ChatPopover>}
+              <span id="chat-composer-hint" className="sr-only">Enter to send. Shift+Enter for a new line.</span>
+              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={sending ? 'Sending' : threadParent ? 'Send reply' : 'Send message'} title={threadParent ? 'Send reply' : 'Send message'} className="chat-send"><ArrowUp aria-hidden="true" /></button>
             </div>
           </div>
           </div>
@@ -1084,7 +1159,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
       </section>
 
       {newKind && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">
-        <div className="w-full max-w-md rounded-lg border border-[var(--line)] bg-[var(--surface-raised)] p-5">
+        <div className="w-full max-w-md rounded-lg border border-[var(--chat-line)] bg-[var(--chat-panel)] p-5">
           <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold">{newKind === 'channel' ? 'Create a channel' : 'New direct message'}</h2><button type="button" title="Close" aria-label="Close" onClick={() => setNewKind(null)} className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--surface-hover)]"><X className="h-4 w-4" /></button></div>
           <form onSubmit={(event) => void create(event)} className="space-y-4">
             {newKind === 'channel' ? <>

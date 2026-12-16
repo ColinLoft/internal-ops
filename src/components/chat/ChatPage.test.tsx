@@ -69,7 +69,7 @@ let root: Root;
 
 const thenableQuery = (result: { data: unknown[]; error: null }) => {
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'order', 'limit', 'eq', 'is', 'gte', 'not', 'or', 'range', 'filter', 'abortSignal']) {
+  for (const method of ['select', 'order', 'limit', 'eq', 'is', 'in', 'gte', 'not', 'or', 'range', 'filter', 'abortSignal']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -168,12 +168,46 @@ describe('ChatPage', () => {
     expect([...container.querySelectorAll('.chat-row')].map((row) => row.querySelector('.truncate')?.textContent)).toEqual(['shop', 'field-notes']);
     await act(async () => options('shop'));
     await act(async () => choose('Add to favorites'));
-    expect(container.querySelector('details')?.textContent).toContain('Favorites');
-    expect(container.querySelector('details')?.textContent).toContain('shop');
+    expect(container.querySelector('.chat-nav-group.mb-3')?.textContent).toContain('Favorites');
+    expect(container.querySelector('.chat-nav-group.mb-3')?.textContent).toContain('shop');
     await act(async () => root.unmount());
     root = createRoot(container);
     await act(async () => root.render(<ChatPage />));
-    expect(container.querySelector('details')?.textContent).toContain('shop');
+    expect(container.querySelector('.chat-nav-group.mb-3')?.textContent).toContain('shop');
+  });
+
+  it('pins a direct conversation to the avatar strip across reloads', async () => {
+    const from = mock.from.getMockImplementation()!;
+    mock.from.mockImplementation((table: string) => table === 'conversations'
+      ? thenableQuery({ data: [{ id: 'direct-one', type: 'direct' }], error: null })
+      : table === 'conversation_participants' ? thenableQuery({ data: [
+        { conversation_id: 'direct-one', user_id: 'user-1' }, { conversation_id: 'direct-one', user_id: 'user-2' },
+      ], error: null }) : from(table));
+    await act(async () => root.render(<ChatPage />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="More options for Taylor Kim"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.chat-popover button')].find((button) => button.textContent === 'Pin chat')!.click());
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<ChatPage />));
+    const pin = container.querySelector<HTMLButtonElement>('[aria-label="Pinned chats"] [aria-label="Open pinned chat with Taylor Kim"]')!;
+    await act(async () => pin.click());
+    expect(new URLSearchParams(location.search).get('c')).toBe('direct-one');
+    expect(pin.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('saves only message IDs for personal pins and lets the user remove them', async () => {
+    await act(async () => root.render(<ChatPage />));
+    await act(async () => container.querySelector<HTMLButtonElement>('#chat-msg-one [aria-label="More message actions"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.chat-popover button')].find((button) => button.textContent === 'Pin message')!.click());
+    expect(container.querySelector('#chat-msg-one')?.textContent).toContain('Pinned by you');
+    const saved = localStorage.getItem('flown-chat-sidebar:user-1')!;
+    expect(JSON.parse(saved).pinnedMessages).toEqual({ 'chan-one': ['msg-one'] });
+    expect(saved).not.toContain(messageRow.text);
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="Pinned messages"]')!.click());
+    const panel = document.querySelector('[role="group"][aria-label="Pinned messages"]')!;
+    expect(panel.textContent).toContain(messageRow.text);
+    await act(async () => panel.querySelector<HTMLButtonElement>('[title="Unpin message"]')!.click());
+    expect(container.querySelector('button[aria-label="Pinned messages"]')).toBeNull();
   });
 
   it('stores composer formatting with the message and renders it without interpreting HTML', async () => {
@@ -185,8 +219,9 @@ describe('ChatPage', () => {
     });
     await act(async () => {
       field.setSelectionRange(0, 6);
-      container.querySelector<HTMLButtonElement>('[aria-label="Bold"]')!.click();
+      container.querySelector<HTMLButtonElement>('[aria-label="Message tools"]')!.click();
     });
+    await act(async () => document.querySelector<HTMLButtonElement>('.chat-popover [aria-label="Bold"]')!.click());
     expect(field.value).toBe('**Status**\n\n<span>ready</span>');
     await act(async () => field.form!.requestSubmit());
     expect(mock.insert).toHaveBeenCalledWith(expect.objectContaining({ text: '**Status**\n\n<span>ready</span>' }));
@@ -203,7 +238,8 @@ describe('ChatPage', () => {
     };
     const click = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
     await act(async () => type('Write a message', 'Timeline draft'));
-    await act(async () => click('Reply in thread'));
+    await act(async () => click('More message actions'));
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.chat-popover button')].find((button) => button.textContent === 'Reply in thread')!.click());
     expect(container.querySelector('h1')?.textContent).toBe('Thread');
     expect(container.querySelector('.chat-reply-preview')?.textContent).toContain(messageRow.text);
     await act(async () => type('Write a reply', 'Thread reply'));
@@ -218,7 +254,8 @@ describe('ChatPage', () => {
       data: name === 'toggle_message_reaction' ? [{ emoji: '👍', users: ['user-1'] }] : [], error: null,
     }));
     await act(async () => root.render(<ChatPage />));
-    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="React"]')!.click());
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="More message actions"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.chat-popover button')].find((button) => button.textContent === 'React')!.click());
     const picker = document.body.querySelector('[aria-label="Choose a reaction"]');
     expect(picker).not.toBeNull();
     await act(async () => Array.from(picker!.querySelectorAll('button')).find((button) => button.textContent === '👍')!.click());

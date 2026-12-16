@@ -16,7 +16,7 @@ single-page app (`vercel.json`).
 
 ## Voice input
 
-The toolbar and Chat composer mics toggle the same recorder. Set the in-app shortcut, hold-to-talk or toggle mode, and microphone under Preferences → General → Voice input. Escape cancels. Recording stops after one minute. Flown inserts at the original selection when the field is still editable and unchanged, and copies the result when clipboard access is allowed. It never submits the field.
+In Chat, open **Message tools → Dictate message** to toggle the recorder. Set the in-app shortcut, hold-to-talk or toggle mode, and microphone under Preferences → General → Voice input. Escape cancels. Recording stops after one minute. Flown inserts at the original selection when the field is still editable and unchanged, and copies the result when clipboard access is allowed. It never submits the field.
 
 English transcription uses the local Whisper Tiny model in a web worker. `npm run dev` and `npm run build` fetch checksum-verified model files into the ignored `public/models` directory (about 42 MB), using Hugging Face and ModelScope as mirrors. Microphone audio and transcripts stay in the browser. An HTTPS origin, microphone permission, and a browser that supports MediaRecorder and WebAssembly are required. The web shortcut only works while Flown is focused; OS-wide shortcuts and insertion into other apps require a future desktop companion.
 
@@ -57,7 +57,7 @@ last time. "Send today’s reminders now" proves delivery on demand.
    - **Home:** The Operations banner opens station deployments. Needs attention puts overdue items first and shows the owner and next step. The grant count opens Grants; the overdue follow-up count opens its filtered list.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.
-   - **Chat** shows the toolbar, channel list, and conversation in one frame on desktop. On a phone, open a channel and a direct message, and use the back button to return to the list. With two accounts, check unread counts, typing, a formatted threaded reply, and a reaction. Search for the reply in its conversation and open it from the results. Send a message with a small attachment and open the file as another member. Attachments are private and limited to 20 MB per file. Channel favorites and order are saved per account in the current browser.
+   - **Chat** puts direct messages before channels and keeps pinned chats in an avatar strip. Use the conversation or message menu to pin and unpin. Message pins are accessible from the pin button in the conversation header. Pins, channel favorites, and channel order are personal and saved per account in the current browser. On a phone, open a channel and a direct message, and use the back button to return to the list. With two accounts, check unread counts, typing, a formatted threaded reply, and a reaction. Search for the reply in its conversation and open it from the results. Send a message with a small attachment and open the file as another member. Attachments are private and limited to 20 MB per file.
 4. If any check fails, redeploy the previous build and write down what broke.
 
 ## What lives outside the app

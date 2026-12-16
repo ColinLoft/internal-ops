@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Copy, Download, FileText, MessageSquare, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
+import { Copy, Download, FileText, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import type { Attachment, Message } from '../../types/chat';
 import { ChatPopover } from './ChatPopover';
 import { ChatMessageText } from './ChatMessageText';
@@ -37,8 +37,8 @@ export const isFlownAI = (name: string, role?: string, id?: string) =>
   || /^(ai|bot)$/i.test(role ?? '')
   || /^(flown[-_](ai|assistant)|instinct[-_]ai)$/i.test(id ?? '');
 
-export function ChatMessage({ message, grouped, userId, avatar, replyCount, onThread, onReact, onCopy, onEdit, onDelete, onDownload }: {
-  message: Message; grouped?: boolean; userId: string; avatar?: string; replyCount?: number;
+export function ChatMessage({ message, grouped, userId, avatar, replyCount, pinned, onPin, onThread, onReact, onCopy, onEdit, onDelete, onDownload }: {
+  message: Message; grouped?: boolean; userId: string; avatar?: string; replyCount?: number; pinned: boolean; onPin: () => void;
   onThread?: () => void; onReact: (emoji: string) => void; onCopy: () => void; onEdit: (text: string) => Promise<boolean>;
   onDelete: () => void; onDownload: (attachment: Attachment) => void;
 }) {
@@ -52,10 +52,11 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, onTh
   const close = () => setPopover(undefined);
   const react = (emoji: string) => { close(); popover?.anchor.focus(); onReact(emoji); };
 
-  return <article id={`chat-${message.id}`} tabIndex={-1} className={`chat-message${grouped ? ' chat-message-grouped' : ''}`} aria-label={`${name}${message.timestamp ? `, ${message.timestamp}` : ''}`}>
-    <div className="chat-message-identity">{grouped ? time : <ChatAvatar name={own ? message.senderName : name} ai={ai} src={avatar || message.senderAvatar} />}</div>
+  return <article id={`chat-${message.id}`} tabIndex={-1} className={`chat-message${grouped ? ' chat-message-grouped' : ''}`} data-own={own ? '' : undefined} aria-label={`${name}${message.timestamp ? `, ${message.timestamp}` : ''}`}>
+    {!own && <div className="chat-message-identity">{!grouped && <ChatAvatar name={name} ai={ai} src={avatar || message.senderAvatar} />}</div>}
     <div className="chat-message-content">
       {!grouped && <p className="chat-byline"><span>{name}</span>{time}</p>}
+      {pinned && !message.isDeleted && <span className="chat-message-pin"><Pin aria-hidden="true" />Pinned by you</span>}
       {edit !== undefined && !message.isDeleted ? <form className="chat-edit" onSubmit={async (event) => {
         event.preventDefault();
         if (saving || !edit.trim()) return;
@@ -65,11 +66,11 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, onTh
       }} onKeyDown={(event) => { if (event.key === 'Escape' && !saving) { event.stopPropagation(); setEdit(undefined); } }}>
         <textarea autoFocus aria-label="Edit message text" maxLength={10000} rows={2} value={edit} onChange={(event) => setEdit(event.target.value)} />
         <div><button type="button" className="chat-text-button" disabled={saving} onClick={() => setEdit(undefined)}>Cancel</button><button type="submit" className="chat-send rounded-md px-3 py-1.5 text-xs font-semibold" disabled={saving || !edit.trim()}>Save</button></div>
-      </form> : <>
+      </form> : <div className="chat-bubble" data-deleted={message.isDeleted ? '' : undefined}>
         {message.text && <ChatMessageText text={message.text} deleted={message.isDeleted} />}
         {!message.text && !message.attachments?.length && !message.poll && <p className="chat-message-text">{message.isCallRecord ? `Call${message.callDuration ? ` · ${message.callDuration}` : ''}` : 'Message content unavailable'}</p>}
         {message.poll?.question && <p className="chat-message-text">{message.poll.question}</p>}
-      </>}
+      </div>}
       {!!message.attachments?.length && <ul aria-label="Attachments" className="chat-message-files">{message.attachments.map((attachment) => <li key={attachment.id}>
         <button type="button" onClick={() => onDownload(attachment)} className="chat-file-button"><FileText aria-hidden="true" /><span className="truncate">{attachment.name}</span><Download aria-hidden="true" /></button>
       </li>)}</ul>}
@@ -79,15 +80,13 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, onTh
       {!!replyCount && onThread && <button type="button" className="chat-thread-link" onClick={onThread}><MessageSquare aria-hidden="true" />{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</button>}
     </div>
     {!message.isDeleted && edit === undefined && <div className="chat-message-actions" data-open={popover ? '' : undefined} aria-label="Message actions">
-      {onThread && <button type="button" className="chat-control chat-pointer-action" aria-label="Reply in thread" title="Reply in thread" onClick={onThread}><MessageSquare /></button>}
-      <button type="button" className="chat-control chat-pointer-action" aria-label="React" title="React" aria-expanded={popover?.kind === 'react'} onClick={(event) => setPopover(popover?.kind === 'react' ? undefined : { kind: 'react', anchor: event.currentTarget })}><SmilePlus /></button>
-      {message.text && <button type="button" className="chat-control chat-pointer-action" aria-label="Copy message" title="Copy message" onClick={onCopy}><Copy /></button>}
       <button type="button" className="chat-control" aria-label="More message actions" title="More message actions" aria-expanded={popover?.kind === 'more'} onClick={(event) => setPopover(popover?.kind === 'more' ? undefined : { kind: 'more', anchor: event.currentTarget })}><MoreHorizontal /></button>
     </div>}
     {popover && <ChatPopover anchor={popover.anchor} label={popover.kind === 'react' ? 'Choose a reaction' : 'More message actions'} onClose={close}>
       {popover.kind === 'react' ? <div className="chat-emoji-picker">{emojiChoices.map((emoji) => <button type="button" key={emoji} className="chat-control" aria-label={`React ${emoji}`} onClick={() => react(emoji)}>{emoji}</button>)}</div> : <>
         {onThread && <button type="button" className="chat-menu-item" onClick={() => { popover.anchor.focus(); close(); onThread(); }}><MessageSquare />Reply in thread</button>}
         <button type="button" className="chat-menu-item" onClick={() => setPopover({ kind: 'react', anchor: popover.anchor })}><SmilePlus />React</button>
+        <button type="button" className="chat-menu-item" onClick={() => { popover.anchor.focus(); close(); onPin(); }}>{pinned ? <PinOff /> : <Pin />}{pinned ? 'Unpin message' : 'Pin message'}</button>
         {message.text && <button type="button" className="chat-menu-item" onClick={() => { popover.anchor.focus(); close(); onCopy(); }}><Copy />Copy message</button>}
         {own && <><button type="button" className="chat-menu-item" onClick={() => { close(); setEdit(message.text); }}><Pencil />Edit message</button>
         <button type="button" className="chat-menu-item chat-danger" onClick={() => { popover.anchor.focus(); close(); onDelete(); }}><Trash2 />Delete message</button></>}
