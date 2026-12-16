@@ -4,6 +4,7 @@ import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { Sidebar } from './components/navigation/Sidebar';
 import { NavigationRail } from './components/navigation/NavigationRail';
 import { WorkspaceTopBar } from './components/navigation/WorkspaceTopBar';
+import { VoiceDictation } from './components/navigation/Dictation';
 import { MobileTabBar } from './components/navigation/MobileTabBar';
 import { AppTabs } from './components/navigation/AppTabs';
 import { CalendarView } from './components/calendar/CalendarView';
@@ -158,6 +159,7 @@ const WorkspaceShell: React.FC = () => {
       {/* 2. Main Workspace Layout */}
       <div className={railMode ? 'workspace-core-column' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0'}>
         {railMode && <WorkspaceTopBar routePath={routePath} />}
+        {railMode && <VoiceDictation key={routePath} />}
         {/* Workspace Body */}
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${railMode ? ' workspace-core-main' : ''}`}>
           <BackendStatusBanner />

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, LoaderCircle, Mic, Square, X } from 'lucide-react';
 import { MAX_VOICE_MS, openMicrophone, recordVoice, transcribeVoice, voiceError } from '../../lib/voiceCapture';
 import { captureVoiceTarget, copyVoiceText, reserveVoiceClipboard } from '../../lib/voiceDestination';
-import { useVoicePreferences, voiceShortcut, voiceShortcutLabel } from '../../lib/voicePreferences';
+import { useVoicePreferences, voiceShortcut } from '../../lib/voicePreferences';
 import { voiceInputRequest } from '../../lib/voiceRequest';
 
 type Status = 'Ready' | 'Listening' | 'Transcribing' | 'Copied' | 'Error';
@@ -22,10 +22,9 @@ function release(session: Session) {
   finally { session.stream?.getTracks().forEach((track) => track.stop()); }
 }
 
-export function DictationButton() {
+export function VoiceDictation() {
   const preferences = useVoicePreferences();
   const session = useRef<Session | null>(null);
-  const buttonTarget = useRef<ReturnType<typeof captureVoiceTarget>>(undefined);
   const [status, setStatus] = useState<Status>('Ready');
   const [detail, setDetail] = useState('');
   const [uncopied, setUncopied] = useState('');
@@ -202,30 +201,8 @@ export function DictationButton() {
   const listening = recording && !detail;
   const finished = status === 'Transcribing';
   const Icon = listening ? Square : status === 'Copied' ? Check : status === 'Error' ? AlertCircle : recording || finished ? LoaderCircle : Mic;
-  return <>
-    <button
-      type="button"
-      className="workspace-topbar-control workspace-voice-trigger"
-      title={`Voice input · ${voiceShortcutLabel(preferences.shortcut)}`}
-      aria-label={recording ? 'Stop recording' : 'Start voice input'}
-      aria-pressed={recording}
-      disabled={finished}
-      onPointerDown={(event) => {
-        if (event.button !== 0) return;
-        buttonTarget.current = captureVoiceTarget(document.activeElement);
-        if (buttonTarget.current) event.preventDefault();
-      }}
-      onFocus={(event) => {
-        buttonTarget.current ||= captureVoiceTarget(event.relatedTarget instanceof Element ? event.relatedTarget : null);
-      }}
-      onClick={() => {
-        toggle(buttonTarget.current ?? captureVoiceTarget(document.activeElement));
-        buttonTarget.current = undefined;
-      }}
-    >
-      {listening ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" strokeWidth={1.75} />}
-    </button>
-    <div className={status === 'Ready' ? 'sr-only' : 'workspace-topbar-panel workspace-voice-indicator'} data-state={status}>
+  return (
+    <div className={status === 'Ready' ? 'sr-only' : 'workspace-voice-indicator'} data-state={status}>
       <span className="workspace-voice-status" role="status">
         <Icon size={15} aria-hidden="true" />
         {detail || status}
@@ -237,5 +214,5 @@ export function DictationButton() {
       }}>Copy</button>}
       {(recording || finished || status === 'Error') && <button type="button" aria-label={status === 'Error' ? 'Dismiss voice error' : 'Cancel voice input'} onClick={cancel}><X size={15} aria-hidden="true" /></button>}
     </div>
-  </>;
+  );
 }

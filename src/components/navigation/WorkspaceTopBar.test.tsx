@@ -36,7 +36,6 @@ vi.mock('../../context/WorkspaceContext', () => ({
 }));
 vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
 vi.mock('../../lib/appUpdate', () => ({ checkForUpdate: async () => false, installApp: vi.fn(), useAppUpdate: () => ({ canInstall: false, updateReady: false }) }));
-vi.mock('../assistant/AssistantPage', () => ({ AssistantConversation: () => <p>Assistant conversation</p> }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 2, finance: 0 }) }));
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key !== 'requests' }) }));
 vi.mock('../../lib/useRecordSearch', () => ({ useRecordSearch: () => [] }));
@@ -177,15 +176,9 @@ describe('Workspace top bar', () => {
     expect(setIsAddEventOpen).toHaveBeenCalledWith(true);
   });
 
-  it('keeps the Assistant conversation when the panel is closed and reopened', async () => {
-    const trigger = host.querySelector<HTMLButtonElement>('button[aria-label="Assistant"]')!;
-    await act(async () => trigger.click());
-    const panel = host.querySelector<HTMLElement>('section[aria-label="Assistant"]')!;
-    expect(panel.hidden).toBe(false);
-    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
-    expect(panel.hidden).toBe(true);
-    expect(document.activeElement).toBe(trigger);
-    await act(async () => trigger.click());
-    expect(host.querySelector('section[aria-label="Assistant"]')).toBe(panel);
+  it('keeps search in the toolbar without separate voice or Assistant buttons', () => {
+    expect(host.querySelector('input[aria-label="Search Flown"]')).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Start voice input"]')).toBeNull();
+    expect(host.querySelector('button[aria-label="Assistant"]')).toBeNull();
   });
 });

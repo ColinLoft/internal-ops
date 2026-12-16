@@ -2,8 +2,9 @@
 import React, { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DictationButton } from './Dictation';
+import { VoiceDictation } from './Dictation';
 import { saveVoicePreferences } from '../../lib/voicePreferences';
+import { toggleVoiceInputFor } from '../../lib/voiceRequest';
 
 const mock = vi.hoisted(() => ({
   open: vi.fn(),
@@ -22,7 +23,7 @@ vi.mock('../../lib/voiceCapture', async (importOriginal) => ({
 function Fixture() {
   const [value, setValue] = useState('Before old after');
   return <><textarea aria-label="Original field" value={value} onChange={(event) => setValue(event.target.value)} />
-    <output>{value}</output><input aria-label="Other field" /><DictationButton /></>;
+    <output>{value}</output><input aria-label="Other field" /><VoiceDictation /></>;
 }
 
 describe('voice input', () => {
@@ -92,6 +93,14 @@ describe('voice input', () => {
     await tap();
     expect(mock.stop).toHaveBeenCalledOnce();
     expect(mock.copy).toHaveBeenCalledWith('Station parts, please.');
+  });
+
+  it('accepts a composer request without a toolbar microphone', async () => {
+    const field = enter();
+    await act(async () => toggleVoiceInputFor(field));
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Listening');
+    await act(async () => toggleVoiceInputFor(field));
+    expect(field.value).toBe('Before Station parts, please. after');
   });
 
   it('cancels recording with Escape without sending audio to the transcriber', async () => {
