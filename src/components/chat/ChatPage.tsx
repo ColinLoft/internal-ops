@@ -1,16 +1,21 @@
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, Download, FileText, Hash, Info, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, Paperclip, Plus, Send, Users, X } from 'lucide-react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ArrowDown, ArrowLeft, Check, ChevronRight, FileText, Hash, Info, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Plus, Send, Users, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import type { Attachment, Channel, Conversation, Message } from '../../types/chat';
 import { toggleVoiceInputFor } from '../../lib/voiceRequest';
 import { CHAT_ATTACHMENT_BUCKET, CHAT_FILE_LIMIT, downloadChatAttachment, uploadChatAttachment } from './chatAttachments';
+import { useConfirm } from '../common/useConfirm';
+import { ChatAvatar, ChatMessage, continuesGroup, messageDay } from './ChatMessage';
+import { ChatPopover } from './ChatPopover';
+import { useChatTyping } from './useChatTyping';
 import './chat.css';
 
-const messageColumns = 'id,conversation_id,sender_id,sender_name,sender_avatar,sender_role,text,timestamp,created_at,seen_by,reactions,parent_id,deleted_at,attachments';
+const messageColumns = 'id,conversation_id,sender_id,sender_name,sender_avatar,sender_role,text,timestamp,created_at,seen_by,reactions,parent_id,deleted_at,attachments,is_call_record,call_duration,poll';
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' });
 const emptyFiles: File[] = [];
-const messageDay = (message?: Message) => message?.createdAt ? new Date(message.createdAt).toDateString() : '';
+const historyPageSize = 75;
+const postgrestValue = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 const mobileLayout = '(max-width: 767px)';
 const onLayoutChange = (callback: () => void) => {
   const query = window.matchMedia?.(mobileLayout);
@@ -45,32 +50,33 @@ type MessageRow = {
   parent_id?: string | null;
   deleted_at?: string | null;
   attachments?: Attachment[] | null;
+  is_call_record?: boolean | null;
+  call_duration?: string | null;
+  poll?: Message['poll'] | null;
 };
 
 const messageFromRow = (row: MessageRow): Message => ({
   id: row.id,
   conversationId: row.conversation_id,
   senderId: row.sender_id,
-  senderName: row.sender_name,
+  senderName: row.sender_name || 'Staff member',
   senderAvatar: row.sender_avatar || '',
   senderRole: row.sender_role || undefined,
-  text: row.deleted_at ? 'Message deleted' : row.text,
+  text: row.deleted_at ? 'Message deleted' : row.text ?? '',
   timestamp: row.timestamp || (row.created_at ? new Date(row.created_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : ''),
   createdAt: row.created_at || undefined,
   seenBy: row.seen_by || [],
-  reactions: row.reactions || [],
+  reactions: !row.deleted_at && Array.isArray(row.reactions) ? row.reactions : [],
   parentId: row.parent_id || undefined,
   isDeleted: Boolean(row.deleted_at),
   attachments: !row.deleted_at && Array.isArray(row.attachments) ? row.attachments : [],
+  isCallRecord: Boolean(row.is_call_record),
+  callDuration: row.call_duration ?? undefined,
+  poll: row.deleted_at ? undefined : row.poll ?? undefined,
 });
 
 const categoryFromRow = (value: string | null | undefined): Channel['category'] =>
   value === 'Projects' || value === 'Departments' || value === 'Outreach' ? value : 'General';
-
-function ChatAvatar({ name, src }: { name: string; src?: string }) {
-  const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-  return src ? <img className="chat-avatar" src={src} alt="" /> : <span className="chat-avatar" aria-hidden="true">{initials}</span>;
-}
 
 export const ChatPage: React.FC = () => {
   const { currentUser, users } = useWorkspace();
@@ -85,8 +91,27 @@ export const ChatPage: React.FC = () => {
   const [sendError, setSendError] = useState('');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [pendingFiles, setPendingFiles] = useState<Record<string, File[]>>({});
-  const draft = drafts[selectedId] ?? '';
-  const files = pendingFiles[selectedId] ?? emptyFiles;
+  const [thread, setThread] = useState<Message>();
+  const composerKey = thread?.id ?? selectedId;
+  const draft = drafts[composerKey] ?? '';
+  const files = pendingFiles[composerKey] ?? emptyFiles;
+  const [replies, setReplies] = useState<Message[]>([]);
+  const [replyCounts, setReplyCounts] = useState<Record<string, number>>({});
+  const [threadLoading, setThreadLoading] = useState(false);
+  const [threadError, setThreadError] = useState('');
+  const [replyCountsError, setReplyCountsError] = useState('');
+  const [unread, setUnread] = useState<Record<string, number>>();
+  const [unreadError, setUnreadError] = useState('');
+  const [historyError, setHistoryError] = useState('');
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [atLatest, setAtLatest] = useState(true);
+  const [collapsed, setCollapsed] = useState({ channels: false, direct: false });
+  const [activeDocument, setActiveDocument] = useState(() => !document.hidden && document.hasFocus());
+  const [chatMenu, setChatMenu] = useState<{ id: string; kind: 'channel' | 'conversation'; name: string; anchor: HTMLButtonElement }>();
+  const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
+  const { confirm, dialog } = useConfirm();
   const [fileError, setFileError] = useState('');
   const [sending, setSending] = useState(false);
   const [showNewMenu, setShowNewMenu] = useState(false);
@@ -102,11 +127,25 @@ export const ChatPage: React.FC = () => {
   const [mobileShowingConversation, setMobileShowingConversation] = useState(false);
   const mobile = useSyncExternalStore(onLayoutChange, isMobileLayout);
   const listRef = useRef<HTMLDivElement>(null);
+  const stickToLatest = useRef(true);
+  const scrollRestore = useRef<{ height: number; top: number }>();
+  const timelinePosition = useRef<number>();
+  const threadTrigger = useRef<HTMLElement>();
+  const messageGeneration = useRef(0);
+  const loadedTargetRef = useRef('');
+  const viewGeneration = useRef(0);
+  const unreadGeneration = useRef(0);
+  const threadRef = useRef<string>();
+  const [change, setChange] = useState(0);
+  const [readRetry, setReadRetry] = useState(0);
+  const actionPending = useRef(new Set<string>());
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
   const newChatRef = useRef<HTMLButtonElement>(null);
   const targetRef = useRef('');
+  const usersRef = useRef(users);
+  usersRef.current = users;
 
   const selectedChannel = channels.find((channel) => channel.id === selectedId);
   const selectedConversation = conversations.find((conversation) => conversation.id === selectedId);
@@ -116,21 +155,27 @@ export const ChatPage: React.FC = () => {
   const title = selectedId ? selectedTitle : 'Chat';
   const SidebarTitle = mobile && !mobileShowingConversation ? 'h1' : 'p';
   const TargetIcon = !selectedId ? MessageCircle : selectedKind === 'conversation' ? Users : selectedChannel?.isPrivate ? LockKeyhole : Hash;
-  const people = (selectedKind === 'channel' ? selectedChannel?.members : selectedConversation?.participants)?.map((id) => users.find((user) => user.id === id)?.name).filter(Boolean) ?? [];
-  const description = selectedChannel?.description || (selectedKind === 'conversation' ? selectedConversation?.type === 'group' ? 'Group message' : 'Direct message' : selectedChannel?.isPrivate ? 'Private channel' : 'Channel');
+  const people = (selectedChannel?.members ?? selectedConversation?.participants ?? []).flatMap((id) => users.filter((user) => user.id === id));
+  const peer = selectedConversation?.type === 'direct' ? people.find((person) => person.id !== currentUser.id) : undefined;
+  const conversationType = selectedChannel ? selectedChannel.isPrivate ? 'Private channel' : 'Public channel' : selectedConversation?.type === 'group' ? 'Group message' : 'Direct message';
+  const description = selectedChannel?.description || (peer?.status === 'online' ? 'Online' : peer?.lastSeen ? `Last seen ${peer.lastSeen}` : conversationType);
   const visibleMessages = loadedTarget === selectedId ? messages : [];
+  const threadParent = thread && (visibleMessages.find((message) => message.id === thread.id) ?? thread);
+  const { typingIds, reportTyping } = useChatTyping(!mobile || mobileShowingConversation ? selectedId : '', currentUser.id);
+  const typingPeople = users.filter((person) => typingIds.includes(person.id)
+    && (!selectedConversation || selectedConversation.participants.includes(person.id))
+    && (!selectedChannel?.isPrivate || selectedChannel.members.includes(person.id) || person.systemRole === 'admin'));
 
   const load = useCallback(async () => {
     setLoading(true);
     setLoadError('');
-    const [channelResult, membershipResult, conversationResult, participantResult, messageResult] = await Promise.all([
+    const [channelResult, membershipResult, conversationResult, participantResult] = await Promise.all([
       supabase.from('channels').select('*').order('created_at', { ascending: true }),
       supabase.from('channel_members').select('channel_id,user_id'),
       supabase.from('conversations').select('id,type,name').order('created_at', { ascending: false }),
       supabase.from('conversation_participants').select('conversation_id,user_id'),
-      supabase.from('messages').select(messageColumns).is('parent_id', null).order('created_at', { ascending: false }).limit(200),
     ]);
-    const firstError = channelResult.error || membershipResult.error || conversationResult.error || participantResult.error || messageResult.error;
+    const firstError = channelResult.error || membershipResult.error || conversationResult.error || participantResult.error;
     if (firstError) {
       setLoadError(`Chat could not be loaded: ${firstError.message}`);
       setLoading(false);
@@ -156,11 +201,6 @@ export const ChatPage: React.FC = () => {
         category: categoryFromRow(row.category),
         imageUrl: row.image_url || undefined,
       }));
-    const loadedMessages = ((messageResult.data || []) as MessageRow[]).map(messageFromRow);
-    const lastByConversation = new Map<string, Message>();
-    loadedMessages.forEach((message) => {
-      if (!lastByConversation.has(message.conversationId)) lastByConversation.set(message.conversationId, message);
-    });
     const participantRows = participantResult.data || [];
     const participants = new Map<string, string[]>();
     participantRows.forEach((row) => {
@@ -171,8 +211,7 @@ export const ChatPage: React.FC = () => {
       .map((row) => {
         const memberIds = participants.get(row.id) || [];
         const group = row.type === 'group' || memberIds.length > 2;
-        const peer = users.find((user) => memberIds.includes(user.id) && user.id !== currentUser.id);
-        const last = lastByConversation.get(row.id);
+        const peer = usersRef.current.find((user) => memberIds.includes(user.id) && user.id !== currentUser.id);
         return {
           id: row.id,
           type: group ? 'group' : 'direct',
@@ -180,7 +219,6 @@ export const ChatPage: React.FC = () => {
           avatar: group ? undefined : peer?.avatar,
           participants: memberIds,
           unreadCount: 0,
-          lastMessage: last ? { text: last.text, timestamp: last.timestamp, senderId: last.senderId } : undefined,
         };
       });
 
@@ -189,61 +227,227 @@ export const ChatPage: React.FC = () => {
     const requested = new URLSearchParams(window.location.search).get('c');
     const requestedChannel = loadedChannels.find((channel) => channel.id === requested);
     const requestedConversation = loadedConversations.find((conversation) => conversation.id === requested);
-    setMobileShowingConversation(Boolean(requestedChannel || requestedConversation));
+    if (!targetRef.current) setMobileShowingConversation(Boolean(requestedChannel || requestedConversation));
     const nextKind = requestedChannel || (!requestedConversation && loadedChannels.length) ? 'channel' : 'conversation';
     const nextId = requestedChannel?.id || requestedConversation?.id || loadedChannels[0]?.id || loadedConversations[0]?.id || '';
     setSelectedKind(nextKind);
     if (targetRef.current !== nextId) {
+      loadedTargetRef.current = '';
       setMessages([]);
       setLoadedTarget('');
     }
     targetRef.current = nextId;
     setSelectedId(nextId);
     setLoading(false);
-  }, [currentUser.id, currentUser.systemRole, users]);
+  }, [currentUser.id, currentUser.systemRole]);
 
   useEffect(() => { void load(); }, [load]);
 
-  useEffect(() => {
-    if (!selectedId) {
-      setMessages([]);
+  const refreshUnread = useCallback(async () => {
+    const request = ++unreadGeneration.current;
+    const { data, error } = await supabase.rpc('chat_unread_counts');
+    if (request !== unreadGeneration.current) return;
+    if (error) {
+      setUnreadError(`Unread counts are unavailable: ${error.message}`);
       return;
     }
-    let active = true;
-    const refresh = async () => {
-      const { data, error } = await supabase.from('messages')
-        .select(messageColumns)
-        .eq('conversation_id', selectedId)
-        .is('parent_id', null)
-        .order('created_at', { ascending: true })
-        .limit(100);
-      if (error) {
-        if (active) setLoadError(`Messages could not be loaded: ${error.message}`);
-        return;
-      }
-      if (active) {
-        setMessages(((data || []) as MessageRow[]).map(messageFromRow));
-        setLoadedTarget(selectedId);
-        setLoadError('');
-      }
-    };
-    void refresh();
-    const subscription = supabase.channel(`chat:${selectedId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages', filter: `conversation_id=eq.${selectedId}` }, () => void refresh())
-      .subscribe();
-    return () => {
-      active = false;
-      void supabase.removeChannel(subscription);
-    };
-  }, [selectedId]);
+    const rows = (data ?? []) as { conversation_id: string; unread_count: number }[];
+    setUnread(Object.fromEntries(rows.map((row) => [row.conversation_id, Number(row.unread_count)])));
+    setUnreadError('');
+  }, []);
 
   useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const schedule = () => { clearTimeout(timer); timer = setTimeout(() => { void refreshUnread(); }, 160); };
+    void refreshUnread();
+    const subscription = supabase.channel('flown-chat-messages')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (event) => {
+        schedule();
+        const row = event.new as Partial<MessageRow>;
+        const id = (event.old as Partial<MessageRow>).id;
+        if (event.eventType === 'DELETE' && id) {
+          setMessages((previous) => previous.filter((message) => message.id !== id));
+          setReplies((previous) => previous.filter((message) => message.id !== id));
+          setChange((value) => value + 1);
+        } else if (row.conversation_id === targetRef.current) {
+          if (event.eventType === 'UPDATE') {
+            const message = messageFromRow(row as MessageRow);
+            setMessages((previous) => previous.map((current) => current.id === message.id ? message : current));
+            setReplies((previous) => previous.map((current) => current.id === message.id ? message : current));
+            if (!message.isDeleted && loadedTargetRef.current === row.conversation_id) return;
+          }
+          setChange((value) => value + 1);
+        }
+      })
+      .subscribe((status) => { if (status === 'SUBSCRIBED') { schedule(); setChange((value) => value + 1); } });
+    return () => { clearTimeout(timer); unreadGeneration.current++; void supabase.removeChannel(subscription); };
+  }, [refreshUnread]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    const generation = ++messageGeneration.current;
+    const refresh = async () => {
+      const { data, error } = await supabase.from('messages').select(messageColumns)
+        .eq('conversation_id', selectedId).is('parent_id', null)
+        .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(historyPageSize + 1);
+      if (generation !== messageGeneration.current || targetRef.current !== selectedId) return;
+      if (error) { setHistoryError(`Messages could not be loaded: ${error.message}`); return; }
+      const rows = ((data ?? []) as MessageRow[]).filter((row) => row.conversation_id === selectedId && !row.parent_id);
+      const latest = rows.slice(0, historyPageSize).reverse().map(messageFromRow);
+      const firstPage = loadedTargetRef.current !== selectedId;
+      if (firstPage) setHasOlder(rows.length > historyPageSize);
+      setMessages((previous) => {
+        if (firstPage || !latest.length) return latest;
+        const start = previous.findIndex((message) => message.id === latest[0].id);
+        if (start >= 0) return [...previous.slice(0, start), ...latest];
+        const ids = new Set(latest.map((message) => message.id));
+        return [...previous.filter((message) => !ids.has(message.id)), ...latest];
+      });
+      loadedTargetRef.current = selectedId;
+      setLoadedTarget(selectedId);
+      setHistoryError('');
+    };
+    void refresh();
+    return () => { messageGeneration.current++; };
+  }, [selectedId, change]);
+
+  const parentIds = visibleMessages.map((message) => message.id).join('\n');
+  useEffect(() => {
+    if (!parentIds) return;
+    let active = true;
+    void supabase.rpc('chat_thread_counts', { p_conversation_id: selectedId, p_parent_ids: parentIds.split('\n') }).then(({ data, error }) => {
+      if (!active) return;
+      if (error) { setReplyCountsError(`Reply counts are unavailable: ${error.message}`); return; }
+      const rows = (data ?? []) as { parent_id: string; reply_count: number }[];
+      setReplyCounts(Object.fromEntries(rows.map((row) => [row.parent_id, Number(row.reply_count)])));
+      setReplyCountsError('');
+    });
+    return () => { active = false; };
+  }, [selectedId, parentIds, change]);
+
+  const threadId = thread?.id;
+  useEffect(() => {
+    if (!threadId) return;
+    let active = true;
+    const loadReplies = async () => {
+      const collected: Message[] = [];
+      const batchSize = 250;
+      for (let offset = 0; active; offset += batchSize) {
+        const { data, error } = await supabase.from('messages').select(messageColumns)
+          .eq('conversation_id', selectedId).eq('parent_id', threadId)
+          .order('created_at', { ascending: true, nullsFirst: false }).order('id', { ascending: true }).range(offset, offset + batchSize - 1);
+        if (!active) return;
+        if (error) { setThreadError(`Replies could not be loaded: ${error.message}`); setThreadLoading(false); return; }
+        const rows = (data ?? []) as MessageRow[];
+        collected.push(...rows.filter((row) => row.conversation_id === selectedId && row.parent_id === threadId).map(messageFromRow));
+        if (rows.length < batchSize) break;
+      }
+      if (!active) return;
+      setReplies(collected);
+      setThreadError('');
+      setThreadLoading(false);
+    };
+    void loadReplies();
+    return () => { active = false; };
+  }, [selectedId, threadId, change]);
+
+  useEffect(() => {
+    const update = () => setActiveDocument(!document.hidden && document.hasFocus());
+    window.addEventListener('focus', update);
+    window.addEventListener('blur', update);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.removeEventListener('focus', update);
+      window.removeEventListener('blur', update);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+
+  const markRead = useCallback(async (id: string, parentId: string | null = null, messageIds: string[] | null = null) => {
+    const { error } = await supabase.rpc('chat_mark_read', { p_conversation_id: id, p_parent_id: parentId, p_message_ids: messageIds });
+    if (error) { setActionError(`Could not mark conversation as read: ${error.message}`); return; }
+    const ids = messageIds && new Set(messageIds);
+    const mark = (items: Message[]) => items.map((message) => message.conversationId === id && !message.isDeleted
+      && (!ids || ids.has(message.id)) && !message.seenBy.includes(currentUser.id) ? { ...message, seenBy: [...message.seenBy, currentUser.id] } : message);
+    setMessages(mark);
+    setReplies(mark);
+    void refreshUnread();
+  }, [currentUser.id, refreshUnread]);
+
+  const unreadVisible = (threadId ? replies : visibleMessages).filter((message) => !message.isDeleted
+    && message.senderId !== currentUser.id && !message.seenBy.includes(currentUser.id)).map((message) => message.id).join('\n');
+  useEffect(() => {
+    if (!selectedId || !unreadVisible || !activeDocument || !atLatest || (mobile && !mobileShowingConversation) || loadedTarget !== selectedId) return;
+    const timer = setTimeout(() => { void markRead(selectedId, threadId ?? null, unreadVisible.split('\n')); }, 250);
+    return () => clearTimeout(timer);
+  }, [selectedId, unreadVisible, activeDocument, atLatest, mobile, mobileShowingConversation, loadedTarget, threadId, markRead, readRetry]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    if (scrollRestore.current) {
+      list.scrollTop = scrollRestore.current.top + list.scrollHeight - scrollRestore.current.height;
+      scrollRestore.current = undefined;
+    } else if (!threadId && timelinePosition.current !== undefined) {
+      list.scrollTop = timelinePosition.current;
+      timelinePosition.current = undefined;
+    } else if (stickToLatest.current) list.scrollTop = list.scrollHeight;
+    const latest = list.scrollHeight - list.clientHeight - list.scrollTop < 56;
+    stickToLatest.current = latest;
+    setAtLatest(latest);
+  }, [messages, replies, mobileShowingConversation, threadId, loadedTarget]);
+
+  const jumpToLatest = () => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [messages, mobileShowingConversation]);
+    stickToLatest.current = true;
+    setAtLatest(true);
+    setReadRetry((value) => value + 1);
+  };
+
+  const loadOlder = async () => {
+    const oldest = visibleMessages[0];
+    if (!oldest || loadingOlder) return;
+    const id = selectedId;
+    const generation = viewGeneration.current;
+    setLoadingOlder(true);
+    const query = supabase.from('messages').select(messageColumns).eq('conversation_id', id).is('parent_id', null);
+    const older = oldest.createdAt
+      ? query.or(`created_at.lt.${postgrestValue(oldest.createdAt)},and(created_at.eq.${postgrestValue(oldest.createdAt)},id.lt.${postgrestValue(oldest.id)}),created_at.is.null`)
+      : query.is('created_at', null).lt('id', oldest.id);
+    const { data, error } = await older
+      .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(historyPageSize + 1);
+    if (viewGeneration.current !== generation) return;
+    setLoadingOlder(false);
+    if (error) { setHistoryError(`Older messages could not be loaded: ${error.message}`); return; }
+    const rows = (data ?? []) as MessageRow[];
+    const list = listRef.current;
+    if (list) scrollRestore.current = { top: list.scrollTop, height: list.scrollHeight };
+    setMessages((current) => {
+      const ids = new Set(current.map((message) => message.id));
+      return [...rows.slice(0, historyPageSize).filter((row) => !ids.has(row.id)).reverse().map(messageFromRow), ...current];
+    });
+    setHasOlder(rows.length > historyPageSize);
+    setHistoryError('');
+  };
 
   const selectTarget = (id: string, kind: 'channel' | 'conversation') => {
     setShowNewMenu(false);
+    setChatMenu(undefined);
     if (id !== targetRef.current) {
+      viewGeneration.current++;
+      setThread(undefined);
+      threadRef.current = undefined;
+      loadedTargetRef.current = '';
+      stickToLatest.current = true;
+      timelinePosition.current = undefined;
+      scrollRestore.current = undefined;
+      setHasOlder(false);
+      setLoadingOlder(false);
+      setReplyCounts({});
+      setReplyCountsError('');
+      setHistoryError('');
+      setActionError('');
+      setNotice('');
       setFileError('');
       setSendError('');
       setDownloadError('');
@@ -259,16 +463,120 @@ export const ChatPage: React.FC = () => {
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   };
 
+  const openThread = (message: Message) => {
+    viewGeneration.current++;
+    setLoadingOlder(false);
+    threadTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    timelinePosition.current = listRef.current?.scrollTop;
+    threadRef.current = message.id;
+    stickToLatest.current = true;
+    setThread(message);
+    setReplies([]);
+    setThreadError('');
+    setThreadLoading(true);
+    setFileError('');
+    setSendError('');
+    setActionError('');
+    setNotice('');
+    reportTyping(false);
+    requestAnimationFrame(() => { if (threadRef.current === message.id) composerRef.current?.focus({ preventScroll: true }); });
+  };
+
+  const closeThread = () => {
+    viewGeneration.current++;
+    threadRef.current = undefined;
+    setThread(undefined);
+    setReplies([]);
+    setSendError('');
+    setFileError('');
+    setActionError('');
+    setNotice('');
+    reportTyping(false);
+    requestAnimationFrame(() => {
+      if (threadRef.current) return;
+      const trigger = threadTrigger.current;
+      const message = document.getElementById(trigger?.closest('article')?.id ?? '');
+      const button = message && [...message.querySelectorAll('button')].find((item) =>
+        item.getAttribute('aria-label') === trigger?.getAttribute('aria-label') && !!item.getClientRects().length);
+      (button ?? composerRef.current)?.focus({ preventScroll: true });
+      threadTrigger.current = undefined;
+    });
+  };
+
+  const copy = async (text: string, confirmation: string) => {
+    setNotice('');
+    setActionError('');
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(confirmation);
+    } catch (error) {
+      setActionError(`Could not copy to the clipboard: ${error instanceof Error ? error.message : 'Clipboard unavailable'}`);
+    }
+  };
+
+  const copyConversationLink = (id: string) => {
+    const url = new URL('/chat', window.location.origin);
+    url.searchParams.set('c', id);
+    void copy(url.href, 'Conversation link copied.');
+  };
+
+  const updateMessage = (id: string, update: (message: Message) => Message) => {
+    const apply = (messages: Message[]) => messages.map((message) => message.id === id ? update(message) : message);
+    setMessages(apply);
+    setReplies(apply);
+  };
+
+  const messageAction = async (message: Message, label: string, action: () => PromiseLike<{ error: { message: string } | null }>) => {
+    if (actionPending.current.has(message.id)) return false;
+    actionPending.current.add(message.id);
+    setActionError('');
+    try {
+      const { error } = await action();
+      if (error) throw new Error(error.message);
+      return true;
+    } catch (error) {
+      if (targetRef.current === message.conversationId) setActionError(`Could not ${label}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      return false;
+    } finally {
+      actionPending.current.delete(message.id);
+    }
+  };
+
+  const reactTo = (message: Message, emoji: string) => messageAction(message, 'change reaction', async () => {
+    const { data, error } = await supabase.rpc('toggle_message_reaction', { p_message_id: message.id, p_emoji: emoji });
+    if (!error && Array.isArray(data)) updateMessage(message.id, (current) => current.isDeleted ? current : { ...current, reactions: data as Message['reactions'] });
+    return { error };
+  });
+
+  const editMessage = (message: Message, text: string) => messageAction(message, 'edit message', async () => {
+    const { data, error } = await supabase.from('messages').update({ text }).eq('id', message.id)
+      .eq('sender_id', currentUser.id).eq('conversation_id', message.conversationId).is('deleted_at', null).select(messageColumns).single();
+    if (!error && data) updateMessage(message.id, () => messageFromRow(data as MessageRow));
+    return { error };
+  });
+
+  const deleteMessage = async (message: Message) => {
+    if (!await confirm({ title: 'Delete message?', message: 'The message text and attachments will no longer be shown. Replies will be kept.' })) return;
+    const deleted = await messageAction(message, 'delete message', () => supabase.rpc('delete_own_message', { p_message_id: message.id }));
+    if (deleted) {
+      updateMessage(message.id, (current) => ({ ...current, isDeleted: true, text: 'Message deleted', attachments: [], reactions: [] }));
+      setChange((value) => value + 1);
+    }
+  };
+
   const send = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const text = draft.trim();
     if ((!text && !files.length) || !selectedId || sending) return;
     const targetId = selectedId;
-    const targetKind = selectedKind;
+    const parentId = threadId;
+    const draftKey = composerKey;
+    const isSameView = () => targetRef.current === targetId && threadRef.current === parentId;
     const messageId = `msg-${crypto.randomUUID()}`;
     const attachments: Attachment[] = [];
     setSending(true);
     setSendError('');
+    reportTyping(false);
     try {
       for (const file of files) attachments.push(await uploadChatAttachment(file, currentUser.id, targetId, messageId));
     } catch (error) {
@@ -277,13 +585,14 @@ export const ChatPage: React.FC = () => {
         const cleanup = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).remove(paths);
         if (cleanup.error) console.warn('Could not remove incomplete chat attachments:', cleanup.error.message);
       }
-      if (targetRef.current === targetId) setSendError(error instanceof Error ? error.message : 'Could not upload the attachments.');
+      if (isSameView()) setSendError(error instanceof Error ? error.message : 'Could not upload the attachments.');
       setSending(false);
       return;
     }
     const { data, error } = await supabase.from('messages').insert({
       id: messageId,
       conversation_id: targetId,
+      parent_id: parentId ?? null,
       sender_id: currentUser.id,
       sender_name: currentUser.name,
       sender_avatar: currentUser.avatar || null,
@@ -301,24 +610,22 @@ export const ChatPage: React.FC = () => {
         const cleanup = await supabase.storage.from(CHAT_ATTACHMENT_BUCKET).remove(paths);
         if (cleanup.error) console.warn('Could not remove rejected chat attachments:', cleanup.error.message);
       }
-      if (targetRef.current === targetId) setSendError(`Message could not be sent: ${error.message}`);
+      if (isSameView()) setSendError(`Message could not be sent: ${error.message}`);
       setSending(false);
       return;
     }
     setSending(false);
     if (data) {
       const saved = messageFromRow(data as MessageRow);
-      if (targetRef.current === targetId) {
-        setMessages((current) => current.some((message) => message.id === saved.id) ? current : [...current, saved]);
+      if (isSameView()) {
+        jumpToLatest();
+        const append = (current: Message[]) => current.some((message) => message.id === saved.id) ? current : [...current, saved];
+        if (parentId) setReplies(append); else setMessages(append);
       }
-      if (targetKind === 'conversation') {
-        setConversations((current) => current.map((conversation) => conversation.id === targetId
-          ? { ...conversation, lastMessage: { text: saved.text, timestamp: saved.timestamp, senderId: saved.senderId } }
-          : conversation));
-      }
+      if (parentId && targetRef.current === targetId) setChange((value) => value + 1);
     }
-    setDrafts((current) => current[targetId] === draft ? { ...current, [targetId]: '' } : current);
-    setPendingFiles((current) => ({ ...current, [targetId]: (current[targetId] ?? []).filter((file) => !files.includes(file)) }));
+    setDrafts((current) => current[draftKey] === draft ? { ...current, [draftKey]: '' } : current);
+    setPendingFiles((current) => ({ ...current, [draftKey]: (current[draftKey] ?? []).filter((file) => !files.includes(file)) }));
   };
 
   const pickFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -326,7 +633,7 @@ export const ChatPage: React.FC = () => {
     event.currentTarget.value = '';
     const oversized = picked.filter((file) => file.size > CHAT_FILE_LIMIT);
     setFileError(oversized.length ? `Files must be 20 MB or smaller: ${oversized.map((file) => file.name).join(', ')}` : '');
-    setPendingFiles((current) => ({ ...current, [selectedId]: [...(current[selectedId] ?? []), ...picked.filter((file) => file.size <= CHAT_FILE_LIMIT)] }));
+    setPendingFiles((current) => ({ ...current, [composerKey]: [...(current[composerKey] ?? []), ...picked.filter((file) => file.size <= CHAT_FILE_LIMIT)] }));
   };
 
   const download = async (attachment: Attachment) => {
@@ -431,6 +738,35 @@ export const ChatPage: React.FC = () => {
   };
 
   const otherUsers = users.filter((user) => user.id !== currentUser.id);
+  const renderTarget = (item: Channel | Conversation, kind: 'channel' | 'conversation') => {
+    const channel = 'isPrivate' in item ? item : undefined;
+    const dm = 'participants' in item && item.type === 'direct' ? users.find((user) => user.id !== currentUser.id && item.participants.includes(user.id)) : undefined;
+    const name = dm?.name || item.name;
+    const count = unread?.[item.id] ?? 0;
+    const active = item.id === selectedId;
+    const Icon = channel ? channel.isPrivate ? LockKeyhole : Hash : Users;
+    return <div className="chat-target" key={item.id} data-selected={active ? '' : undefined} data-unread={count ? '' : undefined}>
+      <button type="button" onClick={() => selectTarget(item.id, kind)} aria-current={active ? 'page' : undefined} className="chat-row">
+        {channel?.imageUrl || dm || !channel ? <ChatAvatar name={name} src={channel?.imageUrl || dm?.avatar} online={dm?.status === 'online'} fallback={channel || !dm ? <Icon /> : undefined} /> : <Icon aria-hidden="true" />}
+        <span className="truncate">{name}</span>
+        {!!count && <span className="chat-unread" aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>}
+      </button>
+      <button type="button" className="chat-control chat-target-menu" aria-label={`More options for ${name}`} title={`More options for ${name}`} aria-expanded={chatMenu?.id === item.id}
+        onClick={(event) => setChatMenu(chatMenu?.id === item.id ? undefined : { id: item.id, kind, name, anchor: event.currentTarget })}><MoreHorizontal /></button>
+    </div>;
+  };
+  const displayed = threadParent ? replies : visibleMessages;
+  const renderMessage = (message: Message, previous?: Message, enableThread = false) => <ChatMessage
+    key={message.id} message={message} grouped={continuesGroup(previous, message)} userId={currentUser.id}
+    avatar={users.find((user) => user.id === message.senderId)?.avatar} replyCount={enableThread ? replyCounts[message.id] : undefined}
+    onThread={enableThread && (!message.isDeleted || replyCounts[message.id] > 0) ? () => openThread(message) : undefined}
+    onReact={(emoji) => { void reactTo(message, emoji); }} onCopy={() => { void copy(message.text, 'Message copied.'); }}
+    onEdit={(text) => editMessage(message, text)} onDelete={() => { void deleteMessage(message); }} onDownload={(attachment) => { void download(attachment); }}
+  />;
+  const groupUnread = (items: (Channel | Conversation)[]) => items.reduce((sum, item) => sum + (unread?.[item.id] ?? 0), 0);
+  const channelUnread = groupUnread(channels);
+  const directUnread = groupUnread(conversations);
+  const shownReplyCount = replies.filter((message) => !message.isDeleted).length;
 
   return (
     <main className="flown-chat flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden">
@@ -450,90 +786,121 @@ export const ChatPage: React.FC = () => {
         <nav aria-label="Channels and direct messages" className="chat-scroll min-h-0 flex-1 overflow-y-auto p-2.5 pt-4">
           {loading && <p role="status" className="px-2 py-4 text-sm text-[var(--text-muted)]">Loading chat…</p>}
           {loadError && <p role="alert" className="px-2 py-3 text-sm text-[var(--chat-error)]">{loadError}</p>}
+          {unreadError && <button type="button" className="chat-text-button" title={unreadError} onClick={() => void refreshUnread()}>Retry unread counts</button>}
           {!loading && !loadError && <>
-            <section aria-label="Channels">
-              <h2 className="px-2.5 pb-2 text-xs font-semibold text-[var(--chat-muted)]">Channels</h2>
+            <details open={!collapsed.channels} onToggle={(event) => {
+              const closed = !event.currentTarget.open;
+              setCollapsed((current) => current.channels === closed ? current : { ...current, channels: closed });
+            }} className="chat-nav-group">
+              <summary><ChevronRight aria-hidden="true" />Channels{collapsed.channels && channelUnread > 0 && <span className="chat-unread" aria-label={`${channelUnread} unread in channels`}>{channelUnread}</span>}</summary>
               <div className="space-y-0.5">
-                {[...channels.filter((channel) => !channel.isPrivate), ...channels.filter((channel) => channel.isPrivate)].map((channel) => (
-                  <button key={channel.id} type="button" onClick={() => selectTarget(channel.id, 'channel')} aria-current={selectedKind === 'channel' && channel.id === selectedId ? 'page' : undefined} className="chat-row">
-                    {channel.isPrivate ? <LockKeyhole aria-hidden="true" /> : <Hash aria-hidden="true" />}<span className="truncate">{channel.name}</span>
-                  </button>
-                ))}
+                {[...channels.filter((channel) => !channel.isPrivate), ...channels.filter((channel) => channel.isPrivate)].map((channel) => renderTarget(channel, 'channel'))}
                 {!channels.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">No channels are available.</p>}
               </div>
-            </section>
-            <section aria-label="Direct messages" className="mt-6">
-              <h2 className="px-2.5 pb-2 text-xs font-semibold text-[var(--chat-muted)]">Direct messages</h2>
+            </details>
+            <details open={!collapsed.direct} onToggle={(event) => {
+              const closed = !event.currentTarget.open;
+              setCollapsed((current) => current.direct === closed ? current : { ...current, direct: closed });
+            }} className="chat-nav-group mt-4">
+              <summary><ChevronRight aria-hidden="true" />Direct messages{collapsed.direct && directUnread > 0 && <span className="chat-unread" aria-label={`${directUnread} unread in direct messages`}>{directUnread}</span>}</summary>
               <div className="space-y-0.5">
-                {conversations.map((conversation) => (
-                  <button key={conversation.id} type="button" onClick={() => selectTarget(conversation.id, 'conversation')} aria-current={selectedKind === 'conversation' && conversation.id === selectedId ? 'page' : undefined} className="chat-row">
-                    <ChatAvatar name={conversation.name} src={conversation.avatar} /><span className="truncate">{conversation.name}</span>
-                  </button>
-                ))}
+                {conversations.map((conversation) => renderTarget(conversation, 'conversation'))}
                 {!conversations.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">No direct messages yet.</p>}
               </div>
-            </section>
+            </details>
           </>}
         </nav>
+        {chatMenu && <ChatPopover anchor={chatMenu.anchor} label={`Options for ${chatMenu.name}`} onClose={() => setChatMenu(undefined)}>
+          <button type="button" className="chat-menu-item" onClick={() => { selectTarget(chatMenu.id, chatMenu.kind); setShowDetails(true); }}><Info />View details</button>
+          <button type="button" className="chat-menu-item" onClick={() => { const { id, anchor } = chatMenu; setChatMenu(undefined); anchor.focus(); void markRead(id); }}><Check />Mark as read</button>
+          <button type="button" className="chat-menu-item" onClick={() => { const { id, anchor } = chatMenu; setChatMenu(undefined); anchor.focus(); copyConversationLink(id); }}><Link />Copy conversation link</button>
+        </ChatPopover>}
       </aside>
 
       <section className={`${mobileShowingConversation ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col md:flex`} aria-label={title}>
         <header className="chat-header chat-gutter relative flex shrink-0 items-center gap-2.5" onKeyDown={(event) => { if (showDetails && event.key === 'Escape') { event.stopPropagation(); setShowDetails(false); detailsRef.current?.focus(); } }}>
-          <button type="button" aria-label="Back to chat list" onClick={() => { setMobileShowingConversation(false); setShowDetails(false); }} className="chat-control md:!hidden"><ArrowLeft /></button>
-          {selectedConversation?.type === 'direct' ? <ChatAvatar name={selectedTitle} src={selectedConversation.avatar} /> : <TargetIcon aria-hidden="true" className="size-5 shrink-0 text-[var(--chat-muted)]" />}
+          {threadParent ? <button type="button" aria-label="Back to conversation" title="Back to conversation" onClick={closeThread} className="chat-control"><ArrowLeft /></button>
+            : <button type="button" aria-label="Back to chat list" onClick={() => { setMobileShowingConversation(false); setShowDetails(false); }} className="chat-control md:!hidden"><ArrowLeft /></button>}
+          {selectedId ? <ChatAvatar name={title} src={selectedChannel?.imageUrl || peer?.avatar || selectedConversation?.avatar} online={peer?.status === 'online'}
+            fallback={selectedChannel || !peer ? <TargetIcon /> : undefined} /> : <MessageCircle aria-hidden="true" className="size-5" />}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
-            {selectedId && <p className="truncate text-xs text-[var(--chat-muted)]">{description}</p>}
+            <h1 className="truncate text-lg font-bold tracking-tight">{threadParent ? 'Thread' : peer?.name || title}</h1>
+            {selectedId && <p className="mt-0.5 truncate text-xs text-[var(--chat-muted)]">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
           </div>
           {selectedId && <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title="Conversation details" aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}><Info /></button>}
-          {showDetails && <div className="chat-float absolute right-3 top-full z-20 mt-2 w-64 max-w-[calc(100%-24px)] rounded-lg p-4 text-sm">
-            <h3 className="break-words font-semibold">{title}</h3>
-            <p className="mt-1 break-words text-[var(--chat-muted)]">{description}</p>
-            {people.length > 0 && <><h4 className="mt-3 font-semibold">Members</h4><ul className="mt-1 max-h-36 space-y-1 overflow-y-auto break-words text-[var(--chat-muted)]">{people.map((name, index) => <li key={index}>{name}</li>)}</ul></>}
+          {showDetails && <div className="chat-float absolute right-3 top-full z-20 mt-2 w-72 max-w-[calc(100%-24px)] rounded-lg p-3 text-sm" aria-label="About this conversation" role="region">
+            <div className="flex items-start justify-between gap-2 px-1">
+              <div className="min-w-0"><h2 className="break-words font-bold">{peer?.name || title}</h2>
+                <p className="mt-1 text-xs text-[var(--chat-muted)]">{conversationType}</p></div>
+              <button type="button" className="chat-control chat-small" aria-label="Close conversation details" onClick={() => { setShowDetails(false); detailsRef.current?.focus(); }}><X /></button>
+            </div>
+            {description !== conversationType && <p className="mt-2 break-words px-1 text-[var(--chat-muted)]">{description}</p>}
+            {people.length > 0 && <><h3 className="mt-4 px-1 text-xs font-semibold text-[var(--chat-muted)]">Members</h3><ul className="chat-scroll mt-1 max-h-40 overflow-y-auto">{people.map((person) =>
+              <li key={person.id} className="flex items-center gap-2 px-1 py-1.5"><ChatAvatar name={person.name} src={person.avatar} online={person.status === 'online'} /><span className="truncate">{person.name}</span></li>
+            )}</ul></>}
+            <button type="button" className="chat-menu-item mt-2" onClick={() => copyConversationLink(selectedId)}><Link />Copy conversation link</button>
           </div>}
         </header>
-        <div ref={listRef} className="chat-scroll chat-gutter min-h-0 flex-1 overflow-y-auto">
-          <div className="flex min-h-full flex-col gap-4 py-5">
-            {loadError && <p role="alert" className="text-sm text-[var(--chat-error)]">{loadError}</p>}
+        <div className="relative flex min-h-0 flex-1 flex-col">
+        <div ref={listRef} className="chat-scroll chat-gutter min-h-0 flex-1 overflow-y-auto" onScroll={(event) => {
+          const list = event.currentTarget;
+          const latest = list.scrollHeight - list.clientHeight - list.scrollTop < 56;
+          stickToLatest.current = latest;
+          setAtLatest(latest);
+        }}>
+          <div className="chat-measure chat-timeline">
+            {(loadError || historyError) && <p role="alert" className="text-sm text-[var(--chat-error)]">{loadError || historyError} {!loadedTarget && historyError && <button type="button" className="chat-text-button" onClick={() => setChange((value) => value + 1)}>Retry</button>}</p>}
+            {!threadParent && replyCountsError && <p role="alert" className="text-xs text-[var(--chat-error)]">{replyCountsError} <button type="button" className="chat-text-button" onClick={() => setChange((value) => value + 1)}>Retry</button></p>}
             {downloadError && <p role="alert" className="text-sm text-[var(--chat-error)]">{downloadError}</p>}
-            {!loadError && (loading || (selectedId && loadedTarget !== selectedId))
+            {!threadParent && !loadError && !historyError && (loading || (selectedId && loadedTarget !== selectedId))
               ? <p role="status" className="text-sm text-[var(--chat-muted)]">Loading messages…</p>
-              : !loadError && visibleMessages.length === 0 && <div className="max-w-md pb-3">
+              : !threadParent && !loadError && !historyError && visibleMessages.length === 0 && <div className="max-w-md pb-3">
                 <h3 className="text-xl font-semibold tracking-tight">{selectedId ? 'No messages yet' : 'Choose a conversation'}</h3>
                 <p className="mt-1 text-sm leading-relaxed text-[var(--chat-muted)]">{selectedId ? 'Send a message to start the conversation.' : 'Open a channel or start a direct message.'}</p>
               </div>}
-            {visibleMessages.map((message, index) => {
+            {!threadParent && hasOlder && <button type="button" className="chat-history chat-text-button" disabled={loadingOlder} onClick={() => void loadOlder()}>{loadingOlder ? 'Loading…' : 'Load older messages'}</button>}
+            {threadParent && <>
+              <div className="chat-thread-parent">{renderMessage(threadParent)}</div>
+              <p className="chat-date">{threadLoading || threadError ? 'Replies' : `${shownReplyCount} ${shownReplyCount === 1 ? 'reply' : 'replies'}`}</p>
+              {threadLoading && <p role="status" className="text-sm text-[var(--chat-muted)]">Loading replies…</p>}
+              {threadError && <p role="alert" className="text-sm text-[var(--chat-error)]">{threadError} <button type="button" className="chat-text-button" onClick={() => { setThreadLoading(true); setChange((value) => value + 1); }}>Retry</button></p>}
+            </>}
+            {displayed.map((message, index) => {
               const day = messageDay(message);
+              const previous = displayed[index - 1];
               return <React.Fragment key={message.id}>
-                {day && day !== 'Invalid Date' && day !== messageDay(visibleMessages[index - 1]) && <div className="flex items-center gap-3 text-xs font-medium text-[var(--chat-muted)]"><span>{dateLabel.format(new Date(day))}</span><span aria-hidden="true" className="h-px flex-1 bg-[var(--chat-line)]" /></div>}
-                <article className="flex gap-3">
-                  <ChatAvatar name={message.senderName} src={message.senderAvatar} />
-                  <div className="min-w-0">
-                    <p className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold"><span className="break-words">{message.senderId === currentUser.id ? 'You' : message.senderName}</span><time dateTime={message.createdAt} className="text-xs font-normal text-[var(--chat-muted)]">{message.timestamp}</time></p>
-                    {message.text && <p className={`max-w-[75ch] whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere] ${message.isDeleted ? 'italic text-[var(--chat-muted)]' : 'text-[var(--text-body)]'}`}>{message.text}</p>}
-                    {!!message.attachments?.length && <ul aria-label="Attachments" className="mt-1.5 flex flex-wrap gap-1.5">{message.attachments.map((attachment) => <li className="min-w-0 max-w-full" key={attachment.id}>
-                      <button type="button" onClick={() => void download(attachment)} className="flex min-h-9 max-w-full items-center gap-2 rounded-md border border-[var(--chat-line)] px-2.5 text-left text-xs hover:bg-[var(--chat-hover)]"><FileText aria-hidden="true" className="size-4 shrink-0 text-[var(--chat-muted)]" /><span className="truncate">{attachment.name}</span><Download aria-hidden="true" className="size-3.5 shrink-0 text-[var(--chat-muted)]" /></button>
-                    </li>)}</ul>}
-                  </div>
-                </article>
+                {day !== messageDay(previous) && day && <div className="chat-date"><time dateTime={message.createdAt}>{dateLabel.format(new Date(day))}</time></div>}
+                {renderMessage(message, previous, !threadParent)}
               </React.Fragment>;
             })}
           </div>
         </div>
-        {selectedId && <form key={selectedId} onSubmit={(event) => void send(event)} className="chat-gutter shrink-0 pb-4 pt-1">
+        {!atLatest && <button type="button" className="chat-jump chat-float" onClick={jumpToLatest}><ArrowDown aria-hidden="true" />Jump to latest</button>}
+        </div>
+        {(notice || actionError) && <div className="chat-gutter"><p role={actionError ? 'alert' : 'status'} className={`chat-measure pb-1 text-xs ${actionError ? 'text-[var(--chat-error)]' : 'text-[var(--chat-muted)]'}`}>{actionError || notice}</p></div>}
+        {selectedId && <form key={composerKey} onSubmit={(event) => void send(event)} className="chat-gutter shrink-0 pb-4 pt-1">
+          <div className="chat-measure">
+          {typingPeople.length > 0 && <p role="status" className="chat-typing truncate">{typingPeople.length > 2 ? `${typingPeople.length} people are typing…` : `${typingPeople.map((person) => person.name).join(' and ')} ${typingPeople.length === 1 ? 'is' : 'are'} typing…`}</p>}
           {(sendError || fileError) && <p role="alert" className="mb-2 text-sm text-[var(--chat-error)]">{sendError || fileError}</p>}
           <div className="chat-composer">
-            <textarea ref={composerRef} aria-label="Write a message" rows={2} maxLength={10000} value={draft} onChange={(event) => { const value = event.target.value; setDrafts((current) => ({ ...current, [selectedId]: value })); }} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} placeholder={`Message ${selectedKind === 'channel' ? `#${selectedTitle}` : selectedTitle}`} className="block w-full resize-none bg-transparent px-3.5 py-3 text-base leading-6 outline-none placeholder:text-[var(--chat-muted)] md:text-sm" />
+            {threadParent && <div className="chat-reply-preview"><span>Replying in thread</span><span className="truncate">{threadParent.senderName}: {threadParent.text || threadParent.poll?.question || (threadParent.isCallRecord ? 'Call' : 'Attachment')}</span></div>}
+            <textarea ref={composerRef} aria-label={threadParent ? 'Write a reply' : 'Write a message'} rows={1} maxLength={10000} value={draft}
+              onChange={(event) => { const value = event.target.value; setDrafts((current) => ({ ...current, [composerKey]: value })); reportTyping(Boolean(value.trim())); }}
+              onBlur={() => reportTyping(false)}
+              onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
+              placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${selectedTitle}` : peer?.name || selectedTitle}`}
+              className="block w-full resize-none bg-transparent px-3.5 py-2.5 text-base leading-6 outline-none placeholder:text-[var(--chat-muted)] md:text-sm" />
             {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mb-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <li key={index} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-[var(--chat-line)] pl-2 text-xs">
-              <FileText aria-hidden="true" className="size-4 shrink-0 text-[var(--chat-muted)]" /><span className="truncate">{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} disabled={sending} onClick={() => setPendingFiles((current) => ({ ...current, [selectedId]: (current[selectedId] ?? []).filter((_, position) => position !== index) }))} className="chat-control"><X /></button>
+              <FileText aria-hidden="true" className="size-4 shrink-0 text-[var(--chat-muted)]" /><span className="truncate">{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} disabled={sending} onClick={() => setPendingFiles((current) => ({ ...current, [composerKey]: (current[composerKey] ?? []).filter((_, position) => position !== index) }))} className="chat-control"><X /></button>
             </li>)}</ul>}
-            <div className="flex items-center gap-1 px-2 pb-2">
+            <div className="flex items-center gap-1 px-2 pb-1.5">
               <input ref={fileRef} type="file" multiple hidden onChange={pickFiles} />
               <button type="button" disabled={sending} title="Attach files (up to 20 MB each)" aria-label="Attach files (up to 20 MB each)" onClick={() => fileRef.current?.click()} className="chat-control"><Paperclip /></button>
               <button type="button" title="Dictate message" aria-label="Dictate message" onPointerDown={(event) => event.preventDefault()} onClick={() => { if (composerRef.current) toggleVoiceInputFor(composerRef.current); }} className="chat-control"><Mic /></button>
               <div className="flex-1" />
-              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label="Send message" className="chat-send flex min-h-9 shrink-0 items-center gap-2 rounded-md px-3 text-sm font-semibold"><Send aria-hidden="true" className="size-4" />{sending ? 'Sending…' : 'Send'}</button>
+              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={threadParent ? 'Send reply' : 'Send message'} className="chat-send flex min-h-8 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-semibold"><Send aria-hidden="true" className="size-4" />{sending ? 'Sending…' : 'Send'}</button>
             </div>
+          </div>
           </div>
         </form>}
       </section>
@@ -552,6 +919,7 @@ export const ChatPage: React.FC = () => {
           </form>
         </div>
       </div>}
+      {dialog}
     </main>
   );
 };

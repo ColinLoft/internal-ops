@@ -9,6 +9,8 @@ const mock = vi.hoisted(() => ({
   removeChannel: vi.fn(),
   insert: vi.fn(),
   upload: vi.fn(),
+  rpc: vi.fn(),
+  update: vi.fn(),
 }));
 
 vi.mock('../../context/WorkspaceContext', () => ({
@@ -29,6 +31,7 @@ vi.mock('../../lib/supabase', () => ({
     from: mock.from,
     channel: mock.channel,
     removeChannel: mock.removeChannel,
+    rpc: mock.rpc,
     storage: { from: () => ({ upload: mock.upload }) },
   },
 }));
@@ -66,7 +69,7 @@ let root: Root;
 
 const thenableQuery = (result: { data: unknown[]; error: null }) => {
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'order', 'limit', 'eq', 'is', 'gte', 'not', 'or']) {
+  for (const method of ['select', 'order', 'limit', 'eq', 'is', 'gte', 'not', 'or', 'range']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -88,7 +91,8 @@ describe('ChatPage', () => {
         messages: [messageRow],
       };
       const query = thenableQuery({ data: results[table] || [], error: null });
-      return table === 'messages' ? { ...query, insert: mock.insert } : query;
+      if (table !== 'messages') return query;
+      return Object.assign(query, { insert: mock.insert, update: mock.update });
     });
     mock.channel.mockReturnValue({
       on() { return this; },
@@ -96,6 +100,9 @@ describe('ChatPage', () => {
     });
     mock.removeChannel.mockResolvedValue(undefined);
     mock.upload.mockResolvedValue({ error: null });
+    mock.rpc.mockImplementation(async (name: string) => ({
+      data: name === 'chat_unread_counts' ? [{ conversation_id: 'chan-two', unread_count: 3 }] : [], error: null,
+    }));
     mock.insert.mockImplementation((row) => ({ select: () => ({ single: async () => ({ data: row, error: null }) }) }));
     container = document.createElement('div');
     document.body.append(container);
@@ -117,6 +124,82 @@ describe('ChatPage', () => {
     expect(container.textContent).toContain('Weather station setup is ready.');
     expect(container.textContent).toContain('Taylor Kim');
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('field-notes');
+    expect(container.querySelector('[aria-label="3 unread"]')?.textContent).toBe('3');
+  });
+
+  it('sends replies to the selected thread without consuming the main draft', async () => {
+    await act(async () => root.render(<ChatPage />));
+    const type = (label: string, value: string) => {
+      const field = container.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const click = (label: string) => container.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!.click();
+    await act(async () => type('Write a message', 'Timeline draft'));
+    await act(async () => click('Reply in thread'));
+    expect(container.querySelector('h1')?.textContent).toBe('Thread');
+    expect(container.querySelector('.chat-reply-preview')?.textContent).toContain(messageRow.text);
+    await act(async () => type('Write a reply', 'Thread reply'));
+    await act(async () => click('Send reply'));
+    expect(mock.insert).toHaveBeenCalledWith(expect.objectContaining({ conversation_id: 'chan-one', parent_id: 'msg-one', text: 'Thread reply' }));
+    await act(async () => click('Back to conversation'));
+    expect(container.querySelector<HTMLTextAreaElement>('textarea[aria-label="Write a message"]')?.value).toBe('Timeline draft');
+  });
+
+  it('toggles a reaction using the existing atomic RPC', async () => {
+    mock.rpc.mockImplementation(async (name: string) => ({
+      data: name === 'toggle_message_reaction' ? [{ emoji: '👍', users: ['user-1'] }] : [], error: null,
+    }));
+    await act(async () => root.render(<ChatPage />));
+    await act(async () => container.querySelector<HTMLButtonElement>('button[aria-label="React"]')!.click());
+    const picker = document.body.querySelector('[aria-label="Choose a reaction"]');
+    expect(picker).not.toBeNull();
+    await act(async () => Array.from(picker!.querySelectorAll('button')).find((button) => button.textContent === '👍')!.click());
+    expect(mock.rpc).toHaveBeenCalledWith('toggle_message_reaction', { p_message_id: 'msg-one', p_emoji: '👍' });
+    expect(container.querySelector('.chat-reactions button')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('edits and then soft-deletes an authored message without offering those actions on someone else’s', async () => {
+    const own = { ...messageRow, id: 'msg-own', sender_id: 'user-1', sender_name: 'Morgan Lee', text: 'My original message' };
+    const originalFrom = mock.from.getMockImplementation()!;
+    mock.from.mockImplementation((table: string) => table === 'messages'
+      ? Object.assign(thenableQuery({ data: [own, messageRow], error: null }), { update: mock.update })
+      : originalFrom(table));
+    mock.update.mockImplementation(({ text }) => {
+      own.text = text;
+      const query = thenableQuery({ data: [], error: null });
+      return Object.assign(query, { single: async () => ({ data: own, error: null }) });
+    });
+    const originalRpc = mock.rpc.getMockImplementation()!;
+    mock.rpc.mockImplementation(async (name: string, args: unknown) => {
+      if (name === 'delete_own_message') Object.assign(own, { text: '', deleted_at: '2026-12-14T19:00:00Z' });
+      return originalRpc(name, args);
+    });
+    await act(async () => root.render(<ChatPage />));
+    const more = (id: string) => container.querySelector<HTMLButtonElement>(`#chat-${id} button[aria-label="More message actions"]`)!.click();
+    const menu = () => document.body.querySelector('.chat-popover')!;
+    const menuButton = (label: string) => [...menu().querySelectorAll('button')].find((button) => button.textContent === label);
+    await act(async () => more('msg-one'));
+    expect(menuButton('Edit message')).toBeUndefined();
+    expect(menuButton('Delete message')).toBeUndefined();
+    await act(async () => menu().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await act(async () => more('msg-own'));
+    await act(async () => menuButton('Edit message')!.click());
+    const editor = container.querySelector<HTMLTextAreaElement>('[aria-label="Edit message text"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(editor, 'Edited content');
+      editor.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => container.querySelector<HTMLButtonElement>('.chat-edit button[type=submit]')!.click());
+    expect(mock.update).toHaveBeenCalledWith({ text: 'Edited content' });
+    expect(container.querySelector('#chat-msg-own')?.textContent).toContain('Edited content');
+    await act(async () => more('msg-own'));
+    await act(async () => menuButton('Delete message')!.click());
+    const dialog = container.querySelector('[role="alertdialog"]')!;
+    expect(mock.rpc).not.toHaveBeenCalledWith('delete_own_message', expect.anything());
+    await act(async () => [...dialog.querySelectorAll('button')].find((button) => button.textContent === 'Delete')!.click());
+    expect(mock.rpc).toHaveBeenCalledWith('delete_own_message', { p_message_id: 'msg-own' });
+    expect(container.querySelector('#chat-msg-own')?.textContent).toContain('Message deleted');
   });
 
   it('keeps multiline drafts separate by channel and sends only the selected draft', async () => {
@@ -126,7 +209,7 @@ describe('ChatPage', () => {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(composer(), value);
       composer().dispatchEvent(new Event('input', { bubbles: true }));
     };
-    const select = (name: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.chat-row')).find((button) => button.textContent === name)!.click();
+    const select = (name: string) => Array.from(container.querySelectorAll<HTMLButtonElement>('.chat-row')).find((button) => button.querySelector('.truncate')?.textContent === name)!.click();
     await act(async () => type('  First line\nSecond line  '));
     await act(async () => select('shop'));
     expect(composer().value).toBe('');
