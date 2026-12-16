@@ -18,7 +18,7 @@ html[data-theme='dark'] #root [data-workspace-content] > .flown-home {
 }
 
 .flown-home-frame {
-  max-width: 1520px;
+  max-width: var(--shell-home-width, 1520px);
   margin-inline: auto;
   padding: var(--home-section) var(--home-gutter) 48px;
 }

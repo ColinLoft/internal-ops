@@ -9,6 +9,8 @@
   --shell-blue: rgb(var(--brand-600));
   --shell-blue-ink: rgb(var(--brand-300));
   --shell-rail-width: 112px;
+  --shell-wordmark-width: 96px;
+  --shell-home-width: 1520px;
   --shell-header-height: 56px;
   --shell-gap: 8px;
   --shell-content-gutter: clamp(20px, 2.6vw, 36px);
@@ -62,8 +64,23 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 }
 
 .workspace-rail-brand img {
-  width: 96px;
+  width: var(--shell-wordmark-width);
   height: auto;
+}
+
+.workspace-core-shell[data-home-layout] {
+  --home-start: calc(var(--shell-content-gutter) + max(0px, (100% - var(--shell-home-width)) / 2));
+  --home-brand-end: 8px;
+  grid-template-columns: calc(var(--home-start) + var(--shell-wordmark-width) + var(--home-brand-end)) minmax(0, 1fr);
+}
+
+[data-home-layout] .workspace-icon-rail {
+  justify-items: end;
+  padding-inline-end: var(--home-brand-end);
+}
+
+[data-home-layout] .workspace-rail-brand {
+  width: auto;
 }
 
 .workspace-topbar-control {
@@ -624,6 +641,7 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 
 @media (max-width: 639px) {
   .workspace-core-shell {
+    --shell-wordmark-width: 72px;
     grid-template-columns: calc(88px + env(safe-area-inset-left)) minmax(0, 1fr);
     gap: 0;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
@@ -631,10 +649,6 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
 
   .workspace-icon-rail {
     padding-inline-start: env(safe-area-inset-left);
-  }
-
-  .workspace-rail-brand img {
-    width: 72px;
   }
 
   .workspace-topbar-search-slot,

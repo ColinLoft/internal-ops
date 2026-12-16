@@ -142,7 +142,9 @@ const WorkspaceShell: React.FC = () => {
   const isMeetingsPath = /^\/meetings\/?$/.test(routePath);
 
   return (
-    <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${railMode ? 'workspace-core-shell' : 'flex'}`} data-chat-layout={railMode && activeTab === 'chat' ? '' : undefined}>
+    <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${railMode ? 'workspace-core-shell' : 'flex'}`}
+      data-chat-layout={railMode && activeTab === 'chat' ? '' : undefined}
+      data-home-layout={railMode && activeTab === 'home' ? '' : undefined}>
       {railMode ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
       {!railMode && isNavOpen && (
         <button
