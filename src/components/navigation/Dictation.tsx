@@ -3,8 +3,10 @@ import { AlertCircle, Check, LoaderCircle, Mic, Square, X } from 'lucide-react';
 import { MAX_VOICE_MS, openMicrophone, recordVoice, transcribeVoice, voiceError } from '../../lib/voiceCapture';
 import { captureVoiceTarget, copyVoiceText, reserveVoiceClipboard } from '../../lib/voiceDestination';
 import { useVoicePreferences, voiceShortcut, voiceShortcutLabel } from '../../lib/voicePreferences';
+import { voiceInputRequest } from '../../lib/voiceRequest';
 
 type Status = 'Ready' | 'Listening' | 'Transcribing' | 'Copied' | 'Error';
+
 type Session = {
   abort: AbortController;
   destination: ReturnType<typeof captureVoiceTarget>;
@@ -104,6 +106,16 @@ export function DictationButton() {
     if (session.current) stop();
     else start(destination);
   }, [start, stop]);
+
+  useEffect(() => {
+    const onRequest = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail instanceof HTMLTextAreaElement && event.detail.isConnected) {
+        toggle(captureVoiceTarget(event.detail));
+      }
+    };
+    window.addEventListener(voiceInputRequest, onRequest);
+    return () => window.removeEventListener(voiceInputRequest, onRequest);
+  }, [toggle]);
 
   useEffect(() => {
     let press: ReturnType<typeof setTimeout> | undefined;

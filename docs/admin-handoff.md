@@ -16,7 +16,7 @@ single-page app (`vercel.json`).
 
 ## Voice input
 
-The toolbar mic toggles recording. Set the in-app shortcut, hold-to-talk or toggle mode, and microphone under Preferences → General → Voice input. Escape cancels. Recording stops after one minute. Flown inserts at the original selection when the field is still editable and unchanged, and copies the result when clipboard access is allowed. It never submits the field.
+The toolbar and Chat composer mics toggle the same recorder. Set the in-app shortcut, hold-to-talk or toggle mode, and microphone under Preferences → General → Voice input. Escape cancels. Recording stops after one minute. Flown inserts at the original selection when the field is still editable and unchanged, and copies the result when clipboard access is allowed. It never submits the field.
 
 English transcription uses the local Whisper Tiny model in a web worker. `npm run dev` and `npm run build` fetch checksum-verified model files into the ignored `public/models` directory (about 42 MB), using Hugging Face and ModelScope as mirrors. Microphone audio and transcripts stay in the browser. An HTTPS origin, microphone permission, and a browser that supports MediaRecorder and WebAssembly are required. The web shortcut only works while Flown is focused; OS-wide shortcuts and insertion into other apps require a future desktop companion.
 
@@ -56,7 +56,8 @@ last time. "Send today’s reminders now" proves delivery on demand.
    - **Home** opens on Needs attention. Each item says what happened, who is handling it and what is next.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.
-4. If any of the three fails, redeploy the previous build and write down what broke.
+   - **Chat** opens a channel and a direct message. Send a message with a small attachment and open the file as another member of the conversation. Attachments are private and limited to 20 MB per file.
+4. If any check fails, redeploy the previous build and write down what broke.
 
 ## What lives outside the app
 
