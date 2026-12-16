@@ -9,7 +9,7 @@ describe('navigation page search', () => {
 
   it('includes the four rail pages and all permitted workspace modules', () => {
     expect(pages.map((page) => page.path)).toEqual(expect.arrayContaining([
-      '/home', '/assistant', '/chat', '/calendar', '/programs/tasks', '/company/grants',
+      '/home', '/agent', '/chat', '/calendar', '/programs/tasks', '/company/grants',
     ]));
   });
 

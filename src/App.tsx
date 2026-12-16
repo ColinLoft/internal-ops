@@ -41,6 +41,7 @@ const WildfirePage = lazy(() => import('./components/wildfire/WildfirePage').the
 const SystemsPage = lazy(() => import('./components/systems').then(module => ({ default: module.SystemsPage })));
 const MeetingsPage = lazy(() => import('./components/meetings/MeetingsPage').then(module => ({ default: module.MeetingsPage })));
 const AssistantPage = lazy(() => import('./components/assistant/AssistantPage').then(module => ({ default: module.AssistantPage })));
+const AgentWorkspace = lazy(() => import('./components/agent/AgentWorkspace').then(module => ({ default: module.AgentWorkspace })));
 const ChatPage = lazy(() => import('./components/chat/ChatPage').then(module => ({ default: module.ChatPage })));
 const CrmWorkspace = lazy(() => import('./components/crm/CrmWorkspace').then(module => ({ default: module.CrmWorkspace })));
 const FinanceWorkspace = lazy(() => import('./components/finance/FinanceWorkspace').then(module => ({ default: module.FinanceWorkspace })));
@@ -90,7 +91,8 @@ const WorkspaceShell: React.FC = () => {
   const taskWorkspace = /^\/programs\/tasks?(?:\/|$)/.test(routePath);
   const financeWorkspace = /^\/finance(?:\/|$)/.test(routePath);
   const crmWorkspace = /^\/crm(?:\/|$)/.test(routePath);
-  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace;
+  const agentWorkspace = /^\/agent(?:\/|$)/.test(routePath);
+  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace;
   const topBarMode = railMode || topBarOnly;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
@@ -192,7 +194,9 @@ const WorkspaceShell: React.FC = () => {
             />
           ) : isMeetingsPath ? <MeetingsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
           {activeTab === 'home' && <HomePage />}
-          {activeTab === 'assistant' && <AssistantPage />}
+          {activeTab === 'assistant' && (agentWorkspace
+            ? <AgentWorkspace key={currentUser.id} routePath={routePath} />
+            : <AssistantPage />)}
           {activeTab === 'chat' && <ChatPage />}
           {activeTab === 'customers' && <AccessGate app="customers" name={crmWorkspace ? 'CRM' : 'Customers'}>{crmWorkspace ? <CrmWorkspace key={currentUser.id} routePath={routePath} /> : <CustomerPage />}</AccessGate>}
           {activeTab === 'company' && (financeWorkspace

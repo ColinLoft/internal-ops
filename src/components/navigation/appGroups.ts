@@ -1,4 +1,4 @@
-import { FolderOpen, Landmark, ListChecks, Scale, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { Bot, Landmark, ListChecks, Scale, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected, pinnedFlownItems } from './flownAreas';
 import { workspaceApps } from './workspaceDestinations';
 
@@ -36,9 +36,8 @@ export const APP_GROUPS: AppGroup[] = [
     { path: flown('field-tests'), label: 'Field tests' }, { path: flown('aircraft'), label: 'Aircraft' },
     { path: flown('compliance'), label: 'Compliance' }, { path: '/engineering/projects', label: 'Engineering' },
   ] },
-  { id: 'drive', label: 'Drive', icon: FolderOpen, members: [
-    { path: flown('files'), label: 'Files' }, { path: flown('templates-knowledge'), label: 'Templates and knowledge' },
-    { path: flown('search-history'), label: 'History and export' },
+  { id: 'agent', label: 'Agent', icon: Bot, members: [
+    { path: '/agent', label: 'Agent', workspaceWide: true },
   ] },
 ];
 

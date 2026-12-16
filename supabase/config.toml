@@ -69,3 +69,6 @@ verify_jwt = false
 
 [functions.meeting-room]
 verify_jwt = false
+
+[functions.agent]
+verify_jwt = false

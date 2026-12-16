@@ -3,7 +3,7 @@ import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, pinnedFlownItems } from 
 export type PageEntry = { path: string; label: string; area: string };
 
 const railPages: PageEntry[] = [
-  { path: '/assistant', label: 'Assistant', area: 'Home' },
+  { path: '/agent', label: 'Agent', area: 'Home' },
   { path: '/chat', label: 'Chat', area: 'Home' },
   { path: '/settings', label: 'Settings', area: 'Settings' },
 ];

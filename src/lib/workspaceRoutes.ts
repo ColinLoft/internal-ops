@@ -1,10 +1,11 @@
 export const isKnownWorkspacePath = (pathname: string) =>
   !/^\/company\/automation(?:\/|$)/.test(pathname)
-  && /^\/?(|home|assistant|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
+  && /^\/?(|home|assistant|agent(?:\/[^/]+)?|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
 
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
   const path = pathname.replace(/\/+$/, '') || '/';
+  if (path === '/assistant') return `/agent${search}`;
   if (path === '/company/home' || path === '/notifications') return '/home';
   if (path === '/company/tasks') return `/programs/tasks${search}`;
   if (path === '/company/ideas' || path === '/company') return `/company/forms${search}`;
@@ -41,7 +42,8 @@ export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
   const segment = canonical.replace(/^\/+|\/+$/g, '').split('/')[0];
   if (!segment || ['home', 'meetings', 'operations', 'organization', 'email', 'inbox', 'drive', 'docs', 'slides', 'sheets'].includes(segment)) return 'home';
   if (segment === 'help' || segment === 'crm') return 'customers';
-  if (segment === 'assistant' || segment === 'chat') return segment;
+  if (segment === 'assistant' || segment === 'agent') return 'assistant';
+  if (segment === 'chat') return 'chat';
   if (['company', 'finance', 'legal', 'gtm', 'forms'].includes(segment)) return 'company';
   if (segment === 'admin') return 'settings';
   if (['customers', 'engineering', 'wildfire', 'insights', 'programs', 'calendar', 'systems', 'settings'].includes(segment)) return segment as WorkspaceTab;

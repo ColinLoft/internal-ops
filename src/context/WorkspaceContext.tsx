@@ -128,7 +128,7 @@ const WorkspaceContext = createContext<WorkspaceContextType | undefined>(undefin
 const STORAGE_PREFIX = 'flown_ops_v3_';
 const pathForTab = (tab: WorkspaceTab) => ({
   home: '/home',
-  assistant: '/assistant',
+  assistant: '/agent',
   chat: '/chat',
   customers: '/customers/organizations',
   company: '/company/forms',

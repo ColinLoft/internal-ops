@@ -15,6 +15,7 @@ vi.mock('./components/navigation/WorkspaceTopBar', () => ({ WorkspaceTopBar: () 
 vi.mock('./components/navigation/MobileTabBar', () => ({ MobileTabBar: () => null }));
 vi.mock('./components/home/HomePage', () => ({ HomePage: () => <main>Home dashboard</main> }));
 vi.mock('./components/assistant/AssistantPage', () => ({ AssistantPage: () => <main>Workspace assistant</main> }));
+vi.mock('./components/agent/AgentWorkspace', () => ({ AgentWorkspace: () => <main>Flown Agent workspace</main> }));
 vi.mock('./components/chat/ChatPage', () => ({ ChatPage: () => <main>Channels and messages</main> }));
 vi.mock('./components/programs/ProgramsPage', () => ({ ProgramsPage: () => <main>Tasks list</main> }));
 vi.mock('./components/profile/ProfileModal', () => ({ ProfileModal: () => null }));
@@ -83,12 +84,12 @@ describe('public workspace routes', () => {
     await view.cleanup();
   });
 
-  it('opens the workspace assistant at its own route', async () => {
+  it('redirects the legacy assistant route to Agent', async () => {
     session.isAuthenticated = true;
     session.isAuthLoading = false;
     const view = await renderAt('/assistant');
-    expect(view.container.textContent).toContain('Workspace assistant');
-    expect(window.location.pathname).toBe('/assistant');
+    expect(view.container.textContent).toContain('Flown Agent workspace');
+    expect(window.location.pathname).toBe('/agent');
     await view.cleanup();
   });
 

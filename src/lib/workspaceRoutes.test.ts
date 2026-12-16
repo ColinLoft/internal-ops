@@ -4,6 +4,10 @@ import { isKnownWorkspacePath, isRailPath, legacyWorkspaceRedirect, workspaceTab
 describe('workspace detail routes', () => {
   it('routes Assistant and Chat to their own workspace screens', () => {
     expect(isKnownWorkspacePath('/assistant')).toBe(true);
+    expect(legacyWorkspaceRedirect('/assistant')).toBe('/agent');
+    expect(isKnownWorkspacePath('/agent')).toBe(true);
+    expect(isKnownWorkspacePath('/agent/123e4567-e89b-12d3-a456-426614174000')).toBe(true);
+    expect(workspaceTabFromPath('/agent/123e4567-e89b-12d3-a456-426614174000')).toBe('assistant');
     expect(isKnownWorkspacePath('/chat')).toBe(true);
     expect(workspaceTabFromPath('/assistant')).toBe('assistant');
     expect(workspaceTabFromPath('/chat')).toBe('chat');
