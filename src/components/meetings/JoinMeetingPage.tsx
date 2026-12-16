@@ -1,0 +1,409 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { LocalAudioTrack, LocalVideoTrack } from 'livekit-client';
+import { ArrowLeft, CalendarClock, LoaderCircle, Lock, Mic, MicOff, Sparkles, Video, VideoOff } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import {
+  MeetingRoomError, callMeetingRoom, forgetGuest, recalledGuest, rememberGuest,
+  type JoinResult, type MeetingViewer, type PublicMeeting,
+} from '../../lib/meetingRoom';
+import { MeetingRoom, type DoneReason } from './MeetingRoom';
+import { openCamera, openMicrophone, setBlur } from './meetingDevices';
+import './meetingRoom.css';
+
+type Phase =
+  | { kind: 'loading' }
+  | { kind: 'missing'; message: string }
+  | { kind: 'prejoin' }
+  | { kind: 'waiting'; participantId: string; secret?: string }
+  | { kind: 'room'; participantId: string; secret?: string; serverUrl: string; token: string }
+  | { kind: 'done'; reason: DoneReason | 'denied' };
+
+const goTo = (path: string) => {
+  window.history.pushState({}, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
+
+const whenText = (meeting: PublicMeeting) => {
+  if (meeting.live) return 'In progress now';
+  const start = new Date(meeting.startsAt);
+  const today = new Date();
+  const sameDay = start.toDateString() === today.toDateString();
+  const day = sameDay ? 'Today' : start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+  return `${day}, ${start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${meeting.durationMinutes} min`;
+};
+
+/** Mic level from 0 to 1, for the "can they hear me" bar. */
+const useMicLevel = (track: LocalAudioTrack | null, on: boolean) => {
+  const [level, setLevel] = useState(0);
+  useEffect(() => {
+    if (!track || !on || typeof AudioContext === 'undefined') { setLevel(0); return undefined; }
+    const context = new AudioContext();
+    const source = context.createMediaStreamSource(new MediaStream([track.mediaStreamTrack]));
+    const analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const data = new Uint8Array(analyser.fftSize);
+    let frame = 0;
+    const tick = () => {
+      analyser.getByteTimeDomainData(data);
+      let peak = 0;
+      for (const value of data) peak = Math.max(peak, Math.abs(value - 128));
+      setLevel(Math.min(1, peak / 64));
+      frame = requestAnimationFrame(tick);
+    };
+    tick();
+    return () => { cancelAnimationFrame(frame); void context.close(); };
+  }, [track, on]);
+  return level;
+};
+
+const Preview: React.FC<{ track: LocalVideoTrack | null; name: string }> = ({ track, name }) => {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const element = ref.current;
+    if (!track || !element) return undefined;
+    track.attach(element);
+    return () => { track.detach(element); };
+  }, [track]);
+  return track
+    ? <video ref={ref} className="flown-prejoin-video" autoPlay playsInline muted />
+    : <div className="flown-prejoin-off"><span>{name.trim() ? name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('') : 'You'}</span><p>Your camera is off</p></div>;
+};
+
+export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
+  const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
+  const [meeting, setMeeting] = useState<PublicMeeting | null>(null);
+  const [viewer, setViewer] = useState<MeetingViewer | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [passcode, setPasscode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [micOn, setMicOn] = useState(true);
+  const [camOn, setCamOn] = useState(true);
+  const [blurOn, setBlurOn] = useState(false);
+  const [audio, setAudio] = useState<LocalAudioTrack | null>(null);
+  const [video, setVideo] = useState<LocalVideoTrack | null>(null);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [chosen, setChosen] = useState<{ audioinput?: string; videoinput?: string; audiooutput?: string }>({});
+  const [blocked, setBlocked] = useState(false);
+  const tracksRef = useRef<{ audio: LocalAudioTrack | null; video: LocalVideoTrack | null }>({ audio: null, video: null });
+  tracksRef.current = { audio, video };
+  const level = useMicLevel(audio, micOn);
+  const inPreview = phase.kind === 'prejoin' || phase.kind === 'waiting';
+
+  // Look the meeting up, and pick a guest's request back up after a refresh.
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (active) setUserId(session.session?.user.id ?? null);
+      try {
+        const result = await callMeetingRoom<{ meeting: PublicMeeting; viewer: MeetingViewer | null }>('lookup', { code });
+        if (!active) return;
+        setMeeting(result.meeting);
+        setViewer(result.viewer);
+        const host = Boolean(result.viewer?.isHost);
+        setCamOn(host ? result.meeting.hostVideo : result.meeting.participantVideo);
+        if (result.meeting.ended && !host) { setPhase({ kind: 'done', reason: 'ended' }); return; }
+        const recalled = recalledGuest(code);
+        if (recalled && !result.viewer) {
+          setName(recalled.name ?? '');
+          const status = await callMeetingRoom<JoinResult>('status', { participantId: recalled.participantId, secret: recalled.secret }).catch(() => null);
+          if (!active) return;
+          if (status?.status === 'waiting') { setPhase({ kind: 'waiting', participantId: recalled.participantId, secret: recalled.secret }); return; }
+          if (status?.status === 'removed') { setPhase({ kind: 'done', reason: 'removed' }); return; }
+          forgetGuest(code);
+        }
+        setPhase({ kind: 'prejoin' });
+      } catch (failure) {
+        if (active) setPhase({ kind: 'missing', message: failure instanceof Error ? failure.message : 'This meeting could not be found.' });
+      }
+    })();
+    return () => { active = false; };
+  }, [code]);
+
+  // Open the microphone and camera while the person is getting ready.
+  useEffect(() => {
+    if (!inPreview) return;
+    let cancelled = false;
+    void (async () => {
+      if (!tracksRef.current.audio) {
+        const track = await openMicrophone(chosen.audioinput);
+        if (cancelled) { track?.stop(); return; }
+        setAudio(track);
+        if (!track) setBlocked(true);
+      }
+      const list = await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? [];
+      if (!cancelled) setDevices(list);
+    })();
+    return () => { cancelled = true; };
+  }, [inPreview, chosen.audioinput]);
+
+  useEffect(() => {
+    if (!inPreview) return undefined;
+    let cancelled = false;
+    if (camOn && !tracksRef.current.video) {
+      void openCamera(chosen.videoinput).then(async (track) => {
+        if (cancelled) { track?.stop(); return; }
+        if (!track) { setBlocked(true); setCamOn(false); return; }
+        if (blurOn) await setBlur(track, true);
+        setVideo(track);
+        setDevices(await navigator.mediaDevices?.enumerateDevices().catch(() => []) ?? []);
+      });
+    }
+    if (!camOn && tracksRef.current.video) {
+      tracksRef.current.video.stop();
+      setVideo(null);
+    }
+    return () => { cancelled = true; };
+  }, [inPreview, camOn, chosen.videoinput]);
+
+  // Stop the devices if the person leaves the page before joining.
+  useEffect(() => () => {
+    tracksRef.current.audio?.stop();
+    tracksRef.current.video?.stop();
+  }, []);
+
+  const pickDevice = async (kind: 'audioinput' | 'videoinput' | 'audiooutput', deviceId: string) => {
+    setChosen((current) => ({ ...current, [kind]: deviceId }));
+    if (kind === 'audioinput' && audio) await audio.restartTrack({ deviceId }).catch(() => undefined);
+    if (kind === 'videoinput' && video) await video.restartTrack({ deviceId }).catch(() => undefined);
+  };
+
+  const toggleBlur = async () => {
+    const next = !blurOn;
+    setBlurOn(next);
+    if (video && !(await setBlur(video, next))) { setBlurOn(false); setError('Background blur is not supported in this browser.'); }
+  };
+
+  const enter = useCallback((result: JoinResult) => {
+    if (result.status === 'admitted' && result.serverUrl && result.token) {
+      setPhase({ kind: 'room', participantId: result.participantId, secret: result.secret, serverUrl: result.serverUrl, token: result.token });
+    } else if (result.status === 'waiting') {
+      setPhase({ kind: 'waiting', participantId: result.participantId, secret: result.secret });
+    } else if (result.status === 'denied') {
+      setPhase({ kind: 'done', reason: 'denied' });
+    } else if (result.status === 'removed') {
+      setPhase({ kind: 'done', reason: 'removed' });
+    }
+  }, []);
+
+  const join = async (event?: React.FormEvent) => {
+    event?.preventDefault();
+    if (!meeting) return;
+    setError('');
+    if (!viewer && !name.trim()) { setError('Enter your name so the host knows who is joining.'); return; }
+    if (!viewer?.isHost && meeting.needsPasscode && !passcode.trim()) { setError('Enter the meeting passcode.'); return; }
+    setBusy(true);
+    try {
+      const result = await callMeetingRoom<JoinResult>('join', { code, name: name.trim(), email: email.trim(), passcode: passcode.trim() });
+      if (!viewer) rememberGuest(code, { participantId: result.participantId, secret: result.secret, name: name.trim() });
+      enter(result);
+    } catch (failure) {
+      setError(failure instanceof MeetingRoomError ? failure.message : 'You could not join right now. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // While waiting, ask every couple of seconds whether the host has let them in.
+  useEffect(() => {
+    if (phase.kind !== 'waiting') return undefined;
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await callMeetingRoom<JoinResult>('status', { participantId: phase.participantId, secret: phase.secret });
+        if (active && result.status !== 'waiting') enter({ ...result, participantId: phase.participantId, secret: phase.secret });
+      } catch (failure) {
+        if (active && failure instanceof MeetingRoomError && failure.status === 404) { forgetGuest(code); setPhase({ kind: 'prejoin' }); }
+      }
+    };
+    const timer = window.setInterval(() => void check(), 2500);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [phase, code, enter]);
+
+  const cancelWaiting = async () => {
+    if (phase.kind !== 'waiting') return;
+    await callMeetingRoom('leave', { participantId: phase.participantId, secret: phase.secret }).catch(() => undefined);
+    forgetGuest(code);
+    setPhase({ kind: 'prejoin' });
+  };
+
+  const onDone = useCallback((reason: DoneReason) => {
+    setAudio(null);
+    setVideo(null);
+    if (reason !== 'lost') forgetGuest(code);
+    setPhase({ kind: 'done', reason });
+  }, [code]);
+
+  if (phase.kind === 'room' && meeting) {
+    return (
+      <MeetingRoom
+        meeting={meeting}
+        isHost={Boolean(viewer?.isHost)}
+        canSeeNotes={Boolean(viewer && (viewer.isHost || viewer.isInvited))}
+        selfUserId={userId}
+        connection={{ serverUrl: phase.serverUrl, token: phase.token }}
+        participantId={phase.participantId}
+        secret={phase.secret}
+        tracks={{ audio, video }}
+        micOn={micOn && Boolean(audio)}
+        camOn={camOn && Boolean(video)}
+        blur={blurOn}
+        speakerId={chosen.audiooutput}
+        onDone={onDone}
+      />
+    );
+  }
+
+  const staff = Boolean(viewer) || Boolean(userId);
+  const header = (
+    <header className="flown-prejoin-bar">
+      <img src="/flown-wordmark.png" alt="Flown" width="615" height="145" className="flown-prejoin-mark" />
+      {staff && <button type="button" className="flown-room-ghost" onClick={() => goTo('/meetings')}><ArrowLeft aria-hidden="true" /> Meetings</button>}
+    </header>
+  );
+
+  if (phase.kind === 'loading') {
+    return <div className="flown-prejoin">{header}<main className="flown-prejoin-center"><LoaderCircle className="flown-spin" aria-hidden="true" /><p role="status">Opening the meeting…</p></main></div>;
+  }
+
+  if (phase.kind === 'missing') {
+    return (
+      <div className="flown-prejoin">{header}
+        <main className="flown-prejoin-center">
+          <h1>We could not find that meeting</h1>
+          <p>{phase.message} Check the link with the person who sent it.</p>
+        </main>
+      </div>
+    );
+  }
+
+  if (phase.kind === 'done') {
+    const copy: Record<DoneReason | 'denied', { title: string; body: string; rejoin: boolean }> = {
+      left: { title: 'You left the meeting', body: meeting?.topic ?? '', rejoin: true },
+      ended: { title: 'The meeting has ended', body: meeting ? `Thanks for joining ${meeting.topic}.` : '', rejoin: Boolean(viewer?.isHost) },
+      removed: { title: 'You were removed from the meeting', body: 'The host removed you. Contact them if this was a mistake.', rejoin: false },
+      denied: { title: 'The host did not let you in', body: 'You can ask the person who invited you to admit you, then try again.', rejoin: true },
+      lost: { title: 'You lost the connection', body: 'Check your internet connection, then rejoin.', rejoin: true },
+    };
+    const text = copy[phase.reason];
+    return (
+      <div className="flown-prejoin">{header}
+        <main className="flown-prejoin-center">
+          <h1>{text.title}</h1>
+          {text.body && <p>{text.body}</p>}
+          <div className="flown-prejoin-row">
+            {text.rejoin && <button type="button" className="flown-room-primary" onClick={() => setPhase({ kind: 'prejoin' })}>Rejoin</button>}
+            {staff && <button type="button" className="flown-room-ghost" onClick={() => goTo('/meetings')}>Back to Meetings</button>}
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (!meeting) return null;
+  const isHost = Boolean(viewer?.isHost);
+  const admittedDirectly = isHost || Boolean(viewer?.isInvited) || !meeting.waitingRoom;
+  const action = isHost ? (meeting.live ? 'Rejoin meeting' : 'Start meeting') : admittedDirectly ? 'Join meeting' : 'Ask to join';
+  const displayName = viewer?.name ?? name;
+  const list = (kind: MediaDeviceKind) => devices.filter((device) => device.kind === kind && device.deviceId);
+
+  return (
+    <div className="flown-prejoin">
+      {header}
+      <main className="flown-prejoin-main">
+        <section className="flown-prejoin-stage" aria-label="Your camera and microphone">
+          <div className="flown-prejoin-frame">
+            <Preview track={video} name={displayName} />
+            <div className="flown-prejoin-tools">
+              <button type="button" className="flown-control is-round" data-off={!micOn || undefined} onClick={() => setMicOn(!micOn)} aria-pressed={!micOn} aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} disabled={!audio}>
+                {micOn && audio ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}
+              </button>
+              <button type="button" className="flown-control is-round" data-off={!camOn || undefined} onClick={() => setCamOn(!camOn)} aria-pressed={!camOn} aria-label={camOn ? 'Turn camera off' : 'Turn camera on'}>
+                {camOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}
+              </button>
+              <button type="button" className="flown-control is-round" data-on={blurOn || undefined} onClick={() => void toggleBlur()} aria-pressed={blurOn} aria-label="Blur background" title="Blur background" disabled={!video}>
+                <Sparkles aria-hidden="true" />
+              </button>
+            </div>
+            <span className="flown-prejoin-level" aria-hidden="true"><span style={{ transform: `scaleX(${micOn ? level : 0})` }} /></span>
+          </div>
+          {blocked && <p className="flown-prejoin-note">Your browser blocked the camera or microphone. Allow them in the address bar, then reload. You can still join and listen.</p>}
+          <div className="flown-prejoin-devices">
+            <label>Microphone
+              <select value={chosen.audioinput ?? audio?.mediaStreamTrack.getSettings().deviceId ?? ''} onChange={(event) => void pickDevice('audioinput', event.target.value)} disabled={!list('audioinput').length}>
+                {list('audioinput').length ? list('audioinput').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>) : <option>No microphone found</option>}
+              </select>
+            </label>
+            <label>Camera
+              <select value={chosen.videoinput ?? video?.mediaStreamTrack.getSettings().deviceId ?? ''} onChange={(event) => void pickDevice('videoinput', event.target.value)} disabled={!list('videoinput').length}>
+                {list('videoinput').length ? list('videoinput').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>) : <option>No camera found</option>}
+              </select>
+            </label>
+            {list('audiooutput').length > 0 && (
+              <label>Speaker
+                <select value={chosen.audiooutput ?? ''} onChange={(event) => void pickDevice('audiooutput', event.target.value)}>
+                  {list('audiooutput').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Speaker ${index + 1}`}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        </section>
+
+        <section className="flown-prejoin-side">
+          <h1>{meeting.topic}</h1>
+          <p className="flown-prejoin-when">
+            {meeting.live ? <span className="flown-prejoin-live">Live</span> : <CalendarClock aria-hidden="true" />}
+            {whenText(meeting)}
+          </p>
+          <p className="flown-prejoin-host">
+            {meeting.hostAvatar ? <img src={meeting.hostAvatar} alt="" /> : null}
+            {isHost ? 'You are the host' : `Hosted by ${meeting.hostName}`}
+          </p>
+
+          {phase.kind === 'waiting' ? (
+            <div className="flown-prejoin-waiting" role="status">
+              <LoaderCircle className="flown-spin" aria-hidden="true" />
+              <div>
+                <h2>Waiting for the host to let you in</h2>
+                <p>{meeting.hostName.split(' ')[0]} has been told you are here. Keep this page open.</p>
+              </div>
+              <button type="button" className="flown-room-ghost" onClick={() => void cancelWaiting()}>Cancel</button>
+            </div>
+          ) : meeting.locked && !isHost ? (
+            <p className="flown-prejoin-note"><Lock aria-hidden="true" /> The host has locked this meeting. Nobody new can join right now.</p>
+          ) : (
+            <form className="flown-prejoin-form" onSubmit={(event) => void join(event)} noValidate>
+              {viewer ? (
+                <p className="flown-prejoin-as">Joining as <strong>{viewer.name}</strong></p>
+              ) : (
+                <>
+                  <label htmlFor="join-name">Your name</label>
+                  <input id="join-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} placeholder="First and last name" autoFocus />
+                  <label htmlFor="join-email">Email <span>(optional)</span></label>
+                  <input id="join-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={320} placeholder="So the host knows who you are" />
+                </>
+              )}
+              {meeting.needsPasscode && !isHost && (
+                <>
+                  <label htmlFor="join-passcode">Passcode</label>
+                  <input id="join-passcode" value={passcode} onChange={(event) => setPasscode(event.target.value)} autoComplete="off" maxLength={10} inputMode="numeric" />
+                </>
+              )}
+              {error && <p className="flown-prejoin-error" role="alert">{error}</p>}
+              <button type="submit" className="flown-room-primary is-wide" disabled={busy} aria-busy={busy}>
+                {busy ? 'Joining…' : action}
+              </button>
+              {!admittedDirectly && <p className="flown-prejoin-hint">The host will let you in.</p>}
+            </form>
+          )}
+        </section>
+      </main>
+    </div>
+  );
+};
+
+export default JoinMeetingPage;

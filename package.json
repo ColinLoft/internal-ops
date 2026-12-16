@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@huggingface/transformers": "3.8.1",
+    "@livekit/track-processors": "^0.9.1",
     "@supabase/supabase-js": "^2.49.1",
     "@vercel/analytics": "^2.0.1",
     "fflate": "^0.8.4",

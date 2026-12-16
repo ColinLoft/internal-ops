@@ -48,6 +48,13 @@ last time. "Send today’s reminders now" proves delivery on demand.
   Backups). Then sign in and check the grant and task counts against Backup status. Last successful drill:
   _not yet done_.
 
+## Meetings
+
+- Video runs on LiveKit Cloud. The `meeting-room` Edge Function (deployed with `--no-verify-jwt`; it checks staff sessions itself) issues 15-minute room tokens and handles the waiting room, admit and deny, mute, remove, lock, end and recording.
+- Every meeting has a `join_code`. Anyone with `https://ops.flown.org/join/<code>` can open the join page without an account. Guests enter a name, then wait until the host admits them (unless the waiting room is turned off). Up to 25 people per room.
+- Attendance is in `meeting_participants`, notes in `meeting_notes`, recordings in `meeting_recordings` and the private `meeting-recordings` storage bucket.
+- Recording is off until you set the Edge Function secrets `RECORDING_S3_ACCESS_KEY` and `RECORDING_S3_SECRET_KEY` (Supabase Storage S3 access keys). `RECORDING_S3_REGION` and `RECORDING_S3_ENDPOINT` are optional.
+
 ## Deploying
 
 1. Run `npm run check`. Types, lint, tests and the build must all pass.

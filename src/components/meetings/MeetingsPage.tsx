@@ -1,11 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, KeyRound, Link2, Plus, Sparkles, Trash2, Video, X, Zap } from 'lucide-react';
+import { Check, ChevronDown, Copy, KeyRound, Link2, LoaderCircle, Play, Plus, Sparkles, Trash2, Video, X, Zap } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import {
   MAX_MEETING_PEOPLE, RECURRENCE_LABELS, generatePasscode, nextOccurrence, occurrenceStarts, parseEmails,
-  recurrenceDays, wallClock, zonedTimeToUtc, type Meeting, type MeetingRecurrence, type SummaryAudience,
+  isFinished, isLive, recurrenceDays, wallClock, zonedTimeToUtc, type Meeting, type MeetingRecurrence, type SummaryAudience,
 } from '../../lib/meetings';
+import {
+  callMeetingRoom, generateJoinCode, meetingJoinUrl, summarizeAttendance, type AttendanceRow,
+} from '../../lib/meetingRoom';
 import type { User } from '../../types';
 import './meetings.css';
 
@@ -21,6 +24,8 @@ type MeetingRow = {
   recurrence: MeetingRecurrence; occurrences: number; host_id: string; invitee_ids: string[] | null; invitee_emails: string[] | null;
   passcode: string | null; ai_notes: boolean; ai_summary_to: SummaryAudience; ai_action_items: boolean; chat_enabled: boolean;
   host_video: boolean; participant_video: boolean; calendar_event_ids: string[] | null;
+  join_code: string; waiting_room: boolean | null; locked: boolean | null; instant: boolean | null;
+  live_started_at: string | null; live_ended_at: string | null;
 };
 
 const fromRow = (row: MeetingRow): Meeting => ({
@@ -29,7 +34,14 @@ const fromRow = (row: MeetingRow): Meeting => ({
   inviteeIds: row.invitee_ids ?? [], inviteeEmails: row.invitee_emails ?? [], passcode: row.passcode,
   aiNotes: row.ai_notes, aiSummaryTo: row.ai_summary_to, aiActionItems: row.ai_action_items, chatEnabled: row.chat_enabled,
   hostVideo: row.host_video, participantVideo: row.participant_video, calendarEventIds: row.calendar_event_ids ?? [],
+  joinCode: row.join_code, waitingRoom: row.waiting_room ?? true, locked: Boolean(row.locked), instant: Boolean(row.instant),
+  liveStartedAt: row.live_started_at, liveEndedAt: row.live_ended_at,
 });
+
+const goTo = (path: string) => {
+  window.history.pushState({}, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
 
 const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const timeZones = (() => {
@@ -71,6 +83,7 @@ const inviteText = (meeting: Meeting, host?: User) => {
     '',
     `Topic: ${meeting.topic}`,
     `When: ${when} (${meeting.durationMinutes} min)`,
+    `Join: ${meetingJoinUrl(meeting.joinCode)}`,
     meeting.recurrence !== 'none' ? `Repeats: ${RECURRENCE_LABELS[meeting.recurrence].toLowerCase()}, ${meeting.occurrences} times` : '',
     meeting.passcode ? `Passcode: ${meeting.passcode}` : '',
   ].filter((line, index) => line || index === 1).join('\n');
@@ -82,18 +95,24 @@ export const MeetingsPage: React.FC = () => {
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [scheduling, setScheduling] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [notice, setNotice] = useState('');
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
     let active = true;
-    void supabase.from('meetings').select('*').order('starts_at', { ascending: true }).then(({ data, error }) => {
+    const load = () => supabase.from('meetings').select('*').order('starts_at', { ascending: true }).then(({ data, error }) => {
       if (!active) return;
-      if (error) { setLoadError('Meetings could not be loaded. Refresh to try again.'); setMeetings([]); return; }
+      if (error) { setLoadError('Meetings could not be loaded. Refresh to try again.'); setMeetings((list) => list ?? []); return; }
+      setLoadError('');
       setMeetings((data as MeetingRow[]).map(fromRow));
     });
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => { active = false; window.clearInterval(timer); };
+    void load();
+    // Live status changes when people start and end meetings, so the list keeps itself current.
+    const timer = window.setInterval(() => { setNow(new Date()); void load(); }, 30_000);
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, []);
 
   useEffect(() => {
@@ -103,16 +122,43 @@ export const MeetingsPage: React.FC = () => {
   }, [notice]);
 
   const upcoming = useMemo(() => (meetings ?? [])
-    .map((meeting) => ({ meeting, next: nextOccurrence(meeting, now) }))
+    .filter((meeting) => !isFinished(meeting))
+    .map((meeting) => ({ meeting, next: nextOccurrence(meeting, now) ?? (isLive(meeting) ? { start: new Date(meeting.liveStartedAt as string), end: now } : null) }))
     .filter((item): item is { meeting: Meeting; next: { start: Date; end: Date } } => Boolean(item.next))
     .sort((a, b) => a.next.start.getTime() - b.next.start.getTime()), [meetings, now]);
+  const upcomingIds = useMemo(() => new Set(upcoming.map((item) => item.meeting.id)), [upcoming]);
   const past = useMemo(() => (meetings ?? [])
-    .filter((meeting) => !nextOccurrence(meeting, now))
-    .sort((a, b) => new Date(b.endsAt).getTime() - new Date(a.endsAt).getTime()), [meetings, now]);
+    .filter((meeting) => !upcomingIds.has(meeting.id))
+    .sort((a, b) => new Date(b.liveEndedAt ?? b.endsAt).getTime() - new Date(a.liveEndedAt ?? a.endsAt).getTime()), [meetings, upcomingIds]);
 
   const userById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
 
   const removeMeeting = (id: string) => setMeetings((list) => (list ?? []).filter((item) => item.id !== id));
+
+  const startNow = async () => {
+    if (starting) return;
+    setStarting(true);
+    const start = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+    const firstName = currentUser.name.split(' ')[0] || 'Flown';
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const { data, error } = await supabase.from('meetings').insert({
+        topic: `${firstName}'s meeting`,
+        starts_at: start.toISOString(),
+        ends_at: new Date(start.getTime() + 60 * 60_000).toISOString(),
+        duration_minutes: 60,
+        time_zone: browserZone(),
+        host_id: currentUser.id,
+        instant: true,
+        waiting_room: true,
+        join_code: generateJoinCode(),
+      }).select('join_code').single();
+      if (!error && data) { goTo(`/join/${(data as { join_code: string }).join_code}`); return; }
+      if (error?.code !== '23505') break;
+    }
+    setStarting(false);
+    setNotice('');
+    setLoadError('The meeting could not be started. Try again.');
+  };
 
   const openTab = (next: Tab) => { setTab(next); setScheduling(false); };
   const onTabKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -123,16 +169,23 @@ export const MeetingsPage: React.FC = () => {
     document.getElementById(`meetings-tab-${next.id}`)?.focus();
   };
 
+  const actions = (
+    <div className="flown-meetings-actions">
+      <button type="button" className="flown-secondary" onClick={() => void startNow()} disabled={starting} aria-busy={starting}>
+        {starting ? <LoaderCircle className="flown-meetings-spin" aria-hidden="true" /> : <Zap aria-hidden="true" />} Start now
+      </button>
+      <button type="button" className="flown-meetings-primary" onClick={() => { setTab('meetings'); setScheduling(true); }}>
+        <Plus aria-hidden="true" /> Schedule meeting
+      </button>
+    </div>
+  );
+
   return (
     <main className="flown-meetings min-w-0 flex-1 overflow-y-auto">
       <div className="flown-meetings-frame">
         <header className="flown-meetings-head">
           <h1>Meetings</h1>
-          {tab === 'meetings' && !scheduling && upcoming.length > 0 && (
-            <button type="button" className="flown-meetings-primary" onClick={() => setScheduling(true)}>
-              <Plus aria-hidden="true" /> Schedule meeting
-            </button>
-          )}
+          {!scheduling && actions}
         </header>
 
         <div className="flown-meetings-tabs" role="tablist" aria-label="Meetings views" onKeyDown={onTabKey}>
@@ -164,7 +217,8 @@ export const MeetingsPage: React.FC = () => {
               <ScheduleMeeting
                 users={users.filter((user) => user.id !== currentUser.id && user.accountStatus !== 'suspended')}
                 onCancel={() => setScheduling(false)}
-                onScheduled={(meeting) => {
+                onScheduled={(meeting, joinNow) => {
+                  if (joinNow) { goTo(`/join/${meeting.joinCode}`); return; }
                   setMeetings((list) => [...(list ?? []), meeting]);
                   setScheduling(false);
                   setNotice('Meeting scheduled and added to the calendar.');
@@ -173,11 +227,9 @@ export const MeetingsPage: React.FC = () => {
             ) : upcoming.length === 0 ? (
               <div className="flown-meetings-welcome">
                 <span className="flown-meetings-icon"><Video aria-hidden="true" strokeWidth={1.75} /></span>
-                <h2>Welcome to Flown meetings!</h2>
-                <p>Schedule new and manage existing meetings all in one place. Each meeting goes on the calendar of everyone you invite.</p>
-                <button type="button" className="flown-meetings-primary" onClick={() => setScheduling(true)}>
-                  <Plus aria-hidden="true" /> Schedule meeting
-                </button>
+                <h2>Welcome to Flown meetings</h2>
+                <p>Start a meeting now or schedule one. Every meeting gets a link you can send to teammates, customers and partners, and guests join from their browser with nothing to install.</p>
+                {actions}
               </div>
             ) : (
               <MeetingList
@@ -190,20 +242,20 @@ export const MeetingsPage: React.FC = () => {
               />
             )
           ) : tab === 'notes' ? (
-            <div className="flown-meetings-welcome">
-              <span className="flown-meetings-icon"><Sparkles aria-hidden="true" strokeWidth={1.75} /></span>
-              <h2>No meeting notes yet</h2>
-              <p>When Flown AI notes are on, the summary and action items from each meeting will appear here.</p>
-            </div>
+            <NotesList meetings={meetings} />
           ) : past.length === 0 ? (
             <div className="flown-meetings-welcome">
               <span className="flown-meetings-icon"><Video aria-hidden="true" strokeWidth={1.75} /></span>
               <h2>No past meetings</h2>
-              <p>Meetings move here once they have ended.</p>
+              <p>Meetings move here once they have ended, with who attended and any recordings.</p>
             </div>
           ) : (
             <MeetingList
               items={past.map((meeting) => {
+                if (meeting.instant) {
+                  const start = new Date(meeting.liveStartedAt ?? meeting.startsAt);
+                  return { meeting, next: { start, end: new Date(meeting.liveEndedAt ?? meeting.endsAt) } };
+                }
                 const starts = occurrenceStarts(new Date(meeting.startsAt), meeting.timeZone, meeting.recurrence, meeting.occurrences);
                 const start = starts[starts.length - 1];
                 return { meeting, next: { start, end: new Date(start.getTime() + meeting.durationMinutes * 60_000) } };
@@ -233,6 +285,7 @@ const MeetingList: React.FC<{
 }> = ({ items, now, userById, currentUserId, onRemoved, onNotice, past }) => {
   const { deleteCalendarEvent } = useWorkspace();
   const [busy, setBusy] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
   const groups = useMemo(() => {
     const out: { label: string; items: typeof items }[] = [];
     items.forEach((item) => {
@@ -243,17 +296,17 @@ const MeetingList: React.FC<{
     return out;
   }, [items, now]);
 
-  const copyInvite = async (meeting: Meeting) => {
+  const copy = async (text: string, done: string) => {
     try {
-      await navigator.clipboard.writeText(inviteText(meeting, userById.get(meeting.hostId)));
-      onNotice('Invitation copied.');
+      await navigator.clipboard.writeText(text);
+      onNotice(done);
     } catch {
-      onNotice('The invitation could not be copied.');
+      onNotice('That could not be copied.');
     }
   };
 
   const cancel = async (meeting: Meeting) => {
-    if (!window.confirm(`Cancel "${meeting.topic}"? It will be removed from everyone's calendar.`)) return;
+    if (!window.confirm(`Cancel "${meeting.topic}"? It will be removed from everyone's calendar and its link will stop working.`)) return;
     setBusy(meeting.id);
     const { error } = await supabase.from('meetings').delete().eq('id', meeting.id);
     setBusy('');
@@ -270,46 +323,69 @@ const MeetingList: React.FC<{
           <h2 className="flown-meetings-day">{group.label}</h2>
           <ul className="flown-meetings-list">
             {group.items.map(({ meeting, next }) => {
-              const live = !past && next.start <= now && now < next.end;
+              const live = !past && isLive(meeting);
+              const soon = !past && next.start.getTime() - now.getTime() < 15 * 60_000;
               const people = [meeting.hostId, ...meeting.inviteeIds].map((id) => userById.get(id)).filter((user): user is User => Boolean(user));
               const host = meeting.hostId === currentUserId;
               const details = [
+                meeting.instant && 'Instant',
                 meeting.recurrence !== 'none' && RECURRENCE_LABELS[meeting.recurrence],
                 meeting.passcode && 'Passcode',
+                meeting.waitingRoom && 'Waiting room',
                 meeting.aiNotes && 'AI notes',
                 !meeting.chatEnabled && 'Chat off',
                 !meeting.participantVideo && 'Participant video off',
                 meeting.inviteeEmails.length > 0 && `${meeting.inviteeEmails.length} guest${meeting.inviteeEmails.length === 1 ? '' : 's'}`,
               ].filter(Boolean) as string[];
+              const expanded = open === meeting.id;
               return (
-                <li key={meeting.id} className="flown-meeting" data-live={live || undefined}>
-                  <div className="flown-meeting-time">
-                    <strong>{formatTime(next.start)}</strong>
-                    <span>{formatTime(next.end)}</span>
+                <li key={meeting.id} className="flown-meeting-item">
+                  <div className="flown-meeting" data-live={live || undefined}>
+                    <div className="flown-meeting-time">
+                      <strong>{formatTime(next.start)}</strong>
+                      <span>{formatTime(next.end)}</span>
+                    </div>
+                    <div className="flown-meeting-body">
+                      <h3>{meeting.topic}</h3>
+                      <p>
+                        {live && <span className="flown-meeting-live">Live now</span>}
+                        {meeting.instant ? 'Started instantly' : `${meeting.durationMinutes} min · ${zoneName(meeting.timeZone, next.start)}`}
+                        {host ? ' · You are hosting' : ` · Hosted by ${userById.get(meeting.hostId)?.name ?? 'a teammate'}`}
+                      </p>
+                      {details.length > 0 && (
+                        <ul className="flown-meeting-tags" aria-label="Meeting settings">
+                          {details.map((detail) => <li key={detail}>{detail}</li>)}
+                        </ul>
+                      )}
+                    </div>
+                    <div className="flown-meeting-people" aria-label={`${people.length} people`}>
+                      {people.slice(0, 4).map((user) => <img key={user.id} src={user.avatar} alt="" title={user.name} />)}
+                      {people.length > 4 && <span>+{people.length - 4}</span>}
+                    </div>
+                    <div className="flown-meeting-actions">
+                      {!past && (
+                        <button
+                          type="button"
+                          className={`flown-meeting-join${live || soon ? ' is-now' : ''}`}
+                          onClick={() => goTo(`/join/${meeting.joinCode}`)}
+                          aria-label={`${host ? (live ? 'Rejoin' : 'Start') : 'Join'} ${meeting.topic}`}
+                        >
+                          <Play aria-hidden="true" /> {host ? (live ? 'Rejoin' : 'Start') : 'Join'}
+                        </button>
+                      )}
+                      <button type="button" onClick={() => void copy(meetingJoinUrl(meeting.joinCode), 'Meeting link copied.')} aria-label={`Copy link for ${meeting.topic}`} title="Copy link"><Link2 aria-hidden="true" /></button>
+                      <button type="button" onClick={() => void copy(inviteText(meeting, userById.get(meeting.hostId)), 'Invitation copied.')} aria-label={`Copy invitation for ${meeting.topic}`} title="Copy invitation"><Copy aria-hidden="true" /></button>
+                      {past && (
+                        <button type="button" onClick={() => setOpen(expanded ? null : meeting.id)} aria-expanded={expanded} aria-label={`${expanded ? 'Hide' : 'Show'} attendance for ${meeting.topic}`} title="Attendance and recordings">
+                          <ChevronDown aria-hidden="true" className={expanded ? 'is-open' : undefined} />
+                        </button>
+                      )}
+                      {host && !past && (
+                        <button type="button" onClick={() => void cancel(meeting)} disabled={busy === meeting.id} aria-label={`Cancel ${meeting.topic}`} title="Cancel meeting"><Trash2 aria-hidden="true" /></button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flown-meeting-body">
-                    <h3>{meeting.topic}</h3>
-                    <p>
-                      {live && <span className="flown-meeting-live">Live now</span>}
-                      {meeting.durationMinutes} min · {zoneName(meeting.timeZone, next.start)}
-                      {host ? ' · You are hosting' : ` · Hosted by ${userById.get(meeting.hostId)?.name ?? 'a teammate'}`}
-                    </p>
-                    {details.length > 0 && (
-                      <ul className="flown-meeting-tags" aria-label="Meeting settings">
-                        {details.map((detail) => <li key={detail}>{detail}</li>)}
-                      </ul>
-                    )}
-                  </div>
-                  <div className="flown-meeting-people" aria-label={`${people.length} people`}>
-                    {people.slice(0, 4).map((user) => <img key={user.id} src={user.avatar} alt="" title={user.name} />)}
-                    {people.length > 4 && <span>+{people.length - 4}</span>}
-                  </div>
-                  <div className="flown-meeting-actions">
-                    <button type="button" onClick={() => void copyInvite(meeting)} aria-label={`Copy invitation for ${meeting.topic}`} title="Copy invitation"><Copy aria-hidden="true" /></button>
-                    {host && !past && (
-                      <button type="button" onClick={() => void cancel(meeting)} disabled={busy === meeting.id} aria-label={`Cancel ${meeting.topic}`} title="Cancel meeting"><Trash2 aria-hidden="true" /></button>
-                    )}
-                  </div>
+                  {expanded && <MeetingHistory meeting={meeting} />}
                 </li>
               );
             })}
@@ -317,6 +393,137 @@ const MeetingList: React.FC<{
         </section>
       ))}
     </div>
+  );
+};
+
+type RecordingRow = { id: string; status: 'recording' | 'processing' | 'ready' | 'failed'; started_at: string; duration_seconds: number | null };
+
+const MeetingHistory: React.FC<{ meeting: Meeting }> = ({ meeting }) => {
+  const [rows, setRows] = useState<AttendanceRow[] | null>(null);
+  const [recordings, setRecordings] = useState<RecordingRow[]>([]);
+  const [notes, setNotes] = useState('');
+  const [opening, setOpening] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const [attendance, recorded, saved] = await Promise.all([
+        supabase.from('meeting_participants')
+          .select('id, identity, display_name, email, role, status, user_id, requested_at, joined_at, left_at')
+          .eq('meeting_id', meeting.id).order('requested_at'),
+        supabase.from('meeting_recordings').select('id, status, started_at, duration_seconds').eq('meeting_id', meeting.id).order('started_at'),
+        supabase.from('meeting_notes').select('body').eq('meeting_id', meeting.id).maybeSingle(),
+      ]);
+      if (!active) return;
+      setRows((attendance.data ?? []) as AttendanceRow[]);
+      setRecordings((recorded.data ?? []) as RecordingRow[]);
+      setNotes((saved.data as { body?: string } | null)?.body ?? '');
+      if ((recorded.data ?? []).some((item) => (item as RecordingRow).status !== 'ready' && (item as RecordingRow).status !== 'failed')) {
+        void callMeetingRoom('record-refresh', { meetingId: meeting.id }).catch(() => undefined);
+      }
+    })();
+    return () => { active = false; };
+  }, [meeting.id]);
+
+  const people = rows ? summarizeAttendance(rows, meeting.liveEndedAt ? new Date(meeting.liveEndedAt) : null) : [];
+
+  const play = async (recording: RecordingRow) => {
+    setOpening(recording.id);
+    setError('');
+    try {
+      const { url } = await callMeetingRoom<{ url: string }>('recording-url', { meetingId: meeting.id, recordingId: recording.id });
+      window.open(url, '_blank', 'noopener');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'The recording could not be opened.');
+    } finally {
+      setOpening('');
+    }
+  };
+
+  if (!rows) return <div className="flown-meeting-history"><div className="flown-meetings-loading is-small" aria-label="Loading attendance" /></div>;
+
+  return (
+    <div className="flown-meeting-history">
+      <section aria-label="Attendance">
+        <h4>Attendance</h4>
+        {people.length === 0 ? <p className="flown-hint">Nobody joined this meeting.</p> : (
+          <table className="flown-attendance">
+            <thead><tr><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Time in meeting</th></tr></thead>
+            <tbody>
+              {people.map((person) => (
+                <tr key={person.key}>
+                  <td>{person.name}<small>{person.role === 'host' ? 'Host' : person.role === 'guest' ? person.email || 'Guest' : 'Teammate'}</small></td>
+                  <td>{person.firstJoined.toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
+                  <td>{person.minutes < 1 ? 'Under a minute' : `${Math.round(person.minutes)} min`}{person.visits > 1 ? ` over ${person.visits} visits` : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      {recordings.length > 0 && (
+        <section aria-label="Recordings">
+          <h4>Recordings</h4>
+          <ul className="flown-recordings">
+            {recordings.map((recording) => (
+              <li key={recording.id}>
+                <span>
+                  {new Date(recording.started_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+                  {recording.duration_seconds ? ` · ${Math.max(1, Math.round(recording.duration_seconds / 60))} min` : ''}
+                </span>
+                {recording.status === 'ready' ? (
+                  <button type="button" className="flown-text-button" onClick={() => void play(recording)} disabled={opening === recording.id}><Play aria-hidden="true" /> {opening === recording.id ? 'Opening…' : 'Watch'}</button>
+                ) : <span className="flown-hint">{recording.status === 'failed' ? 'Recording failed' : 'Processing'}</span>}
+              </li>
+            ))}
+          </ul>
+          {error && <p className="flown-meetings-error" role="alert">{error}</p>}
+        </section>
+      )}
+      {notes.trim() && (
+        <section aria-label="Notes">
+          <h4>Notes</h4>
+          <p className="flown-meeting-notes-text">{notes}</p>
+        </section>
+      )}
+    </div>
+  );
+};
+
+const NotesList: React.FC<{ meetings: Meeting[] }> = ({ meetings }) => {
+  const [notes, setNotes] = useState<{ meeting_id: string; body: string; updated_at: string }[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    void supabase.from('meeting_notes').select('meeting_id, body, updated_at').order('updated_at', { ascending: false }).then(({ data }) => {
+      if (active) setNotes(((data ?? []) as { meeting_id: string; body: string; updated_at: string }[]).filter((item) => item.body.trim()));
+    });
+    return () => { active = false; };
+  }, []);
+  const byId = new Map(meetings.map((meeting) => [meeting.id, meeting]));
+  if (!notes) return <div className="flown-meetings-loading" aria-label="Loading notes" />;
+  if (!notes.length) {
+    return (
+      <div className="flown-meetings-welcome">
+        <span className="flown-meetings-icon"><Sparkles aria-hidden="true" strokeWidth={1.75} /></span>
+        <h2>No meeting notes yet</h2>
+        <p>Open Notes during a meeting to write them with your team. They are saved with the meeting and appear here.</p>
+      </div>
+    );
+  }
+  return (
+    <ul className="flown-notes-list">
+      {notes.map((item) => {
+        const meeting = byId.get(item.meeting_id);
+        return (
+          <li key={item.meeting_id}>
+            <h3>{meeting?.topic ?? 'Meeting'}</h3>
+            <p className="flown-hint">Updated {new Date(item.updated_at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p>
+            <p className="flown-meeting-notes-text">{item.body}</p>
+          </li>
+        );
+      })}
+    </ul>
   );
 };
 
@@ -336,7 +543,7 @@ const Segmented: React.FC<{ value: boolean; onChange: (value: boolean) => void; 
   </div>
 );
 
-const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onScheduled: (meeting: Meeting) => void }> = ({ users, onCancel, onScheduled }) => {
+const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onScheduled: (meeting: Meeting, joinNow: boolean) => void }> = ({ users, onCancel, onScheduled }) => {
   const { currentUser, createCalendarEvent, deleteCalendarEvent } = useWorkspace();
   const [timeZone, setTimeZone] = useState(browserZone);
   const initial = useMemo(() => defaultStart(browserZone()), []);
@@ -361,6 +568,8 @@ const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onSchedul
   const [chatEnabled, setChatEnabled] = useState(true);
   const [hostVideo, setHostVideo] = useState(true);
   const [participantVideo, setParticipantVideo] = useState(true);
+  const [waitingRoom, setWaitingRoom] = useState(true);
+  const [joinCode] = useState(generateJoinCode);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const topicRef = useRef<HTMLInputElement>(null);
@@ -406,13 +615,13 @@ const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onSchedul
     try {
       created = await createCalendarEvent({
         title: topic.trim(),
-        description: 'Flown meeting',
+        description: `Flown meeting. Join: ${meetingJoinUrl(joinCode)}`,
         date: localStart.date,
         startTime: localStart.time,
         endTime: localEnd.date === localStart.date ? localEnd.time : '23:59',
         scope: 'invited',
         category: 'community',
-        location: 'Flown meeting',
+        location: meetingJoinUrl(joinCode),
         attendees: invitees.map((user) => user.id),
         isCall: true,
       }, rule === 'none' ? undefined : { days: recurrenceDays(rule, new Date(y, m - 1, d).getDay()), count });
@@ -435,9 +644,11 @@ const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onSchedul
         host_video: hostVideo,
         participant_video: participantVideo,
         calendar_event_ids: created.map((item) => item.id),
+        join_code: joinCode,
+        waiting_room: waitingRoom,
       }).select('*').single();
       if (insertError || !data) throw new Error(insertError?.message ?? 'No meeting returned');
-      onScheduled(fromRow(data as MeetingRow));
+      onScheduled(fromRow(data as MeetingRow), startNow);
     } catch (failure) {
       created.forEach((item) => deleteCalendarEvent(item.id));
       setError(failure instanceof Error && failure.message.startsWith('The event') ? failure.message : 'The meeting could not be scheduled. Try again.');
@@ -587,7 +798,21 @@ const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onSchedul
             placeholder="Guest emails, separated by commas"
             inputMode="email"
           />
-          <p id="meeting-guest-hint" className="flown-hint">Saved with the meeting. Guests can join once guest access is ready. Up to {MAX_MEETING_PEOPLE} people, including you.</p>
+          <p id="meeting-guest-hint" className="flown-hint">Anyone you send the link to can join from their browser. Up to {MAX_MEETING_PEOPLE} people, including you.</p>
+          <div className="flown-link-row">
+            <span>{meetingJoinUrl(joinCode)}</span>
+            <button type="button" className="flown-text-button" onClick={() => void navigator.clipboard?.writeText(meetingJoinUrl(joinCode)).catch(() => undefined)}><Copy aria-hidden="true" /> Copy link</button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flown-field">
+        <label htmlFor="meeting-waiting">Waiting room</label>
+        <div className="flown-field-control">
+          <div className="flown-row">
+            <Switch id="meeting-waiting" checked={waitingRoom} onChange={setWaitingRoom} label="Waiting room" />
+            <span className="flown-hint">{waitingRoom ? 'People you did not invite wait until you let them in.' : 'Anyone with the link joins straight away.'}</span>
+          </div>
         </div>
       </div>
 
@@ -657,7 +882,7 @@ const ScheduleMeeting: React.FC<{ users: User[]; onCancel: () => void; onSchedul
       <div className="flown-schedule-foot">
         <button type="button" className="flown-secondary" onClick={onCancel} disabled={saving}>Cancel</button>
         <button type="submit" className="flown-meetings-primary" disabled={saving} aria-busy={saving}>
-          {saving ? 'Scheduling…' : 'Confirm'}
+          {saving ? (startNow ? 'Starting…' : 'Scheduling…') : startNow ? 'Start meeting' : 'Confirm'}
         </button>
       </div>
     </form>

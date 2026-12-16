@@ -21,7 +21,17 @@ export interface Meeting {
   hostVideo: boolean;
   participantVideo: boolean;
   calendarEventIds: string[];
+  joinCode: string;
+  waitingRoom: boolean;
+  locked: boolean;
+  instant: boolean;
+  liveStartedAt: string | null;
+  liveEndedAt: string | null;
 }
+
+/** Live while the host has it open; an instant meeting is over once the host ends it. */
+export const isLive = (meeting: Pick<Meeting, 'liveStartedAt' | 'liveEndedAt'>) => Boolean(meeting.liveStartedAt && !meeting.liveEndedAt);
+export const isFinished = (meeting: Pick<Meeting, 'instant' | 'liveEndedAt'>) => meeting.instant && Boolean(meeting.liveEndedAt);
 
 export const MAX_MEETING_PEOPLE = 25;
 export const RECURRENCE_LABELS: Record<MeetingRecurrence, string> = {

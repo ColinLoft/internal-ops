@@ -25,6 +25,7 @@ import { HomePage } from './components/home/HomePage';
 import { NotFoundPage } from './components/NotFoundPage';
 import { PendingDocumentPrompt } from './components/organization/PolicySigning';
 import { isKnownWorkspacePath, isRailPath, legacyWorkspaceRedirect, workspaceTabFromPath } from './lib/workspaceRoutes';
+import { joinCodeFromPath } from './lib/meetingRoom';
 import { TableSkeleton } from './components/common/Feedback';
 import { MotionEffects } from './components/common/MotionEffects';
 import { BackendStatusBanner } from './components/common/BackendStatusBanner';
@@ -52,6 +53,9 @@ const PublicFormPage = lazy(async () => ({
 }));
 const PublicContractSigning = lazy(async () => ({
   default: (await import('./components/customers/PublicContractSigning')).PublicContractSigning,
+}));
+const JoinMeetingPage = lazy(async () => ({
+  default: (await import('./components/meetings/JoinMeetingPage')).JoinMeetingPage,
 }));
 const PublicQuoteAcceptance = lazy(async () => ({
   default: (await import('./components/wildfire/PublicQuoteAcceptance')).PublicQuoteAcceptance,
@@ -131,6 +135,11 @@ const WorkspaceShell: React.FC = () => {
   const quoteFragment = routeHash.match(/^#\/wildfire\/quote\/([A-Za-z0-9_-]+)\/?$/);
   if (quoteFragment || /^\/wildfire-quote\/?$/.test(routePath)) {
     return <Suspense fallback={<div role="status" className="p-6">Loading quote...</div>}><PublicQuoteAcceptance token={quoteFragment?.[1] || new URLSearchParams(window.location.search).get('token') || ''} /></Suspense>;
+  }
+
+  const meetingCode = joinCodeFromPath(routePath);
+  if (meetingCode) {
+    return <Suspense fallback={<div role="status" className="min-h-screen bg-black p-6 text-sm text-slate-400">Opening the meeting...</div>}><JoinMeetingPage key={meetingCode} code={meetingCode} /></Suspense>;
   }
 
   if (/^\/contact\/?$/.test(routePath)) {
