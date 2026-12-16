@@ -5,12 +5,16 @@ import { ChatPopover } from './ChatPopover';
 import { ChatMessageText } from './ChatMessageText';
 
 const emojiChoices = ['👍', '❤️', '😂', '🎉', '👀', '🙌']; // taste-skill-ignore: These are the reaction values users can send.
+export const chatAIName = 'Instinct AI';
 
 export function ChatAvatar({ name, src, online, fallback, ai }: { name: string; src?: string; online?: boolean; fallback?: React.ReactNode; ai?: boolean }) {
   const [failed, setFailed] = useState<string>();
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-  return <span className="chat-avatar">
-    {ai ? <img src="/brand-icon.png" alt="" /> : src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : <span aria-hidden="true">{fallback ?? initials}</span>}
+  return <span className={ai ? 'chat-avatar chat-avatar-ai' : 'chat-avatar'}>
+    {ai ? <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M10 5h7l-7 14H5l5-9h-3z" fill="currentColor" />
+      <path d="M17.5 12.5h2.75l-3.25 6.5h-2.75z" fill="currentColor" opacity=".55" />
+    </svg> : src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : <span aria-hidden="true">{fallback ?? initials}</span>}
     {online !== undefined && !ai && <span className="chat-presence" data-online={online ? '' : undefined} role="img" aria-label={online ? 'Online' : 'Offline'} />}
   </span>;
 }
@@ -29,9 +33,9 @@ export function continuesGroup(previous: Message | undefined, message: Message) 
 }
 
 export const isFlownAI = (name: string, role?: string, id?: string) =>
-  /^(flown[ -](ai|assistant)|ai[ -]assistant)$/i.test(name.trim())
+  /^(flown[ -](ai|assistant)|instinct[ -]ai|ai[ -]assistant)$/i.test(name.trim())
   || /^(ai|bot)$/i.test(role ?? '')
-  || /^(flown[-_]ai|flown[-_]assistant)$/i.test(id ?? '');
+  || /^(flown[-_](ai|assistant)|instinct[-_]ai)$/i.test(id ?? '');
 
 export function ChatMessage({ message, grouped, userId, avatar, replyCount, onThread, onReact, onCopy, onEdit, onDelete, onDownload }: {
   message: Message; grouped?: boolean; userId: string; avatar?: string; replyCount?: number;
@@ -43,7 +47,7 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, onTh
   const [saving, setSaving] = useState(false);
   const own = userId === message.senderId;
   const ai = !own && isFlownAI(message.senderName, message.senderRole, message.senderId);
-  const name = own ? 'You' : ai ? 'Flown AI' : message.senderName;
+  const name = own ? 'You' : ai ? chatAIName : message.senderName;
   const time = <time dateTime={message.createdAt} className="chat-time">{message.timestamp}</time>;
   const close = () => setPopover(undefined);
   const react = (emoji: string) => { close(); popover?.anchor.focus(); onReact(emoji); };

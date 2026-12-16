@@ -6,7 +6,7 @@ import type { Attachment, Channel, Conversation, Message } from '../../types/cha
 import { toggleVoiceInputFor } from '../../lib/voiceRequest';
 import { CHAT_ATTACHMENT_BUCKET, CHAT_FILE_LIMIT, downloadChatAttachment, uploadChatAttachment } from './chatAttachments';
 import { useConfirm } from '../common/useConfirm';
-import { ChatAvatar, ChatMessage, continuesGroup, isFlownAI, messageDay } from './ChatMessage';
+import { ChatAvatar, ChatMessage, chatAIName, continuesGroup, isFlownAI, messageDay } from './ChatMessage';
 import { ChatAttachmentPreview } from './ChatAttachmentPreview';
 import { ChatConversationSearch } from './ChatConversationSearch';
 import { chatFormats } from './ChatMessageText';
@@ -180,13 +180,13 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const selectedTitle = selectedKind === 'channel'
     ? selectedChannel?.name || 'Choose a channel'
     : selectedConversation?.name || 'Choose a conversation';
-  const title = selectedId ? selectedTitle : 'Chat';
   const SidebarTitle = mobile && !mobileShowingConversation ? 'h1' : 'p';
   const TargetIcon = !selectedId ? MessageCircle : selectedKind === 'conversation' ? Users : selectedChannel?.isPrivate ? LockKeyhole : Hash;
   const people = (selectedChannel?.members ?? selectedConversation?.participants ?? []).flatMap((id) => users.filter((user) => user.id === id));
   const peer = selectedConversation?.type === 'direct' ? people.find((person) => person.id !== currentUser.id) : undefined;
   const conversationType = selectedChannel ? selectedChannel.isPrivate ? 'Private channel' : 'Public channel' : selectedConversation?.type === 'group' ? 'Group message' : 'Direct message';
   const peerAI = !!peer && isFlownAI(peer.name, peer.role, peer.id);
+  const title = peerAI ? chatAIName : peer?.name || (selectedId ? selectedTitle : 'Chat');
   const description = selectedChannel?.description || (peer ? peerAI ? 'Flown assistant' : presenceLabel(peer) : conversationType);
   const visibleMessages = loadedTarget === selectedId ? messages : [];
   const threadParent = thread && (visibleMessages.find((message) => message.id === thread.id) ?? thread);
@@ -876,7 +876,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     const channel = 'isPrivate' in item ? item : undefined;
     const dm = 'participants' in item && item.type === 'direct' ? users.find((user) => user.id !== currentUser.id && item.participants.includes(user.id)) : undefined;
     const ai = !!dm && isFlownAI(dm.name, dm.role, dm.id);
-    const name = ai ? 'Flown AI' : dm?.name || item.name;
+    const name = ai ? chatAIName : dm?.name || item.name;
     const count = unread?.[item.id] ?? 0;
     const active = item.id === selectedId;
     const Icon = channel ? channel.isPrivate ? LockKeyhole : Hash : Users;
@@ -984,24 +984,24 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
           {selectedId ? <ChatAvatar name={title} src={selectedChannel?.imageUrl || peer?.avatar || selectedConversation?.avatar} ai={peerAI} online={peer?.status ? peer.status === 'online' : undefined}
             fallback={selectedChannel || !peer ? <TargetIcon /> : undefined} /> : <MessageCircle aria-hidden="true" className="size-5" />}
           <div className="min-w-0 flex-1">
-            <h1 className="chat-conversation-title truncate">{threadParent ? 'Thread' : peerAI ? 'Flown AI' : peer?.name || title}</h1>
+            <h1 className="chat-conversation-title truncate">{threadParent ? 'Thread' : title}</h1>
             {selectedId && <p className="chat-conversation-summary truncate">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
           </div>
           {selectedId && <div className="chat-header-actions">
             <button ref={searchRef} type="button" className="chat-control" aria-label="Search conversation" title="Search conversation" aria-expanded={showSearch} onClick={() => { setShowDetails(false); setShowSearch((open) => !open); }}><Search /></button>
             <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title={people.length ? 'Members and conversation details' : 'Conversation details'} aria-expanded={showDetails} onClick={() => { setShowSearch(false); setShowDetails((open) => !open); }}>{people.length ? <Users /> : <Info />}</button>
-            <button type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: selectedId, kind: selectedKind, name: peer?.name || title, anchor: event.currentTarget })}><MoreHorizontal /></button>
+            <button type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: selectedId, kind: selectedKind, name: title, anchor: event.currentTarget })}><MoreHorizontal /></button>
           </div>}
           {showDetails && <div className="chat-float chat-details absolute right-3 top-full mt-2 w-80 max-w-[calc(100%-24px)] rounded-lg p-3 text-sm" aria-label="About this conversation" role="region">
             <div className="flex items-start justify-between gap-2 px-1">
-              <div className="min-w-0"><h2 className="break-words font-bold">{peerAI ? 'Flown AI' : peer?.name || title}</h2>
+              <div className="min-w-0"><h2 className="break-words font-bold">{title}</h2>
                 <p className="chat-details-type"><TargetIcon aria-hidden="true" />{conversationType}</p></div>
               <button type="button" className="chat-control chat-small" aria-label="Close conversation details" onClick={() => { setShowDetails(false); detailsRef.current?.focus(); }}><X /></button>
             </div>
             {description !== conversationType && <p className="mt-2 break-words px-1 text-[var(--chat-muted)]">{description}</p>}
             {people.length > 0 && <div className="chat-menu-section mt-3"><h3 className="px-1 text-xs font-semibold text-[var(--chat-muted)]">{selectedChannel && !selectedChannel.isPrivate ? 'Listed members' : 'Members'} · {people.length}</h3><ul className="chat-scroll mt-1 max-h-40 overflow-y-auto">{people.map((person) => {
               const ai = isFlownAI(person.name, person.role, person.id);
-              return <li key={person.id} className="flex items-center gap-2 px-1 py-1.5"><ChatAvatar name={person.name} src={person.avatar} ai={ai} online={person.status ? person.status === 'online' : undefined} /><div className="min-w-0"><p className="truncate">{ai ? 'Flown AI' : person.name}</p><p className="chat-meta">{ai ? 'Flown assistant' : presenceLabel(person)}</p></div></li>;
+              return <li key={person.id} className="flex items-center gap-2 px-1 py-1.5"><ChatAvatar name={person.name} src={person.avatar} ai={ai} online={person.status ? person.status === 'online' : undefined} /><div className="min-w-0"><p className="truncate">{ai ? chatAIName : person.name}</p><p className="chat-meta">{ai ? 'Flown assistant' : presenceLabel(person)}</p></div></li>;
             })}</ul></div>}
             <button type="button" className="chat-menu-item mt-2" onClick={() => copyConversationLink(selectedId)}><Link />Copy conversation link</button>
           </div>}
@@ -1062,7 +1062,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
                   if (key === 'b' || key === 'i') { event.preventDefault(); formatDraft(key === 'b' ? 'bold' : 'italic'); }
                 }
               }}
-              placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${selectedTitle}` : peer?.name || selectedTitle}`}
+              placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${title}` : title}`}
               className="block w-full resize-none bg-transparent outline-none placeholder:text-[var(--chat-muted)]" />
             {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mb-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <ChatAttachmentPreview key={index} file={file} disabled={sending}
               onRemove={() => setPendingFiles((current) => ({ ...current, [composerKey]: (current[composerKey] ?? []).filter((_, position) => position !== index) }))} />)}</ul>}

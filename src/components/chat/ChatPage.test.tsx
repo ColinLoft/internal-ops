@@ -146,6 +146,19 @@ describe('ChatPage', () => {
     expect(container.querySelector('.chat-search-result')?.textContent).toContain('Calibration (rev. 2)');
   });
 
+  it('groups consecutive messages from the assistant under the Instinct AI profile', async () => {
+    const assistant = { ...messageRow, sender_id: 'flown-ai', sender_name: 'Flown AI' };
+    const followUp = { ...assistant, id: 'msg-two', created_at: '2026-12-14T18:16:00Z', text: 'The logs are ready, too.' };
+    const from = mock.from.getMockImplementation()!;
+    mock.from.mockImplementation((table: string) => table === 'messages'
+      ? thenableQuery({ data: [followUp, assistant], error: null })
+      : from(table));
+    await act(async () => root.render(<ChatPage />));
+    expect(container.querySelector('#chat-msg-one .chat-byline')?.textContent).toContain('Instinct AI');
+    expect(container.querySelectorAll('.chat-avatar-ai svg')).toHaveLength(1);
+    expect(container.querySelector('#chat-msg-two.chat-message-grouped')?.textContent).toContain(followUp.text);
+  });
+
   it('persists favorites and moves channels within their sidebar group', async () => {
     await act(async () => root.render(<ChatPage />));
     const options = (name: string) => container.querySelector<HTMLButtonElement>(`[aria-label="More options for ${name}"]`)!.click();

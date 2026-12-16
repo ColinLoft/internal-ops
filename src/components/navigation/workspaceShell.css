@@ -751,7 +751,7 @@ html[data-motion='reduced'] :is(.workspace-rail-brand, .workspace-app, .workspac
 }
 
 html[data-theme='dark'] [data-chat-layout] {
-  --shell-ground: #0d0f13;
+  --shell-ground: #08090b;
   --shell-panel: #111318;
   --shell-raised: #191d25;
   --shell-hover: #212632;
