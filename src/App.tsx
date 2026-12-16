@@ -41,6 +41,7 @@ const SystemsPage = lazy(() => import('./components/systems').then(module => ({ 
 const MeetingsPage = lazy(() => import('./components/meetings/MeetingsPage').then(module => ({ default: module.MeetingsPage })));
 const AssistantPage = lazy(() => import('./components/assistant/AssistantPage').then(module => ({ default: module.AssistantPage })));
 const ChatPage = lazy(() => import('./components/chat/ChatPage').then(module => ({ default: module.ChatPage })));
+const CrmWorkspace = lazy(() => import('./components/crm/CrmWorkspace').then(module => ({ default: module.CrmWorkspace })));
 const FinanceWorkspace = lazy(() => import('./components/finance/FinanceWorkspace').then(module => ({ default: module.FinanceWorkspace })));
 
 const PublicChatPage = lazy(async () => ({
@@ -84,7 +85,8 @@ const WorkspaceShell: React.FC = () => {
   const railMode = isRailPath(routePath);
   const taskWorkspace = /^\/programs\/tasks?(?:\/|$)/.test(routePath);
   const financeWorkspace = /^\/finance(?:\/|$)/.test(routePath);
-  const topBarOnly = taskWorkspace || financeWorkspace;
+  const crmWorkspace = /^\/crm(?:\/|$)/.test(routePath);
+  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace;
   const topBarMode = railMode || topBarOnly;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
@@ -183,7 +185,7 @@ const WorkspaceShell: React.FC = () => {
           {activeTab === 'home' && <HomePage />}
           {activeTab === 'assistant' && <AssistantPage />}
           {activeTab === 'chat' && <ChatPage />}
-          {activeTab === 'customers' && <AccessGate app="customers" name="Customers"><CustomerPage /></AccessGate>}
+          {activeTab === 'customers' && <AccessGate app="customers" name={crmWorkspace ? 'CRM' : 'Customers'}>{crmWorkspace ? <CrmWorkspace key={currentUser.id} routePath={routePath} /> : <CustomerPage />}</AccessGate>}
           {activeTab === 'company' && (financeWorkspace
             ? <AccessGate app="finance" name="Finance"><FinanceWorkspace key={currentUser.id} routePath={routePath} /></AccessGate>
             : <CompanyPage />)}

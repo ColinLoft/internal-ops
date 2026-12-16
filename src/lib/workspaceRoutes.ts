@@ -1,6 +1,6 @@
 export const isKnownWorkspacePath = (pathname: string) =>
   !/^\/company\/automation(?:\/|$)/.test(pathname)
-  && /^\/?(|home|assistant|chat|customers(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
+  && /^\/?(|home|assistant|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
 
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
@@ -40,7 +40,7 @@ export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
   const canonical = legacyWorkspaceRedirect(pathname)?.split('?')[0] ?? pathname;
   const segment = canonical.replace(/^\/+|\/+$/g, '').split('/')[0];
   if (!segment || ['home', 'meetings', 'operations', 'organization', 'email', 'inbox', 'drive', 'docs', 'slides', 'sheets'].includes(segment)) return 'home';
-  if (segment === 'help') return 'customers';
+  if (segment === 'help' || segment === 'crm') return 'customers';
   if (segment === 'assistant' || segment === 'chat') return segment;
   if (['company', 'finance', 'legal', 'gtm', 'forms'].includes(segment)) return 'company';
   if (segment === 'admin') return 'settings';

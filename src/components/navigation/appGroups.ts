@@ -24,8 +24,9 @@ export const APP_GROUPS: AppGroup[] = [
     { path: flown('donations'), label: 'Donations' }, { path: flown('fiscal-sponsor'), label: 'Fiscal sponsor' },
   ] },
   { id: 'crm', label: 'CRM', icon: Users, members: [
-    { path: '/customers/organizations', label: 'Contacts' }, { path: flown('sponsor-outreach'), label: 'Sponsors and in-kind' },
-    { path: '/wildfire/opportunities', label: 'Customers' }, { path: '/customers/support', label: 'Support' },
+    { path: '/crm', label: 'Overview', requiredAccess: 'customers' }, { path: '/crm/contacts', label: 'Contacts', requiredAccess: 'customers' },
+    { path: '/crm/companies', label: 'Companies', requiredAccess: 'customers' }, { path: '/crm/opportunities', label: 'Opportunities', requiredAccess: 'customers' },
+    { path: '/crm/contracts', label: 'Contracts', requiredAccess: 'customers' }, { path: '/crm/support', label: 'Support', requiredAccess: 'support' },
   ] },
   { id: 'legal', label: 'Legal', icon: Scale, members: [{ path: flown('space-legal'), label: 'Legal' }] },
   { id: 'make', label: 'Make', icon: Wrench, members: [

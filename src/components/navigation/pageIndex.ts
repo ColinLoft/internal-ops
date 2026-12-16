@@ -21,6 +21,11 @@ export function allowedPages(access: Record<string, number> | null, isVisible: (
     .forEach((page) => add({ path: page.path, label: page.label, area: 'Home' }));
   railPages.forEach(add);
   if ((access?.finance ?? 0) >= 1) add({ path: '/finance', label: 'Finance overview', area: 'Finance' });
+  if ((access?.customers ?? 0) >= 1) {
+    add({ path: '/crm', label: 'CRM overview', area: 'CRM' });
+    add({ path: '/crm/opportunities', label: 'CRM opportunities', area: 'CRM' });
+    add({ path: '/crm/contracts', label: 'Contracts', area: 'CRM' });
+  }
   FLOWN_AREAS.forEach((area) => flownAreaItems(area)
     .filter((page) => flownItemAllowed(page, access, isVisible))
     .forEach((page) => add({ path: page.path, label: page.label, area })));

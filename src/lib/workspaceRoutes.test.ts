@@ -7,6 +7,8 @@ describe('workspace detail routes', () => {
     expect(isKnownWorkspacePath('/chat')).toBe(true);
     expect(workspaceTabFromPath('/assistant')).toBe('assistant');
     expect(workspaceTabFromPath('/chat')).toBe('chat');
+    expect(isKnownWorkspacePath('/crm/opportunities/abc')).toBe(true);
+    expect(workspaceTabFromPath('/crm/contracts')).toBe('customers');
     expect(isRailPath('/home')).toBe(true);
     expect(isRailPath('/assistant')).toBe(true);
     expect(isRailPath('/chat')).toBe(true);

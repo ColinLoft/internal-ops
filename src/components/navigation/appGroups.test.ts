@@ -7,7 +7,8 @@ describe('launcher app groups', () => {
     expect(groups.map((group) => group.label)).toEqual(['Chat', 'Meetings', 'Calendar', 'Tasks', 'Finance', 'CRM', 'Legal', 'Make', 'Drive']);
     expect(groups.find((group) => group.id === 'tasks')?.members.map((member) => member.label)).toEqual(['Tasks']);
     expect(groups.find((group) => group.id === 'finance')?.href).toBe('/engineering/flown/budget-expenses');
-    expect(groups.find((group) => group.id === 'crm')?.members.map((member) => member.label)).not.toContain('Customers');
+    expect(groups.find((group) => group.id === 'crm')?.members.map((member) => member.label)).toEqual(['Overview', 'Contacts', 'Companies', 'Opportunities', 'Contracts']);
+    expect(groups.find((group) => group.id === 'crm')?.href).toBe('/crm');
   });
 
   it('finds the app behind nested pages', () => {
@@ -16,6 +17,7 @@ describe('launcher app groups', () => {
     expect(appGroupForPath('/company/grants/abc')?.id).toBe('finance');
     expect(appGroupForPath('/finance/tax')?.id).toBe('finance');
     expect(appGroupForPath('/calendar')?.id).toBe('calendar');
+    expect(appGroupForPath('/crm/opportunities/abc')?.id).toBe('crm');
     expect(appGroupForPath('/home')).toBeNull();
   });
 
