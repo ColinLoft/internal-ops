@@ -9,6 +9,7 @@ import { EmptyState, TableSkeleton } from '../common/Feedback';
 import { TasksViews, TASK_STATUS } from './TasksViews';
 import { AssignedField, assignedIds, TaskDateField } from './taskFields';
 import { Dropdown } from '../common/Dropdown';
+import './tasks.css';
 
 type EngProject = { id: string; name: string; discipline: string };
 type Task = { id: string; project_id: string | null; eng_project_id: string | null; assignee_id: string | null; assigned_ids: string[]; notes: string | null; grant_id: string | null; title: string; status: string; priority: string; due_date: string | null; progress: number; parent_task_id?: string | null };
@@ -86,36 +87,62 @@ const TasksList: React.FC = () => {
   }, [load]);
 
   const topTasks = useMemo(() => tasks.filter((task) => !task.parent_task_id), [tasks]);
+  const today = new Date().toISOString().slice(0, 10);
   const needle = query.trim().toLowerCase();
   const filtered = Boolean(needle) || statusFilter !== 'all' || disciplineFilter !== 'all' || projectFilter !== 'all';
   const clearFilters = () => { setQuery(''); setStatusFilter('all'); setDisciplineFilter('all'); setProjectFilter('all'); setMineOnly(false); };
+  const isOverdue = (task: Task) => task.status !== 'completed' && Boolean(task.due_date && task.due_date < today);
+  const statusCounts = Object.fromEntries(Object.keys(TASK_STATUS).map((status) => [status, topTasks.filter((task) => task.status === status).length]));
+  const overdueCount = topTasks.filter(isOverdue).length;
+  const openCount = topTasks.filter((task) => task.status !== 'completed').length;
+  const highPriorityCount = topTasks.filter((task) => task.priority === 'high' && task.status !== 'completed').length;
   const emptyTasks = <EmptyState large icon={ListChecks}
     title={mineOnly && !filtered ? 'No tasks assigned to you' : filtered || mineOnly ? 'No tasks match these filters' : 'No tasks yet'}
     text={mineOnly && !filtered ? 'Nothing is waiting on you. Claim an open task or start a new one.' : filtered || mineOnly ? 'Clear the filters to see the whole board.' : 'Tasks for every project, grant and site land here.'}
     action="New task" onClick={() => setTaskModal({})}
     secondary={filtered || mineOnly ? { label: 'Clear filters', onClick: clearFilters } : undefined} />;
-  const shownTasks = topTasks.filter((task) => (statusFilter === 'all' || task.status === statusFilter) && (disciplineFilter === 'all' || projects.find((project) => project.id === task.eng_project_id)?.discipline === disciplineFilter) && (projectFilter === 'all' || (projectFilter === 'none' ? !task.eng_project_id : task.eng_project_id === projectFilter)) && (!mineOnly || assignedIds(task).includes(currentUser.id)) && task.title.toLowerCase().includes(needle));
+  const shownTasks = topTasks.filter((task) => (statusFilter === 'all' || (statusFilter === 'overdue' ? isOverdue(task) : task.status === statusFilter)) && (disciplineFilter === 'all' || projects.find((project) => project.id === task.eng_project_id)?.discipline === disciplineFilter) && (projectFilter === 'all' || (projectFilter === 'none' ? !task.eng_project_id : task.eng_project_id === projectFilter)) && (!mineOnly || assignedIds(task).includes(currentUser.id)) && task.title.toLowerCase().includes(needle));
+  const statusViews = [
+    { id: 'all', label: 'All', count: topTasks.length },
+    { id: 'not_started', label: 'To do', count: statusCounts.not_started || 0 },
+    { id: 'in_progress', label: 'In progress', count: statusCounts.in_progress || 0 },
+    { id: 'blocked', label: 'Blocked', count: statusCounts.blocked || 0 },
+    { id: 'in_review', label: 'In review', count: statusCounts.in_review || 0 },
+    { id: 'completed', label: 'Completed', count: statusCounts.completed || 0 },
+    { id: 'overdue', label: 'Overdue', count: overdueCount },
+  ];
 
   return (
-    <main data-onboarding-target="tasks-workspace" className="min-w-0 flex-1 overflow-y-auto bg-[#f7f9fc]">
-      <header className="workspace-page-header border-b border-slate-200 bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-slate-900">Projects and tasks</h1>
-          </div>
-          <button type="button" onClick={() => setTaskModal({})} className="workspace-control inline-flex items-center gap-2 bg-brand-600 px-3 text-sm font-semibold text-white hover:bg-brand-700"><Plus className="h-4 w-4" />New task</button>
+    <main data-onboarding-target="tasks-workspace" className="flown-tasks min-w-0 flex-1 overflow-y-auto">
+      <header className="flown-tasks-heading">
+        <div>
+          <h1>Tasks</h1>
+          <p>One list for projects, grants, sites, and the work between them.</p>
         </div>
+        <button type="button" aria-label="New task" onClick={() => setTaskModal({})} className="flown-tasks-create"><Plus aria-hidden="true" /><span>New task</span></button>
       </header>
 
-      <div className="workspace-page-body min-w-0 space-y-4">
-        {error && <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">{userFacingError(error)}</div>}
-        <div className="workspace-toolbar flex flex-wrap items-center gap-2">
-          <div className="relative min-w-0 flex-1 sm:max-w-xs"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks" className={`${input} pl-9`} /></div>
-          <Dropdown value={statusFilter} onChange={setStatusFilter} ariaLabel="Filter by status" className="min-w-36" options={[{ id: 'all', label: 'All statuses' }, ...Object.entries(TASK_STATUS).map(([id, label]) => ({ id, label }))]} />
+      <div className="flown-tasks-content">
+        {error && <div role="alert" className="flown-tasks-error">{userFacingError(error)}</div>}
+        <section className="flown-task-summary" aria-label="Task summary">
+          <div><strong>{loading ? '—' : openCount}</strong><span>Open</span></div>
+          <div><strong>{loading ? '—' : statusCounts.completed || 0}</strong><span>Completed</span></div>
+          <div><strong>{loading ? '—' : overdueCount}</strong><span>Overdue</span></div>
+          <div><strong>{loading ? '—' : highPriorityCount}</strong><span>High priority open</span></div>
+        </section>
+
+        <nav className="flown-task-statuses" aria-label="Filter tasks by status">
+          {statusViews.map(({ id, label, count }) => <button key={id} type="button" aria-pressed={statusFilter === id} onClick={() => setStatusFilter(id)}>{label}<span>{loading ? '—' : count}</span></button>)}
+        </nav>
+
+        <div className="flown-tasks-toolbar">
+          <label className="flown-task-search"><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks" aria-label="Search tasks" /></label>
           <Dropdown value={disciplineFilter} onChange={setDisciplineFilter} ariaLabel="Filter by discipline" className="min-w-36" options={[{ id: 'all', label: 'All disciplines' }, ...['software', 'mechanical', 'electrical', 'systems'].map((id) => ({ id, label: id[0].toUpperCase() + id.slice(1) }))]} />
           <Dropdown value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter by project" className="min-w-40" options={[{ id: 'all', label: 'All projects' }, { id: 'none', label: 'No project' }, ...projects.map((project) => ({ id: project.id, label: `${project.name} (${project.discipline})` }))]} />
-          <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((value) => !value)} className={`workspace-control inline-flex items-center gap-2 border px-3 text-sm font-medium ${mineOnly ? 'flown-filter-active border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'}`}><UserRound className="h-4 w-4" />Assigned to me{mineOnly && <X aria-hidden className="h-3.5 w-3.5 opacity-70" />}</button>
+          <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((value) => !value)} className={`flown-tasks-filter ${mineOnly ? 'is-active' : ''}`}><UserRound aria-hidden="true" />Assigned to me{mineOnly && <X aria-hidden="true" />}</button>
+          {(filtered || mineOnly) && <button type="button" onClick={clearFilters} className="flown-tasks-clear">Clear filters</button>}
         </div>
+
         {loading ? <TableSkeleton rows={6} /> : <TasksViews tasks={shownTasks} allTasks={tasks} projects={projects} loading={false} onChanged={load} onError={setError} onPatched={(ids, changes) => setTasks((current) => current.map((task) => ids.includes(task.id) ? { ...task, ...changes } : task))} empty={emptyTasks} />}
       </div>
 

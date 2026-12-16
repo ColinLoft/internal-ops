@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import { ExternalLink, LayoutGrid, List, MoreHorizontal, X } from 'lucide-react';
 import { CustomSelect } from '../common/CustomSelect';
 import { supabase } from '../../lib/supabase';
 import { celebrateMilestone } from '../../lib/milestones';
@@ -30,6 +30,7 @@ interface Props {
 export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChanged, onError, onPatched, empty }) => {
   const { users, currentUser } = useWorkspace();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [view, setView] = useState<'list' | 'board'>('list');
   const [overrides, setOverrides] = useState<Record<string, Partial<TaskRow>>>({});
   const [pending, setPending] = useState<Set<string>>(new Set());
   const [dragId, setDragId] = useState<string | null>(null);
@@ -68,6 +69,30 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
     const ids = assignedIds(task);
     return ids.length ? users.filter((user) => ids.includes(user.id)).map((user) => user.name).join(', ') || `${ids.length} people` : 'Unassigned';
   };
+  const today = new Date().toISOString().slice(0, 10);
+  const overdue = (task: TaskRow) => task.status !== 'completed' && Boolean(task.due_date && task.due_date < today);
+  const list = <div className="flown-task-table-wrap">
+    <table className="flown-task-table">
+      <thead><tr><th scope="col">Task</th><th scope="col" className="flown-task-assignee">Assigned to</th><th scope="col" className="flown-task-priority">Priority</th><th scope="col">Status</th><th scope="col">Due date</th><th scope="col"><span className="sr-only">Actions</span></th></tr></thead>
+      <tbody>{visibleTasks.map((task) => {
+        const projectName = projects.find((item) => item.id === task.eng_project_id)?.name;
+        const taskOverdue = overdue(task);
+        return <tr key={task.id}>
+          <td>
+            <button type="button" className="flown-task-title" onClick={() => setOpenId(task.id)}>{task.title}</button>
+            {projectName && <span className="flown-task-project">{projectName}</span>}
+          </td>
+          <td className="flown-task-assignee">
+            {assignedIds(task).length ? assignedNames(task) : <><span>Unassigned</span><button type="button" className="flown-task-claim" disabled={pending.has(task.id)} onClick={() => void patch(task, { assigned_ids: [currentUser.id] }, true)}>Claim task</button></>}
+          </td>
+          <td className="flown-task-priority"><span className={`flown-task-priority-value is-${task.priority}`}>{task.priority}</span></td>
+          <td><CustomSelect aria-label={`Status for ${task.title}`} value={task.status} onChange={(event) => void patch(task, { status: event.target.value })} className="flown-task-status-select">{Object.entries(TASK_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</CustomSelect></td>
+          <td><span className={taskOverdue ? 'flown-task-due is-overdue' : 'flown-task-due'}>{task.due_date ? formatTaskDate(task.due_date) : '—'}</span>{taskOverdue && <span className="flown-task-overdue-note">{overdueText(task.due_date)}</span>}</td>
+          <td><button type="button" className="flown-task-open" aria-label={`Open task details: ${task.title}`} title="Open task details" onClick={() => setOpenId(task.id)}><MoreHorizontal aria-hidden="true" /></button></td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </div>;
   const board = <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
     {Object.entries(TASK_STATUS).map(([status, label]) => {
       const column = visibleTasks.filter((task) => task.status === status);
@@ -105,8 +130,21 @@ export const TasksViews: React.FC<Props> = ({ tasks, projects, loading, onChange
     {open.grant_id && <button type="button" onClick={() => navigate(`/company/grants/${open.grant_id}`)} className="mt-4 flex items-center gap-2 text-xs font-semibold text-brand-600"><ExternalLink className="h-4 w-4" />Open grant</button>}
     {project && <button type="button" onClick={() => navigate(`/engineering/${project.discipline || 'software'}/${project.id}`)} className="mt-4 flex items-center gap-2 text-xs font-semibold text-brand-600"><ExternalLink className="h-4 w-4" />Open {project.name}</button>}
   </aside> : undefined;
-  return <div className="space-y-3">
-    <div className="flex min-h-[420px] overflow-hidden rounded-xl"><PanelLayout storageKey="tasks" rightLabel="task details" rightWidth={360} right={wide ? panel : undefined}><div className="min-w-0 flex-1 overflow-auto pr-1">{loading ? <TableSkeleton rows={6} /> : visibleTasks.length ? board : empty || <p className="flown-empty m-1 rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No tasks match these filters.</p>}</div></PanelLayout></div>
+  return <div className="flown-tasks-results">
+    <div className="flown-tasks-results-bar">
+      <p>{visibleTasks.length} {visibleTasks.length === 1 ? 'task' : 'tasks'}</p>
+      <div role="group" aria-label="Task layout" className="flown-tasks-view-toggle">
+        <button type="button" aria-label="List view" aria-pressed={view === 'list'} onClick={() => setView('list')}><List aria-hidden="true" /></button>
+        <button type="button" aria-label="Board view" aria-pressed={view === 'board'} onClick={() => setView('board')}><LayoutGrid aria-hidden="true" /></button>
+      </div>
+    </div>
+    <div className="flown-tasks-result-frame">
+      <PanelLayout storageKey="tasks" rightLabel="task details" rightWidth={360} right={wide ? panel : undefined}>
+        <div className="min-w-0 flex-1 overflow-auto">
+          {loading ? <TableSkeleton rows={6} /> : visibleTasks.length ? view === 'list' ? list : board : empty || <p className="flown-empty m-1 rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No tasks match these filters.</p>}
+        </div>
+      </PanelLayout>
+    </div>
     {!wide && panel && <div role="dialog" aria-modal="true" aria-label="Task details" className="fixed inset-0 z-50 bg-white">{panel}</div>}
   </div>;
 };

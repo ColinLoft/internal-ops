@@ -81,6 +81,8 @@ const WorkspaceShell: React.FC = () => {
   const [routeHash, setRouteHash] = useState(() => window.location.hash);
   const activeTab = new URLSearchParams(window.location.search).get('mail_oauth') === 'callback' ? 'settings' : workspaceTabFromPath(routePath) ?? selectedTab;
   const railMode = isRailPath(routePath);
+  const taskWorkspace = /^\/programs\/tasks?(?:\/|$)/.test(routePath);
+  const topBarMode = railMode || taskWorkspace;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
   useEffect(() => {
@@ -143,11 +145,12 @@ const WorkspaceShell: React.FC = () => {
   const isMeetingsPath = /^\/meetings\/?$/.test(routePath);
 
   return (
-    <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${railMode ? 'workspace-core-shell' : 'flex'}`}
+    <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${topBarMode ? 'workspace-core-shell' : 'flex'}`}
       data-chat-layout={railMode && activeTab === 'chat' ? '' : undefined}
-      data-home-layout={railMode && activeTab === 'home' ? '' : undefined}>
-      {railMode ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
-      {!railMode && isNavOpen && (
+      data-home-layout={railMode && activeTab === 'home' ? '' : undefined}
+      data-tasks-layout={taskWorkspace ? '' : undefined}>
+      {railMode || taskWorkspace ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
+      {!topBarMode && isNavOpen && (
         <button
           type="button"
           aria-label="Close menu"
@@ -157,13 +160,13 @@ const WorkspaceShell: React.FC = () => {
       )}
 
       {/* 2. Main Workspace Layout */}
-      <div className={railMode ? 'workspace-core-column' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0'}>
-        {railMode && <WorkspaceTopBar routePath={routePath} />}
+      <div className={topBarMode ? 'workspace-core-column' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0'}>
+        {topBarMode && <WorkspaceTopBar routePath={routePath} />}
         {railMode && <VoiceDictation key={routePath} />}
         {/* Workspace Body */}
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${railMode ? ' workspace-core-main' : ''}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${topBarMode ? ' workspace-core-main' : ''}`}>
           <BackendStatusBanner />
-          {!isUnknownPath && <AppTabs routePath={routePath} />}
+          {!isUnknownPath && !taskWorkspace && <AppTabs routePath={routePath} />}
           <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-50">
           <Suspense fallback={<div className="flex-1 bg-slate-50 p-6"><TableSkeleton /></div>}>
           {isUnknownPath ? (
@@ -194,7 +197,7 @@ const WorkspaceShell: React.FC = () => {
       </div>
 
       <ShortcutsHelp />
-      {!railMode && <MobileTabBar isMenuOpen={isNavOpen} onToggleMenu={() => setIsNavOpen((open) => !open)} />}
+      {!topBarMode && <MobileTabBar isMenuOpen={isNavOpen} onToggleMenu={() => setIsNavOpen((open) => !open)} />}
 
       {/* Floating In-App Voice & Video Call Overlay */}
       {(callSession.active || incomingCall || callError) && (

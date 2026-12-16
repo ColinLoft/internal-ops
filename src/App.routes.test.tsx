@@ -64,8 +64,10 @@ describe('public workspace routes', () => {
     const view = await renderAt(path);
     expect(view.container.textContent).toContain('Tasks list');
     expect(view.container.textContent).not.toContain('Home dashboard');
-    expect(view.container.textContent).toContain('Section navigation');
-    expect(view.container.textContent).not.toContain('Workspace tools');
+    expect(view.container.querySelector('[data-tasks-layout]')).not.toBeNull();
+    expect(view.container.textContent).not.toContain('Section navigation');
+    expect(view.container.textContent).toContain('Core navigation');
+    expect(view.container.textContent).toContain('Workspace tools');
     expect(window.location.pathname).toBe('/programs/tasks');
     await view.cleanup();
   });

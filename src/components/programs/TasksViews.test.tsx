@@ -51,7 +51,12 @@ describe('shared tasks', () => {
   const render = async (onChanged = vi.fn(), onError = vi.fn()) => {
     await act(async () => { root.render(<TasksViews tasks={[task]} allTasks={[task]} projects={[]} loading={false} onChanged={onChanged} onError={onError} />); });
   };
+  const showBoard = async () => {
+    if (container.querySelector('.flown-column')) return;
+    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Board view"]')!.click(); });
+  };
   const drop = async (label: string) => {
+    await showBoard();
     const target = container.querySelector(`[aria-label="${label}"]`)!;
     const event = new Event('drop', { bubbles: true });
     Object.defineProperty(event, 'dataTransfer', { value: { getData: () => task.id } });
@@ -59,13 +64,25 @@ describe('shared tasks', () => {
   };
   const column = (label: string) => container.querySelector(`[aria-label="${label}"]`)!;
 
-  it('always shows the board, without calendar controls or legacy view preferences', async () => {
+  it('starts with the task list and preserves the board view without calendar controls', async () => {
     localStorage.setItem('flown-tasks-mode', 'calendar');
     await render();
     expect(container.querySelector('[role="tablist"]')).toBeNull();
+    expect(container.querySelector('.flown-task-table')?.textContent).toContain(task.title);
+    expect(container.querySelector('[aria-label="List view"]')?.getAttribute('aria-pressed')).toBe('true');
+    await showBoard();
     expect(column('Not started').textContent).toContain(task.title);
     expect(container.textContent).toContain('Nov 20, 2026');
     expect(container.textContent).toContain('Claim task');
+  });
+
+  it('updates task status from the list and keeps the row current', async () => {
+    state.save.mockResolvedValue({ data: { ...task, status: 'in_progress' }, error: null });
+    await render();
+    const status = container.querySelector<HTMLButtonElement>('[aria-label="Status for Review deployment"]')!;
+    await act(async () => { status.click(); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[role="option"]:not([aria-selected="true"])')!.click(); });
+    expect(state.update).toHaveBeenCalledWith({ status: 'in_progress' });
   });
 
   it('moves a card immediately while saving and never writes assignment on a status edit', async () => {
@@ -132,7 +149,7 @@ describe('shared tasks', () => {
     let finish!: (value: unknown) => void;
     state.save.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     await render();
-    await act(async () => { container.querySelector('article button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    await act(async () => { container.querySelector<HTMLButtonElement>('[aria-label="Open task details: Review deployment"]')!.click(); });
     expect(container.querySelector('textarea')?.value).toBe('Initial notes');
     expect(container.textContent).not.toContain('Activity');
     expect(container.textContent).not.toContain('Comments');

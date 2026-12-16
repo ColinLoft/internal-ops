@@ -655,6 +655,120 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   }
 }
 
+/* Tasks is a single-page workspace: keep the brand in the top bar, not a side rail. */
+.workspace-core-shell[data-tasks-layout] {
+  --shell-ground: #f5f6f8;
+  --shell-panel: #ffffff;
+  --shell-raised: #f1f3f6;
+  --shell-ink: #171a21;
+  --shell-muted: #687180;
+  --shell-rule: #e3e6eb;
+  --shell-hover: #f1f3f6;
+  --shell-blue: rgb(var(--brand-600));
+  --shell-blue-ink: rgb(var(--brand-600));
+  grid-template-areas: 'top' 'main';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--shell-header-height) minmax(0, 1fr);
+  gap: 0;
+  padding: max(var(--shell-gap), env(safe-area-inset-top)) max(var(--shell-gap), env(safe-area-inset-right)) max(var(--shell-gap), env(safe-area-inset-bottom)) max(var(--shell-gap), env(safe-area-inset-left));
+  background: var(--shell-ground);
+}
+
+.workspace-core-shell[data-tasks-layout] .workspace-icon-rail {
+  position: absolute;
+  inset-block-start: max(var(--shell-gap), env(safe-area-inset-top));
+  inset-inline-start: max(var(--shell-gap), env(safe-area-inset-left));
+  z-index: 46;
+  width: max-content;
+  height: var(--shell-header-height);
+}
+
+.workspace-core-shell[data-tasks-layout] .workspace-rail-brand {
+  width: auto;
+  padding-inline: 8px;
+}
+
+.workspace-core-shell[data-tasks-layout] .workspace-rail-brand img {
+  width: var(--shell-wordmark-width);
+}
+
+.workspace-core-shell[data-tasks-layout] .workspace-topbar {
+  --shell-panel: #0b0d12;
+  --shell-raised: #111827;
+  --shell-ink: #f8fafc;
+  --shell-muted: #a1aab9;
+  --shell-rule: #202631;
+  --shell-hover: #151b26;
+  grid-row: 1;
+  grid-column: 1;
+  grid-template-columns: minmax(140px, 1fr) minmax(0, var(--shell-search-width)) minmax(max-content, 1fr);
+  padding-inline: var(--shell-content-gutter);
+  border-bottom: 1px solid var(--shell-rule);
+  background: var(--shell-panel);
+}
+
+.workspace-core-shell[data-tasks-layout] .workspace-topbar-search-slot {
+  position: absolute;
+  grid-area: auto;
+  top: 50%;
+  left: 50%;
+  width: min(var(--shell-search-width), calc(100% - 320px));
+  transform: translate(-50%, -50%);
+}
+
+.workspace-core-shell[data-tasks-layout] .workspace-core-main {
+  margin-top: 0;
+  background: var(--shell-ground);
+}
+
+html[data-theme='dark'] .workspace-core-shell[data-tasks-layout] {
+  --shell-ground: #0b0d12;
+  --shell-panel: #111318;
+  --shell-raised: #191d25;
+  --shell-ink: #f8fafc;
+  --shell-muted: #a1aab9;
+  --shell-rule: #242831;
+  --shell-hover: #212632;
+  --shell-blue-ink: rgb(var(--brand-300));
+}
+
+@media (max-width: 900px) {
+  .workspace-core-shell[data-tasks-layout] {
+    --shell-header-height: 96px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(8px, env(safe-area-inset-left));
+  }
+
+  .workspace-core-shell[data-tasks-layout] .workspace-icon-rail {
+    --shell-wordmark-width: 80px;
+    height: 50px;
+  }
+
+  .workspace-core-shell[data-tasks-layout] .workspace-topbar {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 50px 40px;
+    padding-inline: 12px;
+  }
+
+  .workspace-core-shell[data-tasks-layout] .workspace-topbar-search-slot {
+    position: static;
+    grid-area: 2 / 1;
+    justify-self: center;
+    width: min(100%, var(--shell-search-width));
+    transform: none;
+  }
+
+  .workspace-core-shell[data-tasks-layout] .workspace-topbar-actions {
+    grid-area: 1 / 1;
+  }
+}
+
+@media (max-width: 639px) {
+  .workspace-core-shell[data-tasks-layout] .workspace-icon-rail {
+    --shell-wordmark-width: 72px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .workspace-rail-brand,
   .workspace-app,
