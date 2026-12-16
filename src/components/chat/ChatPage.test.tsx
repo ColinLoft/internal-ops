@@ -69,7 +69,7 @@ let root: Root;
 
 const thenableQuery = (result: { data: unknown[]; error: null }) => {
   const query: Record<string, unknown> = {};
-  for (const method of ['select', 'order', 'limit', 'eq', 'is', 'gte', 'not', 'or', 'range']) {
+  for (const method of ['select', 'order', 'limit', 'eq', 'is', 'gte', 'not', 'or', 'range', 'filter', 'abortSignal']) {
     query[method] = vi.fn(() => query);
   }
   query.then = (resolve: (value: typeof result) => unknown, reject?: (reason: unknown) => unknown) =>
@@ -81,6 +81,7 @@ describe('ChatPage', () => {
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     vi.clearAllMocks();
+    localStorage.clear();
     window.history.replaceState({}, '', '/chat?c=chan-one');
     mock.from.mockImplementation((table: string) => {
       const results: Record<string, unknown[]> = {
@@ -125,6 +126,59 @@ describe('ChatPage', () => {
     expect(container.textContent).toContain('Taylor Kim');
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('field-notes');
     expect(container.querySelector('[aria-label="3 unread"]')?.textContent).toBe('3');
+  });
+
+  it('searches in the selected conversation and treats regex punctuation literally', async () => {
+    const query = thenableQuery({ data: [{ ...messageRow, text: 'Calibration (rev. 2)' }], error: null });
+    const from = mock.from.getMockImplementation()!;
+    mock.from.mockImplementation((table: string) => table === 'messages' ? query : from(table));
+    await act(async () => root.render(<ChatPage />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Search conversation"]')!.click());
+    const field = container.querySelector<HTMLInputElement>('[aria-label="Search messages"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, '(rev. 2)');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => field.form!.requestSubmit());
+    expect(query.eq).toHaveBeenCalledWith('conversation_id', 'chan-one');
+    expect(query.is).toHaveBeenCalledWith('deleted_at', null);
+    expect(query.filter).toHaveBeenCalledWith('text', 'imatch', '\\(rev\\. 2\\)');
+    expect(container.querySelector('.chat-search-result')?.textContent).toContain('Calibration (rev. 2)');
+  });
+
+  it('persists favorites and moves channels within their sidebar group', async () => {
+    await act(async () => root.render(<ChatPage />));
+    const options = (name: string) => container.querySelector<HTMLButtonElement>(`[aria-label="More options for ${name}"]`)!.click();
+    const choose = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('.chat-popover button')].find((button) => button.textContent === label)!.click();
+    await act(async () => options('shop'));
+    await act(async () => choose('Move up'));
+    expect([...container.querySelectorAll('.chat-row')].map((row) => row.querySelector('.truncate')?.textContent)).toEqual(['shop', 'field-notes']);
+    await act(async () => options('shop'));
+    await act(async () => choose('Add to favorites'));
+    expect(container.querySelector('details')?.textContent).toContain('Favorites');
+    expect(container.querySelector('details')?.textContent).toContain('shop');
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await act(async () => root.render(<ChatPage />));
+    expect(container.querySelector('details')?.textContent).toContain('shop');
+  });
+
+  it('stores composer formatting with the message and renders it without interpreting HTML', async () => {
+    await act(async () => root.render(<ChatPage />));
+    const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Write a message"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, 'Status\n\n<span>ready</span>');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      field.setSelectionRange(0, 6);
+      container.querySelector<HTMLButtonElement>('[aria-label="Bold"]')!.click();
+    });
+    expect(field.value).toBe('**Status**\n\n<span>ready</span>');
+    await act(async () => field.form!.requestSubmit());
+    expect(mock.insert).toHaveBeenCalledWith(expect.objectContaining({ text: '**Status**\n\n<span>ready</span>' }));
+    expect(container.querySelector('.chat-message-text strong')?.textContent).toBe('Status');
+    expect(container.querySelector('.chat-message-text p + p')?.textContent).toBe('<span>ready</span>');
   });
 
   it('sends replies to the selected thread without consuming the main draft', async () => {

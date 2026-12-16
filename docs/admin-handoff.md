@@ -56,7 +56,7 @@ last time. "Send today’s reminders now" proves delivery on demand.
    - **Home** opens on Needs attention. Each item says what happened, who is handling it and what is next.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.
-   - **Chat** opens a channel and a direct message. With two accounts, check unread counts, typing, a threaded reply, and a reaction. Send a message with a small attachment and open the file as another member. Attachments are private and limited to 20 MB per file.
+   - **Chat** opens a channel and a direct message. With two accounts, check unread counts, typing, a formatted threaded reply, and a reaction. Search for the reply in its conversation and open it from the results. Send a message with a small attachment and open the file as another member. Attachments are private and limited to 20 MB per file. Channel favorites and order are saved per account in the current browser.
 4. If any check fails, redeploy the previous build and write down what broke.
 
 ## What lives outside the app

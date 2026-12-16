@@ -1,12 +1,15 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowLeft, Check, ChevronRight, FileText, Hash, Info, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Plus, Send, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, ChevronRight, Code, Hash, Info, Italic, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Plus, RefreshCw, Search, Send, Star, Users, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import type { Attachment, Channel, Conversation, Message } from '../../types/chat';
 import { toggleVoiceInputFor } from '../../lib/voiceRequest';
 import { CHAT_ATTACHMENT_BUCKET, CHAT_FILE_LIMIT, downloadChatAttachment, uploadChatAttachment } from './chatAttachments';
 import { useConfirm } from '../common/useConfirm';
-import { ChatAvatar, ChatMessage, continuesGroup, messageDay } from './ChatMessage';
+import { ChatAvatar, ChatMessage, continuesGroup, isFlownAI, messageDay } from './ChatMessage';
+import { ChatAttachmentPreview } from './ChatAttachmentPreview';
+import { ChatConversationSearch } from './ChatConversationSearch';
+import { chatFormats } from './ChatMessageText';
 import { ChatPopover } from './ChatPopover';
 import { useChatTyping } from './useChatTyping';
 import './chat.css';
@@ -78,8 +81,27 @@ const messageFromRow = (row: MessageRow): Message => ({
 const categoryFromRow = (value: string | null | undefined): Channel['category'] =>
   value === 'Projects' || value === 'Departments' || value === 'Outreach' ? value : 'General';
 
+type SidebarPreferences = { favorites: string[]; order: string[] };
+type ChatViewProps = Pick<ReturnType<typeof useWorkspace>, 'currentUser' | 'users'>;
+const readSidebarPreferences = (key: string): SidebarPreferences => {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? '{}');
+    const ids = (entries: unknown) => Array.isArray(entries) ? [...new Set(entries.filter((entry): entry is string => typeof entry === 'string'))] : [];
+    return { favorites: ids(value?.favorites), order: ids(value?.order) };
+  } catch (error) {
+    console.warn('Could not load Chat sidebar preferences.', error);
+    return { favorites: [], order: [] };
+  }
+};
+const presenceLabel = (person: ChatViewProps['users'][number]) => person.status === 'online' ? 'Online now'
+  : person.lastSeen ? `Last seen ${person.lastSeen.includes('ago') ? '' : 'on '}${person.lastSeen}` : 'Offline';
+
 export const ChatPage: React.FC = () => {
   const { currentUser, users } = useWorkspace();
+  return <ChatWorkspace key={currentUser.id} currentUser={currentUser} users={users} />;
+};
+
+function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const [channels, setChannels] = useState<Channel[]>([]);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -106,7 +128,10 @@ export const ChatPage: React.FC = () => {
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [atLatest, setAtLatest] = useState(true);
-  const [collapsed, setCollapsed] = useState({ channels: false, direct: false });
+  const [collapsed, setCollapsed] = useState({ favorites: false, channels: false, direct: false });
+  const sidebarKey = `flown-chat-sidebar:${currentUser.id}`;
+  const [sidebar, setSidebar] = useState(() => readSidebarPreferences(sidebarKey));
+  const [sidebarError, setSidebarError] = useState('');
   const [activeDocument, setActiveDocument] = useState(() => !document.hidden && document.hasFocus());
   const [chatMenu, setChatMenu] = useState<{ id: string; kind: 'channel' | 'conversation'; name: string; anchor: HTMLButtonElement }>();
   const [notice, setNotice] = useState('');
@@ -116,6 +141,7 @@ export const ChatPage: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [showNewMenu, setShowNewMenu] = useState(false);
   const [showDetails, setShowDetails] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
   const [downloadError, setDownloadError] = useState('');
   const [newKind, setNewKind] = useState<'channel' | 'message' | null>(null);
   const [newName, setNewName] = useState('');
@@ -131,6 +157,7 @@ export const ChatPage: React.FC = () => {
   const scrollRestore = useRef<{ height: number; top: number }>();
   const timelinePosition = useRef<number>();
   const threadTrigger = useRef<HTMLElement>();
+  const pendingThreadJump = useRef<string>();
   const messageGeneration = useRef(0);
   const loadedTargetRef = useRef('');
   const viewGeneration = useRef(0);
@@ -142,6 +169,7 @@ export const ChatPage: React.FC = () => {
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const detailsRef = useRef<HTMLButtonElement>(null);
+  const searchRef = useRef<HTMLButtonElement>(null);
   const newChatRef = useRef<HTMLButtonElement>(null);
   const targetRef = useRef('');
   const usersRef = useRef(users);
@@ -158,7 +186,8 @@ export const ChatPage: React.FC = () => {
   const people = (selectedChannel?.members ?? selectedConversation?.participants ?? []).flatMap((id) => users.filter((user) => user.id === id));
   const peer = selectedConversation?.type === 'direct' ? people.find((person) => person.id !== currentUser.id) : undefined;
   const conversationType = selectedChannel ? selectedChannel.isPrivate ? 'Private channel' : 'Public channel' : selectedConversation?.type === 'group' ? 'Group message' : 'Direct message';
-  const description = selectedChannel?.description || (peer?.status === 'online' ? 'Online' : peer?.lastSeen ? `Last seen ${peer.lastSeen}` : conversationType);
+  const peerAI = !!peer && isFlownAI(peer.name, peer.role, peer.id);
+  const description = selectedChannel?.description || (peer ? peerAI ? 'Flown assistant' : presenceLabel(peer) : conversationType);
   const visibleMessages = loadedTarget === selectedId ? messages : [];
   const threadParent = thread && (visibleMessages.find((message) => message.id === thread.id) ?? thread);
   const { typingIds, reportTyping } = useChatTyping(!mobile || mobileShowingConversation ? selectedId : '', currentUser.id);
@@ -385,7 +414,13 @@ export const ChatPage: React.FC = () => {
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
-    if (scrollRestore.current) {
+    const pendingJump = pendingThreadJump.current;
+    const match = pendingJump ? document.getElementById(`chat-${pendingJump}`) : null;
+    if (match && list.contains(match)) {
+      pendingThreadJump.current = undefined;
+      match.scrollIntoView({ block: 'nearest' });
+      match.focus({ preventScroll: true });
+    } else if (scrollRestore.current) {
       list.scrollTop = scrollRestore.current.top + list.scrollHeight - scrollRestore.current.height;
       scrollRestore.current = undefined;
     } else if (!threadId && timelinePosition.current !== undefined) {
@@ -452,6 +487,8 @@ export const ChatPage: React.FC = () => {
       setSendError('');
       setDownloadError('');
       setShowDetails(false);
+      setShowSearch(false);
+      pendingThreadJump.current = undefined;
       setLoadedTarget('');
     }
     targetRef.current = id;
@@ -463,13 +500,15 @@ export const ChatPage: React.FC = () => {
     window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
   };
 
-  const openThread = (message: Message) => {
+  const openThread = (message: Message, fromSearch = false, replyId?: string) => {
     viewGeneration.current++;
     setLoadingOlder(false);
     threadTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
-    timelinePosition.current = listRef.current?.scrollTop;
+    if (!threadRef.current) timelinePosition.current = listRef.current?.scrollTop;
     threadRef.current = message.id;
-    stickToLatest.current = true;
+    pendingThreadJump.current = replyId;
+    if (listRef.current) listRef.current.scrollTop = 0;
+    stickToLatest.current = false;
     setThread(message);
     setReplies([]);
     setThreadError('');
@@ -479,12 +518,17 @@ export const ChatPage: React.FC = () => {
     setActionError('');
     setNotice('');
     reportTyping(false);
-    requestAnimationFrame(() => { if (threadRef.current === message.id) composerRef.current?.focus({ preventScroll: true }); });
+    requestAnimationFrame(() => {
+      if (threadRef.current !== message.id) return;
+      if (!fromSearch) composerRef.current?.focus({ preventScroll: true });
+      else if (!replyId) document.getElementById(`chat-${message.id}`)?.focus({ preventScroll: true });
+    });
   };
 
   const closeThread = () => {
     viewGeneration.current++;
     threadRef.current = undefined;
+    pendingThreadJump.current = undefined;
     setThread(undefined);
     setReplies([]);
     setSendError('');
@@ -501,6 +545,45 @@ export const ChatPage: React.FC = () => {
       (button ?? composerRef.current)?.focus({ preventScroll: true });
       threadTrigger.current = undefined;
     });
+  };
+
+  const closeSearch = () => { setShowSearch(false); searchRef.current?.focus(); };
+  const searchMessages = async (text: string, signal: AbortSignal) => {
+    const literal = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const { data, error } = await supabase.from('messages').select(messageColumns)
+      .eq('conversation_id', selectedId).is('deleted_at', null).filter('text', 'imatch', literal)
+      .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(31).abortSignal(signal);
+    if (error) throw new Error(error.message);
+    return ((data ?? []) as MessageRow[]).map(messageFromRow);
+  };
+  const openSearchResult = async (message: Message, signal: AbortSignal) => {
+    if (!message.parentId && !threadId && visibleMessages.some(({ id }) => id === message.id)) {
+      setShowSearch(false);
+      requestAnimationFrame(() => {
+        if (targetRef.current !== message.conversationId || threadRef.current) return;
+        const row = document.getElementById(`chat-${message.id}`);
+        row?.scrollIntoView({ block: 'nearest' });
+        row?.focus({ preventScroll: true });
+      });
+      return;
+    }
+    const generation = viewGeneration.current;
+    let parent = message;
+    if (message.parentId) {
+      const { data, error } = await supabase.from('messages').select(messageColumns).eq('id', message.parentId)
+        .eq('conversation_id', selectedId).is('parent_id', null).abortSignal(signal).single();
+      if (signal.aborted || viewGeneration.current !== generation) return;
+      if (error) throw new Error(error.message);
+      parent = messageFromRow(data as MessageRow);
+    }
+    setShowSearch(false);
+    if (parent.id === threadId) {
+      const row = document.getElementById(`chat-${message.id}`);
+      row?.scrollIntoView({ block: 'nearest' });
+      row?.focus({ preventScroll: true });
+      return;
+    }
+    openThread(parent, true, message.parentId ? message.id : undefined);
   };
 
   const copy = async (text: string, confirmation: string) => {
@@ -738,21 +821,76 @@ export const ChatPage: React.FC = () => {
   };
 
   const otherUsers = users.filter((user) => user.id !== currentUser.id);
+  const favoriteIds = new Set(sidebar.favorites);
+  const orderRanks = new Map(sidebar.order.map((id, index) => [id, index]));
+  const orderedChannels = [...channels].sort((a, b) => (orderRanks.get(a.id) ?? Infinity) - (orderRanks.get(b.id) ?? Infinity) || 0);
+  const favorites = orderedChannels.filter((channel) => favoriteIds.has(channel.id));
+  const publicChannels = orderedChannels.filter((channel) => !favoriteIds.has(channel.id) && !channel.isPrivate);
+  const privateChannels = orderedChannels.filter((channel) => !favoriteIds.has(channel.id) && channel.isPrivate);
+  const channelGroup = (id: string) => [favorites, publicChannels, privateChannels].find((group) => group.some((channel) => channel.id === id)) ?? [];
+  const saveSidebar = (next: SidebarPreferences) => {
+    setSidebar(next);
+    try { localStorage.setItem(sidebarKey, JSON.stringify(next)); setSidebarError(''); }
+    catch { setSidebarError('Chat preferences could not be saved on this device.'); }
+  };
+  const toggleFavorite = (id: string) => {
+    saveSidebar({ ...sidebar, favorites: favoriteIds.has(id) ? sidebar.favorites.filter((item) => item !== id) : [...sidebar.favorites, id] });
+    setCollapsed((current) => ({ ...current, [favoriteIds.has(id) ? 'channels' : 'favorites']: false }));
+  };
+  const moveChannel = (id: string, direction: -1 | 1) => {
+    const group = channelGroup(id);
+    const neighbor = group[group.findIndex((channel) => channel.id === id) + direction];
+    if (!neighbor) return;
+    saveSidebar({
+      ...sidebar,
+      order: orderedChannels.map((channel) => channel.id === id ? neighbor.id : channel.id === neighbor.id ? id : channel.id),
+    });
+  };
+  const setDraft = (value: string) => {
+    setDrafts((current) => ({ ...current, [composerKey]: value }));
+    reportTyping(Boolean(value.trim()));
+  };
+  const formatDraft = (kind: keyof typeof chatFormats) => {
+    const field = composerRef.current;
+    if (!field) return;
+    const [marker, placeholder] = chatFormats[kind];
+    const start = field.selectionStart;
+    const end = field.selectionEnd;
+    const selected = draft.slice(start, end);
+    const content = selected || placeholder;
+    const marked = content.split('\n').map((line) => line.trim() ? `${marker}${line}${marker}` : line).join('\n');
+    if (draft.length + marked.length - selected.length > field.maxLength || marked === selected) {
+      field.focus();
+      return;
+    }
+    const next = draft.slice(0, start) + marked + draft.slice(end);
+    setDraft(next);
+    requestAnimationFrame(() => {
+      if (composerRef.current !== field) return;
+      field.focus({ preventScroll: true });
+      if (selected) field.setSelectionRange(start + marked.length, start + marked.length);
+      else field.setSelectionRange(start + marker.length, start + marker.length + content.length);
+    });
+  };
   const renderTarget = (item: Channel | Conversation, kind: 'channel' | 'conversation') => {
     const channel = 'isPrivate' in item ? item : undefined;
     const dm = 'participants' in item && item.type === 'direct' ? users.find((user) => user.id !== currentUser.id && item.participants.includes(user.id)) : undefined;
-    const name = dm?.name || item.name;
+    const ai = !!dm && isFlownAI(dm.name, dm.role, dm.id);
+    const name = ai ? 'Flown AI' : dm?.name || item.name;
     const count = unread?.[item.id] ?? 0;
     const active = item.id === selectedId;
     const Icon = channel ? channel.isPrivate ? LockKeyhole : Hash : Users;
     return <div className="chat-target" key={item.id} data-selected={active ? '' : undefined} data-unread={count ? '' : undefined}>
       <button type="button" onClick={() => selectTarget(item.id, kind)} aria-current={active ? 'page' : undefined} className="chat-row">
-        {channel?.imageUrl || dm || !channel ? <ChatAvatar name={name} src={channel?.imageUrl || dm?.avatar} online={dm?.status === 'online'} fallback={channel || !dm ? <Icon /> : undefined} /> : <Icon aria-hidden="true" />}
+        {channel ? <span className="chat-channel-icon" role="img" aria-label={channel.isPrivate ? 'Private channel' : 'Public channel'}>
+          {channel.imageUrl ? <ChatAvatar name={name} src={channel.imageUrl} fallback={<Icon />} /> : <Icon />}
+          {channel.imageUrl && channel.isPrivate && <LockKeyhole className="chat-channel-lock" />}
+        </span> : <ChatAvatar name={name} src={dm?.avatar} ai={ai} online={dm?.status ? dm.status === 'online' : undefined} fallback={!dm ? <Icon /> : undefined} />}
         <span className="truncate">{name}</span>
         {!!count && <span className="chat-unread" aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>}
       </button>
-      <button type="button" className="chat-control chat-target-menu" aria-label={`More options for ${name}`} title={`More options for ${name}`} aria-expanded={chatMenu?.id === item.id}
-        onClick={(event) => setChatMenu(chatMenu?.id === item.id ? undefined : { id: item.id, kind, name, anchor: event.currentTarget })}><MoreHorizontal /></button>
+      <button id={`chat-target-menu-${item.id}`} type="button" className="chat-control chat-target-menu" aria-label={`More options for ${name}`} title={`More options for ${name}`} aria-expanded={chatMenu?.anchor.id === `chat-target-menu-${item.id}`}
+        onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: item.id, kind, name, anchor: event.currentTarget })}><MoreHorizontal /></button>
     </div>;
   };
   const displayed = threadParent ? replies : visibleMessages;
@@ -764,38 +902,49 @@ export const ChatPage: React.FC = () => {
     onEdit={(text) => editMessage(message, text)} onDelete={() => { void deleteMessage(message); }} onDownload={(attachment) => { void download(attachment); }}
   />;
   const groupUnread = (items: (Channel | Conversation)[]) => items.reduce((sum, item) => sum + (unread?.[item.id] ?? 0), 0);
-  const channelUnread = groupUnread(channels);
+  const channelUnread = groupUnread([...publicChannels, ...privateChannels]);
   const directUnread = groupUnread(conversations);
   const shownReplyCount = replies.filter((message) => !message.isDeleted).length;
+  const menuChannels = chatMenu?.kind === 'channel' ? channelGroup(chatMenu.id) : [];
+  const menuChannelIndex = menuChannels.findIndex((channel) => channel.id === chatMenu?.id);
+  const closeChatMenu = () => { chatMenu?.anchor.focus(); setChatMenu(undefined); };
 
   return (
     <main className="flown-chat flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden">
       <aside className={`chat-sidebar ${mobileShowingConversation ? 'hidden' : 'flex'} w-full shrink-0 flex-col md:flex md:w-56 lg:w-64`}>
         <header className="chat-header flex shrink-0 items-center justify-between px-4">
           <SidebarTitle className="text-lg font-semibold tracking-tight">Chat</SidebarTitle>
-          <div className="relative" onKeyDown={(event) => { if (showNewMenu && event.key === 'Escape') { event.stopPropagation(); setShowNewMenu(false); newChatRef.current?.focus(); } }}>
+          <div className="flex items-center gap-1">
+            {unreadError && <button type="button" className="chat-control chat-small" aria-label="Unread counts unavailable. Refresh" title={unreadError} onClick={() => void refreshUnread()}><RefreshCw /></button>}
             <button ref={newChatRef} type="button" aria-label="New chat" title="New chat" aria-expanded={showNewMenu} onClick={() => setShowNewMenu((open) => !open)} className="chat-control"><Plus /></button>
-            {showNewMenu && (
-              <div className="chat-float absolute right-0 top-full z-30 mt-1 w-48 rounded-lg p-1">
-                <button type="button" onClick={() => beginCreate('message')} className="flex min-h-9 w-full items-center gap-2 rounded px-2 text-left text-sm hover:bg-[var(--surface-hover)]"><MessageSquarePlus className="h-4 w-4" /> New message</button>
-                {currentUser.systemRole === 'admin' && <button type="button" onClick={() => beginCreate('channel')} className="flex min-h-9 w-full items-center gap-2 rounded px-2 text-left text-sm hover:bg-[var(--surface-hover)]"><Hash className="h-4 w-4" /> New channel</button>}
-              </div>
-            )}
+            {showNewMenu && newChatRef.current && <ChatPopover anchor={newChatRef.current} label="Create in Chat" onClose={() => setShowNewMenu(false)}>
+              <button type="button" onClick={() => beginCreate('message')} className="chat-menu-item"><MessageSquarePlus />New direct message</button>
+              {currentUser.systemRole === 'admin' && <button type="button" onClick={() => beginCreate('channel')} className="chat-menu-item"><Hash />Create a channel</button>}
+            </ChatPopover>}
           </div>
         </header>
         <nav aria-label="Channels and direct messages" className="chat-scroll min-h-0 flex-1 overflow-y-auto p-2.5 pt-4">
           {loading && <p role="status" className="px-2 py-4 text-sm text-[var(--text-muted)]">Loading chat…</p>}
           {loadError && <p role="alert" className="px-2 py-3 text-sm text-[var(--chat-error)]">{loadError}</p>}
-          {unreadError && <button type="button" className="chat-text-button" title={unreadError} onClick={() => void refreshUnread()}>Retry unread counts</button>}
+          {sidebarError && <p role="alert" className="px-2 py-2 text-xs text-[var(--chat-error)]">{sidebarError}</p>}
           {!loading && !loadError && <>
+            {favorites.length > 0 && <details open={!collapsed.favorites} onToggle={(event) => {
+              const closed = !event.currentTarget.open;
+              setCollapsed((current) => current.favorites === closed ? current : { ...current, favorites: closed });
+            }} className="chat-nav-group mb-3">
+              <summary><ChevronRight aria-hidden="true" />Favorites{collapsed.favorites && groupUnread(favorites) > 0 && <span className="chat-unread">{groupUnread(favorites)}</span>}</summary>
+              <div className="space-y-0.5">{favorites.map((channel) => renderTarget(channel, 'channel'))}</div>
+            </details>}
             <details open={!collapsed.channels} onToggle={(event) => {
               const closed = !event.currentTarget.open;
               setCollapsed((current) => current.channels === closed ? current : { ...current, channels: closed });
             }} className="chat-nav-group">
               <summary><ChevronRight aria-hidden="true" />Channels{collapsed.channels && channelUnread > 0 && <span className="chat-unread" aria-label={`${channelUnread} unread in channels`}>{channelUnread}</span>}</summary>
               <div className="space-y-0.5">
-                {[...channels.filter((channel) => !channel.isPrivate), ...channels.filter((channel) => channel.isPrivate)].map((channel) => renderTarget(channel, 'channel'))}
+                {publicChannels.map((channel) => renderTarget(channel, 'channel'))}
+                {!!privateChannels.length && <div className={publicChannels.length ? 'chat-private-group' : undefined}>{privateChannels.map((channel) => renderTarget(channel, 'channel'))}</div>}
                 {!channels.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">No channels are available.</p>}
+                {!!channels.length && !publicChannels.length && !privateChannels.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">All channels are in Favorites.</p>}
               </div>
             </details>
             <details open={!collapsed.direct} onToggle={(event) => {
@@ -810,39 +959,56 @@ export const ChatPage: React.FC = () => {
             </details>
           </>}
         </nav>
-        {chatMenu && <ChatPopover anchor={chatMenu.anchor} label={`Options for ${chatMenu.name}`} onClose={() => setChatMenu(undefined)}>
-          <button type="button" className="chat-menu-item" onClick={() => { selectTarget(chatMenu.id, chatMenu.kind); setShowDetails(true); }}><Info />View details</button>
-          <button type="button" className="chat-menu-item" onClick={() => { const { id, anchor } = chatMenu; setChatMenu(undefined); anchor.focus(); void markRead(id); }}><Check />Mark as read</button>
-          <button type="button" className="chat-menu-item" onClick={() => { const { id, anchor } = chatMenu; setChatMenu(undefined); anchor.focus(); copyConversationLink(id); }}><Link />Copy conversation link</button>
-        </ChatPopover>}
       </aside>
+      {chatMenu && <ChatPopover anchor={chatMenu.anchor} label={`Options for ${chatMenu.name}`} onClose={() => setChatMenu(undefined)}>
+        <button type="button" className="chat-menu-item" onClick={() => { selectTarget(chatMenu.id, chatMenu.kind); setShowSearch(false); setShowDetails(true); }}><Info />View details</button>
+        <button type="button" className="chat-menu-item" onClick={() => { closeChatMenu(); void markRead(chatMenu.id); }}><Check />Mark as read</button>
+        <button type="button" className="chat-menu-item" onClick={() => { closeChatMenu(); copyConversationLink(chatMenu.id); }}><Link />Copy conversation link</button>
+        {chatMenu.kind === 'channel' && <div className="chat-menu-section">
+          <button type="button" className="chat-menu-item" onClick={() => {
+            closeChatMenu();
+            toggleFavorite(chatMenu.id);
+            requestAnimationFrame(() => document.getElementById(`chat-target-menu-${chatMenu.id}`)?.focus({ preventScroll: true }));
+          }}><Star />{favoriteIds.has(chatMenu.id) ? 'Remove from favorites' : 'Add to favorites'}</button>
+          {menuChannels.length > 1 && <>
+            <button type="button" className="chat-menu-item" disabled={menuChannelIndex <= 0} onClick={() => { closeChatMenu(); moveChannel(chatMenu.id, -1); }}><ArrowUp />Move up</button>
+            <button type="button" className="chat-menu-item" disabled={menuChannelIndex >= menuChannels.length - 1} onClick={() => { closeChatMenu(); moveChannel(chatMenu.id, 1); }}><ArrowDown />Move down</button>
+          </>}
+        </div>}
+      </ChatPopover>}
 
-      <section className={`${mobileShowingConversation ? 'flex' : 'hidden'} min-w-0 flex-1 flex-col md:flex`} aria-label={title}>
-        <header className="chat-header chat-gutter relative flex shrink-0 items-center gap-2.5" onKeyDown={(event) => { if (showDetails && event.key === 'Escape') { event.stopPropagation(); setShowDetails(false); detailsRef.current?.focus(); } }}>
+      <section className={`${mobileShowingConversation ? 'flex' : 'hidden'} min-h-0 min-w-0 flex-1 flex-col md:flex`} aria-label={title}>
+        <header className="chat-header chat-conversation-header chat-gutter relative flex shrink-0 items-center" onKeyDown={(event) => { if (showDetails && event.key === 'Escape') { event.stopPropagation(); setShowDetails(false); detailsRef.current?.focus(); } }}>
           {threadParent ? <button type="button" aria-label="Back to conversation" title="Back to conversation" onClick={closeThread} className="chat-control"><ArrowLeft /></button>
-            : <button type="button" aria-label="Back to chat list" onClick={() => { setMobileShowingConversation(false); setShowDetails(false); }} className="chat-control md:!hidden"><ArrowLeft /></button>}
-          {selectedId ? <ChatAvatar name={title} src={selectedChannel?.imageUrl || peer?.avatar || selectedConversation?.avatar} online={peer?.status === 'online'}
+            : <button type="button" aria-label="Back to chat list" onClick={() => { setMobileShowingConversation(false); setShowDetails(false); setShowSearch(false); }} className="chat-control md:!hidden"><ArrowLeft /></button>}
+          {selectedId ? <ChatAvatar name={title} src={selectedChannel?.imageUrl || peer?.avatar || selectedConversation?.avatar} ai={peerAI} online={peer?.status ? peer.status === 'online' : undefined}
             fallback={selectedChannel || !peer ? <TargetIcon /> : undefined} /> : <MessageCircle aria-hidden="true" className="size-5" />}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-bold tracking-tight">{threadParent ? 'Thread' : peer?.name || title}</h1>
+            <h1 className="truncate text-lg font-bold tracking-tight">{threadParent ? 'Thread' : peerAI ? 'Flown AI' : peer?.name || title}</h1>
             {selectedId && <p className="mt-0.5 truncate text-xs text-[var(--chat-muted)]">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
           </div>
-          {selectedId && <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title="Conversation details" aria-expanded={showDetails} onClick={() => setShowDetails((open) => !open)}><Info /></button>}
-          {showDetails && <div className="chat-float absolute right-3 top-full z-20 mt-2 w-72 max-w-[calc(100%-24px)] rounded-lg p-3 text-sm" aria-label="About this conversation" role="region">
+          {selectedId && <div className="chat-header-actions">
+            <button ref={searchRef} type="button" className="chat-control" aria-label="Search conversation" title="Search conversation" aria-expanded={showSearch} onClick={() => { setShowDetails(false); setShowSearch((open) => !open); }}><Search /></button>
+            <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title="Conversation details" aria-expanded={showDetails} onClick={() => { setShowSearch(false); setShowDetails((open) => !open); }}><Info /></button>
+            <button type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: selectedId, kind: selectedKind, name: peer?.name || title, anchor: event.currentTarget })}><MoreHorizontal /></button>
+          </div>}
+          {showDetails && <div className="chat-float chat-details absolute right-3 top-full mt-2 w-80 max-w-[calc(100%-24px)] rounded-lg p-3 text-sm" aria-label="About this conversation" role="region">
             <div className="flex items-start justify-between gap-2 px-1">
-              <div className="min-w-0"><h2 className="break-words font-bold">{peer?.name || title}</h2>
-                <p className="mt-1 text-xs text-[var(--chat-muted)]">{conversationType}</p></div>
+              <div className="min-w-0"><h2 className="break-words font-bold">{peerAI ? 'Flown AI' : peer?.name || title}</h2>
+                <p className="chat-details-type"><TargetIcon aria-hidden="true" />{conversationType}</p></div>
               <button type="button" className="chat-control chat-small" aria-label="Close conversation details" onClick={() => { setShowDetails(false); detailsRef.current?.focus(); }}><X /></button>
             </div>
             {description !== conversationType && <p className="mt-2 break-words px-1 text-[var(--chat-muted)]">{description}</p>}
-            {people.length > 0 && <><h3 className="mt-4 px-1 text-xs font-semibold text-[var(--chat-muted)]">Members</h3><ul className="chat-scroll mt-1 max-h-40 overflow-y-auto">{people.map((person) =>
-              <li key={person.id} className="flex items-center gap-2 px-1 py-1.5"><ChatAvatar name={person.name} src={person.avatar} online={person.status === 'online'} /><span className="truncate">{person.name}</span></li>
-            )}</ul></>}
+            {people.length > 0 && <div className="chat-menu-section mt-3"><h3 className="px-1 text-xs font-semibold text-[var(--chat-muted)]">{selectedChannel && !selectedChannel.isPrivate ? 'Listed members' : 'Members'} · {people.length}</h3><ul className="chat-scroll mt-1 max-h-40 overflow-y-auto">{people.map((person) => {
+              const ai = isFlownAI(person.name, person.role, person.id);
+              return <li key={person.id} className="flex items-center gap-2 px-1 py-1.5"><ChatAvatar name={person.name} src={person.avatar} ai={ai} online={person.status ? person.status === 'online' : undefined} /><div className="min-w-0"><p className="truncate">{ai ? 'Flown AI' : person.name}</p><p className="chat-meta">{ai ? 'Flown assistant' : presenceLabel(person)}</p></div></li>;
+            })}</ul></div>}
             <button type="button" className="chat-menu-item mt-2" onClick={() => copyConversationLink(selectedId)}><Link />Copy conversation link</button>
           </div>}
         </header>
+        {showSearch && <ChatConversationSearch key={selectedId} onSearch={searchMessages} onOpen={openSearchResult} onClose={closeSearch} />}
         <div className="relative flex min-h-0 flex-1 flex-col">
-        <div ref={listRef} className="chat-scroll chat-gutter min-h-0 flex-1 overflow-y-auto" onScroll={(event) => {
+        <div ref={listRef} className="chat-scroll chat-feed chat-gutter min-h-0 flex-1 overflow-y-auto" onScroll={(event) => {
           const list = event.currentTarget;
           const latest = list.scrollHeight - list.clientHeight - list.scrollTop < 56;
           stickToLatest.current = latest;
@@ -884,20 +1050,31 @@ export const ChatPage: React.FC = () => {
           {(sendError || fileError) && <p role="alert" className="mb-2 text-sm text-[var(--chat-error)]">{sendError || fileError}</p>}
           <div className="chat-composer">
             {threadParent && <div className="chat-reply-preview"><span>Replying in thread</span><span className="truncate">{threadParent.senderName}: {threadParent.text || threadParent.poll?.question || (threadParent.isCallRecord ? 'Call' : 'Attachment')}</span></div>}
-            <textarea ref={composerRef} aria-label={threadParent ? 'Write a reply' : 'Write a message'} rows={1} maxLength={10000} value={draft}
-              onChange={(event) => { const value = event.target.value; setDrafts((current) => ({ ...current, [composerKey]: value })); reportTyping(Boolean(value.trim())); }}
+            <textarea ref={composerRef} aria-label={threadParent ? 'Write a reply' : 'Write a message'} aria-describedby="chat-composer-hint" rows={1} maxLength={10000} value={draft}
+              onChange={(event) => setDraft(event.target.value)}
               onBlur={() => reportTyping(false)}
-              onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
+                if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey) {
+                  const key = event.key.toLowerCase();
+                  if (key === 'b' || key === 'i') { event.preventDefault(); formatDraft(key === 'b' ? 'bold' : 'italic'); }
+                }
+              }}
               placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${selectedTitle}` : peer?.name || selectedTitle}`}
               className="block w-full resize-none bg-transparent px-3.5 py-2.5 text-base leading-6 outline-none placeholder:text-[var(--chat-muted)] md:text-sm" />
-            {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mb-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <li key={index} className="flex min-w-0 max-w-full items-center gap-1.5 rounded-md border border-[var(--chat-line)] pl-2 text-xs">
-              <FileText aria-hidden="true" className="size-4 shrink-0 text-[var(--chat-muted)]" /><span className="truncate">{file.name}</span><button type="button" aria-label={`Remove ${file.name}`} disabled={sending} onClick={() => setPendingFiles((current) => ({ ...current, [composerKey]: (current[composerKey] ?? []).filter((_, position) => position !== index) }))} className="chat-control"><X /></button>
-            </li>)}</ul>}
-            <div className="flex items-center gap-1 px-2 pb-1.5">
+            {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mb-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <ChatAttachmentPreview key={index} file={file} disabled={sending}
+              onRemove={() => setPendingFiles((current) => ({ ...current, [composerKey]: (current[composerKey] ?? []).filter((_, position) => position !== index) }))} />)}</ul>}
+            <div className="chat-composer-tools">
+              <div className="chat-format-tools" role="group" aria-label="Text formatting">
+                {([['bold', 'Bold', Bold], ['italic', 'Italic', Italic], ['code', 'Inline code', Code]] as const).map(([kind, label, Icon]) =>
+                  <button type="button" key={kind} title={kind === 'code' ? label : `${label} (${kind === 'bold' ? 'Ctrl/⌘ B' : 'Ctrl/⌘ I'})`} aria-label={label}
+                    onPointerDown={(event) => event.preventDefault()} onClick={() => formatDraft(kind)} className="chat-control"><Icon /></button>)}
+              </div>
               <input ref={fileRef} type="file" multiple hidden onChange={pickFiles} />
               <button type="button" disabled={sending} title="Attach files (up to 20 MB each)" aria-label="Attach files (up to 20 MB each)" onClick={() => fileRef.current?.click()} className="chat-control"><Paperclip /></button>
-              <button type="button" title="Dictate message" aria-label="Dictate message" onPointerDown={(event) => event.preventDefault()} onClick={() => { if (composerRef.current) toggleVoiceInputFor(composerRef.current); }} className="chat-control"><Mic /></button>
-              <div className="flex-1" />
+              <button type="button" title="Dictate with Flown voice" aria-label="Dictate message" onPointerDown={(event) => event.preventDefault()} onClick={() => { if (composerRef.current) toggleVoiceInputFor(composerRef.current); }} className="chat-control"><Mic /></button>
+              <div className="chat-composer-hint"><span id="chat-composer-hint" className="sr-only lg:not-sr-only">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line</span></div>
               <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={threadParent ? 'Send reply' : 'Send message'} className="chat-send flex min-h-8 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-semibold"><Send aria-hidden="true" className="size-4" />{sending ? 'Sending…' : 'Send'}</button>
             </div>
           </div>
@@ -912,7 +1089,10 @@ export const ChatPage: React.FC = () => {
             {newKind === 'channel' ? <>
               <label className="block text-sm"><span className="mb-1.5 block text-[var(--text-body)]">Channel name</span><input required maxLength={80} value={newName} onChange={(event) => setNewName(event.target.value)} className="min-h-10 w-full rounded-md border border-[var(--line-control)] bg-[var(--surface-canvas)] px-3 text-sm outline-none focus:border-blue-400" /></label>
               <label className="block text-sm"><span className="mb-1.5 block text-[var(--text-body)]">Description</span><textarea rows={3} maxLength={500} value={newDescription} onChange={(event) => setNewDescription(event.target.value)} className="w-full rounded-md border border-[var(--line-control)] bg-[var(--surface-canvas)] px-3 py-2 text-sm outline-none focus:border-blue-400" /></label>
-              <label className="flex items-center gap-2 text-sm text-[var(--text-body)]"><input type="checkbox" checked={newPrivate} onChange={(event) => setNewPrivate(event.target.checked)} /> Private channel</label>
+              <fieldset className="chat-channel-visibility"><legend>Channel visibility</legend>
+                <label><input name="visibility" type="radio" checked={!newPrivate} onChange={() => setNewPrivate(false)} /><Hash aria-hidden="true" /><span>Public<span className="chat-meta">Workspace members can find and open this channel.</span></span></label>
+                <label><input name="visibility" type="radio" checked={newPrivate} onChange={() => setNewPrivate(true)} /><LockKeyhole aria-hidden="true" /><span>Private<span className="chat-meta">Only channel members and workspace managers can open it.</span></span></label>
+              </fieldset>
             </> : <label className="block text-sm"><span className="mb-1.5 block text-[var(--text-body)]">Choose a teammate</span><select required value={newPersonId} onChange={(event) => setNewPersonId(event.target.value)} className="min-h-10 w-full rounded-md border border-[var(--line-control)] bg-[var(--surface-canvas)] px-3 text-sm"><option value="">Select a person</option>{otherUsers.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>}
             {createError && <p role="alert" className="text-sm text-red-300">{createError}</p>}
             <div className="flex justify-end gap-2"><button type="button" onClick={() => setNewKind(null)} className="min-h-10 rounded-md px-4 text-sm text-[var(--text-body)] hover:bg-[var(--surface-hover)]">Cancel</button><button type="submit" disabled={creating} className="min-h-10 rounded-md bg-brand-600 px-4 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50">{creating ? 'Creating…' : newKind === 'channel' ? 'Create channel' : 'Start chat'}</button></div>
@@ -922,4 +1102,4 @@ export const ChatPage: React.FC = () => {
       {dialog}
     </main>
   );
-};
+}

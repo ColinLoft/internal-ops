@@ -2,15 +2,16 @@ import { useState } from 'react';
 import { Copy, Download, FileText, MessageSquare, MoreHorizontal, Pencil, SmilePlus, Trash2 } from 'lucide-react';
 import type { Attachment, Message } from '../../types/chat';
 import { ChatPopover } from './ChatPopover';
+import { ChatMessageText } from './ChatMessageText';
 
 const emojiChoices = ['👍', '❤️', '😂', '🎉', '👀', '🙌']; // taste-skill-ignore: These are the reaction values users can send.
 
-export function ChatAvatar({ name, src, online, fallback }: { name: string; src?: string; online?: boolean; fallback?: React.ReactNode }) {
+export function ChatAvatar({ name, src, online, fallback, ai }: { name: string; src?: string; online?: boolean; fallback?: React.ReactNode; ai?: boolean }) {
   const [failed, setFailed] = useState<string>();
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
   return <span className="chat-avatar">
-    {src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : <span aria-hidden="true">{fallback ?? initials}</span>}
-    {online && <span className="chat-presence" role="img" aria-label="Online" />}
+    {ai ? <img src="/brand-icon.png" alt="" /> : src && failed !== src ? <img src={src} alt="" onError={() => setFailed(src)} /> : <span aria-hidden="true">{fallback ?? initials}</span>}
+    {online !== undefined && !ai && <span className="chat-presence" data-online={online ? '' : undefined} role="img" aria-label={online ? 'Online' : 'Offline'} />}
   </span>;
 }
 
@@ -27,6 +28,11 @@ export function continuesGroup(previous: Message | undefined, message: Message) 
   return elapsed >= 0 && elapsed <= 5 * 60_000;
 }
 
+export const isFlownAI = (name: string, role?: string, id?: string) =>
+  /^(flown[ -](ai|assistant)|ai[ -]assistant)$/i.test(name.trim())
+  || /^(ai|bot)$/i.test(role ?? '')
+  || /^(flown[-_]ai|flown[-_]assistant)$/i.test(id ?? '');
+
 export function ChatMessage({ message, grouped, userId, avatar, replyCount, onThread, onReact, onCopy, onEdit, onDelete, onDownload }: {
   message: Message; grouped?: boolean; userId: string; avatar?: string; replyCount?: number;
   onThread?: () => void; onReact: (emoji: string) => void; onCopy: () => void; onEdit: (text: string) => Promise<boolean>;
@@ -36,13 +42,14 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, onTh
   const [edit, setEdit] = useState<string>();
   const [saving, setSaving] = useState(false);
   const own = userId === message.senderId;
-  const name = own ? 'You' : message.senderName;
+  const ai = !own && isFlownAI(message.senderName, message.senderRole, message.senderId);
+  const name = own ? 'You' : ai ? 'Flown AI' : message.senderName;
   const time = <time dateTime={message.createdAt} className="chat-time">{message.timestamp}</time>;
   const close = () => setPopover(undefined);
   const react = (emoji: string) => { close(); popover?.anchor.focus(); onReact(emoji); };
 
-  return <article id={`chat-${message.id}`} className={`chat-message${grouped ? ' chat-message-grouped' : ''}`} aria-label={`${name}${message.timestamp ? `, ${message.timestamp}` : ''}`}>
-    <div className="chat-message-identity">{grouped ? time : <ChatAvatar name={message.senderName} src={avatar || message.senderAvatar} />}</div>
+  return <article id={`chat-${message.id}`} tabIndex={-1} className={`chat-message${grouped ? ' chat-message-grouped' : ''}`} aria-label={`${name}${message.timestamp ? `, ${message.timestamp}` : ''}`}>
+    <div className="chat-message-identity">{grouped ? time : <ChatAvatar name={own ? message.senderName : name} ai={ai} src={avatar || message.senderAvatar} />}</div>
     <div className="chat-message-content">
       {!grouped && <p className="chat-byline"><span>{name}</span>{time}</p>}
       {edit !== undefined && !message.isDeleted ? <form className="chat-edit" onSubmit={async (event) => {
@@ -55,7 +62,7 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, onTh
         <textarea autoFocus aria-label="Edit message text" maxLength={10000} rows={2} value={edit} onChange={(event) => setEdit(event.target.value)} />
         <div><button type="button" className="chat-text-button" disabled={saving} onClick={() => setEdit(undefined)}>Cancel</button><button type="submit" className="chat-send rounded-md px-3 py-1.5 text-xs font-semibold" disabled={saving || !edit.trim()}>Save</button></div>
       </form> : <>
-        {message.text && <p className={`chat-message-text${message.isDeleted ? ' chat-deleted' : ''}`}>{message.text}</p>}
+        {message.text && <ChatMessageText text={message.text} deleted={message.isDeleted} />}
         {!message.text && !message.attachments?.length && !message.poll && <p className="chat-message-text">{message.isCallRecord ? `Call${message.callDuration ? ` · ${message.callDuration}` : ''}` : 'Message content unavailable'}</p>}
         {message.poll?.question && <p className="chat-message-text">{message.poll.question}</p>}
       </>}
