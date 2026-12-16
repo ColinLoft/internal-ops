@@ -3,7 +3,7 @@ import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected, pin
 import { workspaceApps } from './workspaceDestinations';
 
 type NavItem = (typeof pinnedFlownItems)[number];
-type Member = { path: string; label: string; workspaceWide?: true };
+type Member = { path: string; label: string; workspaceWide?: true; requiredAccess?: string };
 export type AppGroup = { id: string; label: string; icon: LucideIcon; members: Member[] };
 export type AllowedAppGroup = Omit<AppGroup, 'members'> & { members: Member[]; href: string };
 
@@ -18,6 +18,7 @@ export const APP_GROUPS: AppGroup[] = [
     { path: '/programs/tasks', label: 'Tasks' }, { path: flown('requests'), label: 'Requests' },
   ] },
   { id: 'finance', label: 'Finance', icon: Landmark, members: [
+    { path: '/finance', label: 'Overview', requiredAccess: 'finance' },
     { path: '/company/grants', label: 'Grants' }, { path: '/company/find-grants', label: 'Find grants' },
     { path: '/company/resources', label: 'Grant resources' }, { path: flown('budget-expenses'), label: 'Budget and expenses' },
     { path: flown('donations'), label: 'Donations' }, { path: flown('fiscal-sponsor'), label: 'Fiscal sponsor' },
@@ -49,6 +50,7 @@ export function allowedAppGroups(access: Record<string, number> | null, isVisibl
     const members = group.members.filter((member) => {
       // The former rail destinations are available to all signed-in workspace users.
       if (member.workspaceWide) return true;
+      if (member.requiredAccess) return (access?.[member.requiredAccess] ?? 0) >= 1;
       const item = navItemFor(member.path);
       return !!item && flownItemAllowed(item, access, isVisible);
     });

@@ -54,6 +54,7 @@ last time. "Send today’s reminders now" proves delivery on demand.
 2. Database changes go in `supabase/migrations/`. Apply them before deploying the frontend that needs them.
 3. After every deploy, spend two minutes checking on a phone and a laptop:
    - **Navigation:** The Flown logo opens Home. The app selector lists Chat, Meetings, and Calendar separately, but not Home. Help and bug reporting are in the top-bar profile menu.
+   - **Finance:** Finance in the app selector opens `/finance` for users with Finance access. The new accounts, cards, ledger, invoices, bills, reports, and tax prep are UI demos; balances are samples and drafts never submit anything or persist after leaving Finance. The Grants, Budget records, and Donations links open their existing workspace modules when visible. No Stripe, bank, or filing service is connected.
    - **Home:** The Operations banner opens station deployments. Needs attention puts overdue items first and shows the owner and next step. The grant count opens Grants; the overdue follow-up count opens its filtered list.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.

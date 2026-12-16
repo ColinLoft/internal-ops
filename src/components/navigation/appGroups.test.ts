@@ -14,8 +14,14 @@ describe('launcher app groups', () => {
     expect(appGroupForPath('/programs/task/123')?.id).toBe('tasks');
     expect(appGroupForPath('/engineering/mechanical')?.id).toBe('make');
     expect(appGroupForPath('/company/grants/abc')?.id).toBe('finance');
+    expect(appGroupForPath('/finance/tax')?.id).toBe('finance');
     expect(appGroupForPath('/calendar')?.id).toBe('calendar');
     expect(appGroupForPath('/home')).toBeNull();
+  });
+
+  it('opens Finance at its overview for members with Finance access', () => {
+    const groups = allowedAppGroups({ finance: 1 }, () => true);
+    expect(groups.find((group) => group.id === 'finance')?.href).toBe('/finance');
   });
 
   it('preserves access to the former rail destinations without legacy app permissions', () => {

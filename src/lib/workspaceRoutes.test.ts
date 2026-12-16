@@ -77,6 +77,8 @@ describe('legacy workspace redirects', () => {
   });
   it('keeps resources and operations aliases on truthful destinations', () => {
     expect(legacyWorkspaceRedirect('/finance/resources')).toBe('/company/resources');
+    expect(legacyWorkspaceRedirect('/finance/grants/grant-123', '?from=search')).toBe('/company/grants/grant-123?from=search');
+    expect(legacyWorkspaceRedirect('/finance/transactions')).toBeNull();
     expect(legacyWorkspaceRedirect('/company/grant-resources')).toBe('/company/resources');
     expect(workspaceTabFromPath('/company/resources')).toBe('company');
     expect(legacyWorkspaceRedirect('/operations')).toBe('/programs/tasks');

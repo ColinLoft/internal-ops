@@ -20,6 +20,7 @@ export function allowedPages(access: Record<string, number> | null, isVisible: (
   pinnedFlownItems.filter((page) => page.path === '/home' || flownItemAllowed(page, access, isVisible))
     .forEach((page) => add({ path: page.path, label: page.label, area: 'Home' }));
   railPages.forEach(add);
+  if ((access?.finance ?? 0) >= 1) add({ path: '/finance', label: 'Finance overview', area: 'Finance' });
   FLOWN_AREAS.forEach((area) => flownAreaItems(area)
     .filter((page) => flownItemAllowed(page, access, isVisible))
     .forEach((page) => add({ path: page.path, label: page.label, area })));

@@ -9,6 +9,7 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
   if (path === '/company/tasks') return `/programs/tasks${search}`;
   if (path === '/company/ideas' || path === '/company') return `/company/forms${search}`;
   if (path === '/finance/resources' || path === '/company/grant-resources') return `/company/resources${search}`;
+  if (/^\/finance\/(?:grants|find-grants|prospects)(?:\/|$)/.test(path)) return `${path.replace('/finance/', '/company/')}${search}`;
   if (path === '/operations' || path === '/operations/tasks') return `/programs/tasks${search}`;
   if (path.startsWith('/operations/')) return `/engineering/flown/requests${search}`;
   const discipline = path.match(/^\/engineering\/(software|mechanical|electrical|systems)$/);

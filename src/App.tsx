@@ -41,6 +41,7 @@ const SystemsPage = lazy(() => import('./components/systems').then(module => ({ 
 const MeetingsPage = lazy(() => import('./components/meetings/MeetingsPage').then(module => ({ default: module.MeetingsPage })));
 const AssistantPage = lazy(() => import('./components/assistant/AssistantPage').then(module => ({ default: module.AssistantPage })));
 const ChatPage = lazy(() => import('./components/chat/ChatPage').then(module => ({ default: module.ChatPage })));
+const FinanceWorkspace = lazy(() => import('./components/finance/FinanceWorkspace').then(module => ({ default: module.FinanceWorkspace })));
 
 const PublicChatPage = lazy(async () => ({
   default: (await import('./components/support/PublicChatPage')).PublicChatPage,
@@ -82,7 +83,9 @@ const WorkspaceShell: React.FC = () => {
   const activeTab = new URLSearchParams(window.location.search).get('mail_oauth') === 'callback' ? 'settings' : workspaceTabFromPath(routePath) ?? selectedTab;
   const railMode = isRailPath(routePath);
   const taskWorkspace = /^\/programs\/tasks?(?:\/|$)/.test(routePath);
-  const topBarMode = railMode || taskWorkspace;
+  const financeWorkspace = /^\/finance(?:\/|$)/.test(routePath);
+  const topBarOnly = taskWorkspace || financeWorkspace;
+  const topBarMode = railMode || topBarOnly;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
   useEffect(() => {
@@ -148,8 +151,8 @@ const WorkspaceShell: React.FC = () => {
     <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${topBarMode ? 'workspace-core-shell' : 'flex'}`}
       data-chat-layout={railMode && activeTab === 'chat' ? '' : undefined}
       data-home-layout={railMode && activeTab === 'home' ? '' : undefined}
-      data-tasks-layout={taskWorkspace ? '' : undefined}>
-      {railMode || taskWorkspace ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
+      data-tasks-layout={topBarOnly ? '' : undefined}>
+      {topBarMode ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
       {!topBarMode && isNavOpen && (
         <button
           type="button"
@@ -166,7 +169,7 @@ const WorkspaceShell: React.FC = () => {
         {/* Workspace Body */}
         <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${topBarMode ? ' workspace-core-main' : ''}`}>
           <BackendStatusBanner />
-          {!isUnknownPath && !taskWorkspace && <AppTabs routePath={routePath} />}
+          {!isUnknownPath && !topBarOnly && <AppTabs routePath={routePath} />}
           <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-50">
           <Suspense fallback={<div className="flex-1 bg-slate-50 p-6"><TableSkeleton /></div>}>
           {isUnknownPath ? (
@@ -181,7 +184,9 @@ const WorkspaceShell: React.FC = () => {
           {activeTab === 'assistant' && <AssistantPage />}
           {activeTab === 'chat' && <ChatPage />}
           {activeTab === 'customers' && <AccessGate app="customers" name="Customers"><CustomerPage /></AccessGate>}
-          {activeTab === 'company' && <CompanyPage />}
+          {activeTab === 'company' && (financeWorkspace
+            ? <AccessGate app="finance" name="Finance"><FinanceWorkspace key={currentUser.id} routePath={routePath} /></AccessGate>
+            : <CompanyPage />)}
           {activeTab === 'insights' && <InsightsPage />}
           {activeTab === 'programs' && <ProgramsPage />}
           {activeTab === 'settings' && <SettingsPage />}
