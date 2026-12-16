@@ -911,19 +911,19 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
 
   return (
     <main className="flown-chat flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <aside className={`chat-sidebar ${mobileShowingConversation ? 'hidden' : 'flex'} w-full shrink-0 flex-col md:flex md:w-56 lg:w-64`}>
-        <header className="chat-header flex shrink-0 items-center justify-between px-4">
-          <SidebarTitle className="text-lg font-semibold tracking-tight">Chat</SidebarTitle>
+      <aside className={`chat-sidebar ${mobileShowingConversation ? 'hidden' : 'flex'} w-full shrink-0 flex-col md:flex`}>
+        <header className="chat-header chat-sidebar-header flex shrink-0 items-center justify-between">
+          <SidebarTitle className="chat-sidebar-title">Chat</SidebarTitle>
           <div className="flex items-center gap-1">
             {unreadError && <button type="button" className="chat-control chat-small" aria-label="Unread counts unavailable. Refresh" title={unreadError} onClick={() => void refreshUnread()}><RefreshCw /></button>}
-            <button ref={newChatRef} type="button" aria-label="New chat" title="New chat" aria-expanded={showNewMenu} onClick={() => setShowNewMenu((open) => !open)} className="chat-control"><Plus /></button>
+            <button ref={newChatRef} type="button" aria-label="New chat" title="New chat" aria-expanded={showNewMenu} onClick={() => setShowNewMenu((open) => !open)} className="chat-control chat-new"><Plus /></button>
             {showNewMenu && newChatRef.current && <ChatPopover anchor={newChatRef.current} label="Create in Chat" onClose={() => setShowNewMenu(false)}>
               <button type="button" onClick={() => beginCreate('message')} className="chat-menu-item"><MessageSquarePlus />New direct message</button>
               {currentUser.systemRole === 'admin' && <button type="button" onClick={() => beginCreate('channel')} className="chat-menu-item"><Hash />Create a channel</button>}
             </ChatPopover>}
           </div>
         </header>
-        <nav aria-label="Channels and direct messages" className="chat-scroll min-h-0 flex-1 overflow-y-auto p-2.5 pt-4">
+        <nav aria-label="Channels and direct messages" className="chat-scroll chat-nav min-h-0 flex-1 overflow-y-auto">
           {loading && <p role="status" className="px-2 py-4 text-sm text-[var(--text-muted)]">Loading chat…</p>}
           {loadError && <p role="alert" className="px-2 py-3 text-sm text-[var(--chat-error)]">{loadError}</p>}
           {sidebarError && <p role="alert" className="px-2 py-2 text-xs text-[var(--chat-error)]">{sidebarError}</p>}
@@ -984,12 +984,12 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
           {selectedId ? <ChatAvatar name={title} src={selectedChannel?.imageUrl || peer?.avatar || selectedConversation?.avatar} ai={peerAI} online={peer?.status ? peer.status === 'online' : undefined}
             fallback={selectedChannel || !peer ? <TargetIcon /> : undefined} /> : <MessageCircle aria-hidden="true" className="size-5" />}
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-lg font-bold tracking-tight">{threadParent ? 'Thread' : peerAI ? 'Flown AI' : peer?.name || title}</h1>
-            {selectedId && <p className="mt-0.5 truncate text-xs text-[var(--chat-muted)]">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
+            <h1 className="chat-conversation-title truncate">{threadParent ? 'Thread' : peerAI ? 'Flown AI' : peer?.name || title}</h1>
+            {selectedId && <p className="chat-conversation-summary truncate">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
           </div>
           {selectedId && <div className="chat-header-actions">
             <button ref={searchRef} type="button" className="chat-control" aria-label="Search conversation" title="Search conversation" aria-expanded={showSearch} onClick={() => { setShowDetails(false); setShowSearch((open) => !open); }}><Search /></button>
-            <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title="Conversation details" aria-expanded={showDetails} onClick={() => { setShowSearch(false); setShowDetails((open) => !open); }}><Info /></button>
+            <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation details" title={people.length ? 'Members and conversation details' : 'Conversation details'} aria-expanded={showDetails} onClick={() => { setShowSearch(false); setShowDetails((open) => !open); }}>{people.length ? <Users /> : <Info />}</button>
             <button type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: selectedId, kind: selectedKind, name: peer?.name || title, anchor: event.currentTarget })}><MoreHorizontal /></button>
           </div>}
           {showDetails && <div className="chat-float chat-details absolute right-3 top-full mt-2 w-80 max-w-[calc(100%-24px)] rounded-lg p-3 text-sm" aria-label="About this conversation" role="region">
@@ -1020,9 +1020,10 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
             {downloadError && <p role="alert" className="text-sm text-[var(--chat-error)]">{downloadError}</p>}
             {!threadParent && !loadError && !historyError && (loading || (selectedId && loadedTarget !== selectedId))
               ? <p role="status" className="text-sm text-[var(--chat-muted)]">Loading messages…</p>
-              : !threadParent && !loadError && !historyError && visibleMessages.length === 0 && <div className="max-w-md pb-3">
-                <h3 className="text-xl font-semibold tracking-tight">{selectedId ? 'No messages yet' : 'Choose a conversation'}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--chat-muted)]">{selectedId ? 'Send a message to start the conversation.' : 'Open a channel or start a direct message.'}</p>
+              : !threadParent && !loadError && !historyError && visibleMessages.length === 0 && <div className="chat-empty">
+                <TargetIcon aria-hidden="true" />
+                <h2>{selectedId ? 'No messages yet' : 'Choose a conversation'}</h2>
+                <p>{selectedId ? 'Send a message to start the conversation.' : 'Open a channel or start a direct message.'}</p>
               </div>}
             {!threadParent && hasOlder && <button type="button" className="chat-history chat-text-button" disabled={loadingOlder} onClick={() => void loadOlder()}>{loadingOlder ? 'Loading…' : 'Load older messages'}</button>}
             {threadParent && <>
@@ -1044,7 +1045,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
         {!atLatest && <button type="button" className="chat-jump chat-float" onClick={jumpToLatest}><ArrowDown aria-hidden="true" />Jump to latest</button>}
         </div>
         {(notice || actionError) && <div className="chat-gutter"><p role={actionError ? 'alert' : 'status'} className={`chat-measure pb-1 text-xs ${actionError ? 'text-[var(--chat-error)]' : 'text-[var(--chat-muted)]'}`}>{actionError || notice}</p></div>}
-        {selectedId && <form key={composerKey} onSubmit={(event) => void send(event)} className="chat-gutter shrink-0 pb-4 pt-1">
+        {selectedId && <form key={composerKey} onSubmit={(event) => void send(event)} className="chat-gutter chat-compose-dock shrink-0">
           <div className="chat-measure">
           {typingPeople.length > 0 && <p role="status" className="chat-typing truncate">{typingPeople.length > 2 ? `${typingPeople.length} people are typing…` : `${typingPeople.map((person) => person.name).join(' and ')} ${typingPeople.length === 1 ? 'is' : 'are'} typing…`}</p>}
           {(sendError || fileError) && <p role="alert" className="mb-2 text-sm text-[var(--chat-error)]">{sendError || fileError}</p>}
@@ -1062,7 +1063,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
                 }
               }}
               placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${selectedTitle}` : peer?.name || selectedTitle}`}
-              className="block w-full resize-none bg-transparent px-3.5 py-2.5 text-base leading-6 outline-none placeholder:text-[var(--chat-muted)] md:text-sm" />
+              className="block w-full resize-none bg-transparent outline-none placeholder:text-[var(--chat-muted)]" />
             {!!files.length && <ul aria-label="Files to attach" className="chat-scroll mx-2.5 mb-1 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">{files.map((file, index) => <ChatAttachmentPreview key={index} file={file} disabled={sending}
               onRemove={() => setPendingFiles((current) => ({ ...current, [composerKey]: (current[composerKey] ?? []).filter((_, position) => position !== index) }))} />)}</ul>}
             <div className="chat-composer-tools">
@@ -1075,7 +1076,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
               <button type="button" disabled={sending} title="Attach files (up to 20 MB each)" aria-label="Attach files (up to 20 MB each)" onClick={() => fileRef.current?.click()} className="chat-control"><Paperclip /></button>
               <button type="button" title="Dictate with Flown voice" aria-label="Dictate message" onPointerDown={(event) => event.preventDefault()} onClick={() => { if (composerRef.current) toggleVoiceInputFor(composerRef.current); }} className="chat-control"><Mic /></button>
               <div className="chat-composer-hint"><span id="chat-composer-hint" className="sr-only lg:not-sr-only">Enter to send <span aria-hidden="true">·</span> Shift+Enter for a new line</span></div>
-              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={threadParent ? 'Send reply' : 'Send message'} className="chat-send flex min-h-8 shrink-0 items-center gap-2 rounded-md px-3 text-xs font-semibold"><Send aria-hidden="true" className="size-4" />{sending ? 'Sending…' : 'Send'}</button>
+              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={sending ? 'Sending' : threadParent ? 'Send reply' : 'Send message'} className="chat-send"><Send aria-hidden="true" /><span>{sending ? 'Sending…' : 'Send'}</span></button>
             </div>
           </div>
           </div>
