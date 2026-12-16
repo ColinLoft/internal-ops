@@ -910,7 +910,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const closeChatMenu = () => { chatMenu?.anchor.focus(); setChatMenu(undefined); };
 
   return (
-    <main className="flown-chat flex min-h-0 min-w-0 flex-1 gap-2 overflow-hidden">
+    <main className="flown-chat flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <aside className={`chat-sidebar ${mobileShowingConversation ? 'hidden' : 'flex'} w-full shrink-0 flex-col md:flex md:w-56 lg:w-64`}>
         <header className="chat-header flex shrink-0 items-center justify-between px-4">
           <SidebarTitle className="text-lg font-semibold tracking-tight">Chat</SidebarTitle>

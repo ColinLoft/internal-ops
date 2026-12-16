@@ -746,6 +746,46 @@ html[data-motion='reduced'] :is(.workspace-rail-brand, .workspace-app, .workspac
   transition: none;
 }
 
+.workspace-core-shell[data-chat-layout] {
+  row-gap: 0;
+}
+
+html[data-theme='dark'] [data-chat-layout] {
+  --shell-panel: #101115;
+  --shell-hover: #1c1e24;
+  --shell-rule: #22242a;
+}
+
+[data-chat-layout]::before {
+  content: '';
+  grid-area: 1 / 1 / 2 / -1;
+  background: var(--shell-panel);
+  pointer-events: none;
+}
+
+[data-chat-layout] .workspace-icon-rail {
+  z-index: 1;
+  padding-inline: max(8px, env(safe-area-inset-left)) 8px;
+}
+
+[data-chat-layout] .workspace-core-main {
+  margin-top: 0;
+  border-top: 1px solid var(--shell-rule);
+}
+
+@media (min-width: 640px) {
+  [data-chat-layout]::before {
+    border: 1px solid var(--shell-rule);
+    border-bottom: 0;
+    border-radius: var(--radius-box) var(--radius-box) 0 0;
+  }
+
+  [data-chat-layout] .workspace-core-main {
+    border: 1px solid var(--shell-rule);
+    border-radius: 0 0 var(--radius-box) var(--radius-box);
+  }
+}
+
 /* Profile menu */
 .workspace-profile-menu {
   width: 296px;

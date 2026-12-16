@@ -23,9 +23,9 @@ html[data-theme='dark'] .flown-chat {
   --chat-error: var(--danger-text);
 }
 
-.chat-sidebar { background: var(--chat-panel); border: 1px solid var(--chat-line); border-radius: 12px; }
+.chat-sidebar { background: var(--chat-panel); }
 .chat-header { min-height: 64px; border-bottom: 1px solid var(--chat-line); }
-.chat-conversation-header { gap: 10px; z-index: 2; background: var(--chat-ground); }
+.chat-conversation-header { gap: 10px; z-index: 2; background: var(--chat-panel); }
 .chat-header-actions { display: flex; flex: none; gap: 2px; }
 .chat-header-actions .chat-control { width: 34px; }
 .chat-details { z-index: 1; }
@@ -161,9 +161,8 @@ html[data-theme='dark'] #root .chat-target .chat-row[aria-current='page'] { back
 .chat-channel-visibility label:hover, .chat-channel-visibility label:has(input:checked) { background: var(--chat-hover); }
 .chat-channel-visibility input { margin-top: 3px; accent-color: var(--chat-accent); }
 
-html[data-theme='dark'] [data-chat-layout] {
-  --shell-panel: #101115;
-  --shell-hover: #1c1e24;
+@media (min-width: 768px) {
+  .chat-sidebar { border-inline-end: 1px solid var(--chat-line); }
 }
 
 [data-chat-layout] .workspace-topbar-control { transition: background-color 140ms, color 140ms; }
