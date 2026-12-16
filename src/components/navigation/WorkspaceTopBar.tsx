@@ -10,21 +10,24 @@ import { DictationButton } from './Dictation';
 import { GlobalSearch } from './GlobalSearch';
 import { QuickAddMenu, quickAddItemsFor } from './QuickAddMenu';
 import { allowedPages } from './pageIndex';
-import { allowedAppGroups } from './appGroups';
+import { allowedAppGroups, appGroupForPath } from './appGroups';
+import { WorkspaceProfile } from './WorkspaceProfile';
 
-const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => {
+const WorkspaceApps: React.FC<{ routePath: string; onNavigate: () => void }> = ({ routePath, onNavigate }) => {
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
+  const current = appGroupForPath(routePath)?.id;
   return (
     <nav aria-label="Workspace apps" className="workspace-apps">
       <ul className="workspace-apps-grid">
         {allowedAppGroups(access, isVisible).map(({ id, label, href, icon: Icon }) => (
           <li key={id}>
-            <a href={href} aria-label={label} title={label} className="workspace-app" onClick={(event) => {
+            <a href={href} aria-current={id === current ? 'page' : undefined} className="workspace-app" onClick={(event) => {
               followWorkspaceLink(event, href);
               if (event.defaultPrevented) onNavigate();
             }}>
               <Icon aria-hidden="true" strokeWidth={1.75} />
+              <span>{label}</span>
             </a>
           </li>
         ))}
@@ -33,7 +36,7 @@ const WorkspaceApps: React.FC<{ onNavigate: () => void }> = ({ onNavigate }) => 
   );
 };
 
-type Menu = 'quickadd' | 'notifications' | 'apps' | 'assistant';
+type Menu = 'quickadd' | 'notifications' | 'apps' | 'assistant' | 'profile';
 
 export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) => {
   const { unreadNotificationCount, setIsAddEventOpen } = useWorkspace();
@@ -48,6 +51,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
     notifications: useRef<HTMLButtonElement>(null),
     apps: useRef<HTMLButtonElement>(null),
     assistant: useRef<HTMLButtonElement>(null),
+    profile: useRef<HTMLButtonElement>(null),
   };
   const toggle = (menu: Menu) => {
     if (menu === 'assistant' && /^\/assistant\/?$/.test(routePath)) {
@@ -87,9 +91,6 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
   const onAssistantPage = /^\/assistant\/?$/.test(routePath);
   return (
     <header className="workspace-topbar" aria-label="Workspace tools">
-      <a href="/home" aria-label="Flown home" onClick={(event) => followWorkspaceLink(event, '/home')} className="workspace-topbar-brand">
-        <img src="/brand-icon.png" alt="" />
-      </a>
       <div className="workspace-topbar-search-slot">
         <GlobalSearch variant="topbar" className="workspace-topbar-search" />
       </div>
@@ -111,7 +112,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
         <button ref={triggers.apps} type="button" title="Workspace apps" aria-label="Workspace apps" aria-expanded={open === 'apps'} className="workspace-topbar-control" onClick={() => toggle('apps')}>
           <Grip aria-hidden="true" strokeWidth={1.75} />
         </button>
-        {open === 'apps' && <div className="workspace-topbar-panel"><WorkspaceApps onNavigate={() => setOpen(null)} /></div>}
+        {open === 'apps' && <div className="workspace-topbar-panel"><WorkspaceApps routePath={routePath} onNavigate={() => closeTo('apps')} /></div>}
         <span className="workspace-topbar-divider" aria-hidden="true" />
         <button ref={triggers.assistant} type="button" title="Assistant" aria-label="Assistant" aria-haspopup="dialog" aria-expanded={open === 'assistant'} className="workspace-topbar-control workspace-topbar-ai" onClick={() => toggle('assistant')}>
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
@@ -130,6 +131,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
             <AssistantConversation compact autoFocus={open === 'assistant'} />
           </section>
         )}
+        <WorkspaceProfile ref={triggers.profile} open={open === 'profile'} onToggle={() => toggle('profile')} onClose={() => closeTo('profile')} />
       </div>
     </header>
   );

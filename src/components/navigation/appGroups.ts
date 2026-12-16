@@ -1,15 +1,19 @@
 import { FolderOpen, Landmark, ListChecks, Scale, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected, pinnedFlownItems } from './flownAreas';
+import { workspaceApps } from './workspaceDestinations';
 
 type NavItem = (typeof pinnedFlownItems)[number];
-type Member = { path: string; label: string };
+type Member = { path: string; label: string; workspaceWide?: true };
 export type AppGroup = { id: string; label: string; icon: LucideIcon; members: Member[] };
 export type AllowedAppGroup = Omit<AppGroup, 'members'> & { members: Member[]; href: string };
 
 const flown = (key: string) => `/engineering/flown/${key}`;
 
-/** The launcher's apps. Each combines several pages, shown as tabs across the top of every member page. */
+/** The launcher's standalone apps and groups of related pages. */
 export const APP_GROUPS: AppGroup[] = [
+  ...workspaceApps.map(({ id, path, label, icon }): AppGroup => ({
+    id, label, icon, members: [{ path, label, workspaceWide: true }],
+  })),
   { id: 'tasks', label: 'Tasks', icon: ListChecks, members: [
     { path: '/programs/tasks', label: 'Tasks' }, { path: flown('requests'), label: 'Requests' },
   ] },
@@ -43,6 +47,8 @@ const navItemFor = (path: string) => navItems.find((item) => item.path === path)
 export function allowedAppGroups(access: Record<string, number> | null, isVisible: (key: string) => boolean): AllowedAppGroup[] {
   return APP_GROUPS.flatMap((group) => {
     const members = group.members.filter((member) => {
+      // The former rail destinations are available to all signed-in workspace users.
+      if (member.workspaceWide) return true;
       const item = navItemFor(member.path);
       return !!item && flownItemAllowed(item, access, isVisible);
     });

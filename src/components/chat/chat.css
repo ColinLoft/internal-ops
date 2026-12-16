@@ -164,11 +164,9 @@ html[data-theme='dark'] #root .chat-target .chat-row[aria-current='page'] { back
 html[data-theme='dark'] [data-chat-layout] {
   --shell-panel: #101115;
   --shell-hover: #1c1e24;
-  --shell-rail-line: #272a31;
 }
 
-html[data-theme='dark'] [data-chat-layout] .workspace-rail-control[aria-current='page'] { background: #172232; }
-[data-chat-layout] .workspace-topbar-control, [data-chat-layout] .workspace-rail-control { transition: background-color 140ms, color 140ms; }
+[data-chat-layout] .workspace-topbar-control { transition: background-color 140ms, color 140ms; }
 
 @media (max-width: 767px) {
   .chat-control { width: 40px; height: 40px; }
@@ -190,5 +188,5 @@ html[data-theme='dark'] [data-chat-layout] .workspace-rail-control[aria-current=
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-control, .chat-row, .chat-send, .chat-menu-item, .chat-text-button, [data-chat-layout] .workspace-topbar-control, [data-chat-layout] .workspace-rail-control { transition: none; }
+  .chat-control, .chat-row, .chat-send, .chat-menu-item, .chat-text-button, [data-chat-layout] .workspace-topbar-control { transition: none; }
 }

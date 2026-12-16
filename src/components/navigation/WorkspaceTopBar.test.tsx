@@ -3,17 +3,19 @@ import React, { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkspaceTopBar } from './WorkspaceTopBar';
+import { NavigationRail } from './NavigationRail';
 
 const setIsAddEventOpen = vi.hoisted(() => vi.fn());
 const { markAllNotificationsRead, markNotificationRead } = vi.hoisted(() => ({
   markAllNotificationsRead: vi.fn(), markNotificationRead: vi.fn(),
 }));
 const runSmartSearch = vi.hoisted(() => vi.fn());
+const currentUser = { id: 'member', name: 'Morgan Lee', status: 'online' };
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => {
     const [searchQuery, setSearchQuery] = useState('');
     return {
-      searchQuery, setSearchQuery, users: [], calendarEvents: [],
+      currentUser, workspaceSettings: { accentColor: 'blue' }, searchQuery, setSearchQuery, users: [], calendarEvents: [],
       unreadNotificationCount: 3, setIsAddEventOpen, markAllNotificationsRead, markNotificationRead,
       notifications: [{
         id: 'notice-1', title: 'Calendar invite', description: 'Site visit', createdAt: new Date().toISOString(),
@@ -32,6 +34,7 @@ vi.mock('../../context/WorkspaceContext', () => ({
   },
 }));
 vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
+vi.mock('../../lib/appUpdate', () => ({ checkForUpdate: async () => false, installApp: vi.fn(), useAppUpdate: () => ({ canInstall: false, updateReady: false }) }));
 vi.mock('../assistant/AssistantPage', () => ({ AssistantConversation: () => <p>Assistant conversation</p> }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 2, finance: 0 }) }));
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key !== 'requests' }) }));
@@ -47,7 +50,7 @@ describe('Workspace top bar', () => {
     host = document.createElement('div');
     document.body.append(host);
     root = createRoot(host);
-    await act(async () => root.render(<WorkspaceTopBar routePath="/home" />));
+    await act(async () => root.render(<><NavigationRail routePath="/home" /><WorkspaceTopBar routePath="/home" /></>));
   });
   afterEach(async () => {
     await act(async () => root.unmount());
@@ -110,11 +113,38 @@ describe('Workspace top bar', () => {
     const launcher = host.querySelector('nav[aria-label="Workspace apps"]')!;
     expect(launcher.querySelector('a[href="/company/grants"]')).toBeNull();
     expect(launcher.querySelector('a[href="/engineering/flown/requests"]')).toBeNull();
-    expect(launcher.querySelector('a[aria-label="Finance"]')?.getAttribute('href')).toBe('/engineering/flown/budget-expenses');
-    expect(launcher.querySelector('a[href="/calendar"], a[href="/home"]')).toBeNull();
+    expect(launcher.querySelector('a[href="/engineering/flown/budget-expenses"]')?.textContent).toBe('Finance');
+    expect(launcher.querySelector('a[href="/home"]')).toBeNull();
     await act(async () => launcher.querySelector<HTMLAnchorElement>('a[href="/programs/tasks"]')!.click());
     expect(location.pathname).toBe('/programs/tasks');
     expect(host.querySelector('nav[aria-label="Workspace apps"]')).toBeNull();
+  });
+
+  it.each([
+    ['Chat', '/chat'], ['Meetings', '/meetings'], ['Calendar', '/calendar'],
+  ])('opens %s from its own app tile and returns Home through the logo', async (label, path) => {
+    const [logo] = host.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Primary navigation"] a');
+    expect(logo.getAttribute('aria-label')).toBe('Flown home');
+    expect(logo.parentElement!.children).toHaveLength(1);
+
+    const selector = host.querySelector<HTMLButtonElement>('button[aria-label="Workspace apps"]')!;
+    await act(async () => selector.click());
+    const app = host.querySelector<HTMLAnchorElement>(`nav[aria-label="Workspace apps"] a[href="${path}"]`)!;
+    expect(app.textContent).toBe(label);
+    await act(async () => app.click());
+    expect(location.pathname).toBe(path);
+    expect(document.activeElement).toBe(selector);
+    await act(async () => logo.click());
+    expect(location.pathname).toBe('/home');
+  });
+
+  it('keeps support accessible through the relocated profile menu', async () => {
+    const profile = host.querySelector<HTMLButtonElement>('header button[aria-label="Profile and settings"]')!;
+    await act(async () => profile.click());
+    const menu = host.querySelector('[role="group"][aria-label="Profile and settings"]')!;
+    await act(async () => menu.querySelector<HTMLButtonElement>('button[aria-label="Report a bug"]')!.click());
+    expect(host.querySelector('[role="group"][aria-label="Profile and settings"]')).toBeNull();
+    expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('Report a bug');
   });
 
   it('offers only the quick-add forms the person can open', async () => {

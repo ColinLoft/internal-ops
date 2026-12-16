@@ -67,7 +67,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
 
   if (view === 'status') {
     return (
-      <div ref={panelRef} role="group" aria-label="Set a status" className="workspace-rail-popover workspace-profile-menu">
+      <div ref={panelRef} role="group" aria-label="Set a status" className="workspace-profile-menu">
         <form onSubmit={(event) => void saveStatus(event)} className="workspace-profile-view">
           <header className="workspace-profile-subhead">
             <button type="button" aria-label="Back" onClick={() => setView('menu')} className="workspace-profile-icon-button"><ArrowLeft aria-hidden="true" /></button>
@@ -97,7 +97,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
 
   if (view === 'themes') {
     return (
-      <div ref={panelRef} role="group" aria-label="Themes" className="workspace-rail-popover workspace-profile-menu">
+      <div ref={panelRef} role="group" aria-label="Themes" className="workspace-profile-menu">
         <div className="workspace-profile-view">
           <header className="workspace-profile-subhead">
             <button type="button" aria-label="Back" onClick={() => setView('menu')} className="workspace-profile-icon-button"><ArrowLeft aria-hidden="true" /></button>
@@ -124,11 +124,11 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
   }
 
   return (
-    <div ref={panelRef} role="group" aria-label="Profile and settings" className="workspace-rail-popover workspace-profile-menu">
+    <div ref={panelRef} role="group" aria-label="Profile and settings" className="workspace-profile-menu">
       <button type="button" onClick={run(() => setIsProfileSettingsOpen(true))} className="workspace-profile-identity" title="Edit profile">
-        <span className="workspace-rail-avatar workspace-profile-avatar">
+        <span className="workspace-profile-avatar-badge workspace-profile-avatar">
           {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : initials}
-          {online && <span className="workspace-rail-presence" />}
+          {online && <span className="workspace-profile-presence-dot" />}
         </span>
         <span className="min-w-0">
           <span className="workspace-profile-name">{currentUser.name || currentUser.email}</span>
