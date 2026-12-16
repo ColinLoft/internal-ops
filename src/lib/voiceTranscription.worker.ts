@@ -1,6 +1,9 @@
 import { env, pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
 
-env.allowLocalModels = false;
+// Served from Flown's origin by scripts/fetch-voice-model.mjs, so the model never loads from a third-party host.
+env.allowLocalModels = true;
+env.allowRemoteModels = false;
+env.localModelPath = '/models/';
 if (env.backends.onnx.wasm) {
   env.backends.onnx.wasm.numThreads = 1;
   env.backends.onnx.wasm.proxy = false;
@@ -16,6 +19,6 @@ self.onmessage = async ({ data }: MessageEvent<Float32Array>) => {
     self.postMessage({ text: segments.map(({ text }) => text.trim()).filter(Boolean).join(' ') });
   } catch (error) {
     console.warn('Local speech transcription failed:', error);
-    self.postMessage({ error: 'Could not transcribe audio. Check your connection for the model download and try again.' });
+    self.postMessage({ error: 'Could not transcribe audio. Try again.' });
   }
 };
