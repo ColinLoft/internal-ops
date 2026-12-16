@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { UserRound, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -16,6 +16,7 @@ type WorkspaceProfileProps = {
 
 export const WorkspaceProfile = React.forwardRef<HTMLButtonElement, WorkspaceProfileProps>(({ open, onToggle, onClose }, triggerRef) => {
   const { currentUser } = useWorkspace();
+  const panelId = useId();
   const [helpKind, setHelpKind] = useState<HelpKind | null>(null);
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -61,13 +62,13 @@ export const WorkspaceProfile = React.forwardRef<HTMLButtonElement, WorkspacePro
 
   return (
     <>
-      <button ref={triggerRef} type="button" data-onboarding-target="profile-summary" aria-label="Profile and settings" aria-expanded={open} title={currentUser.name || 'Profile and settings'} onClick={onToggle} className="workspace-topbar-control">
+      <button ref={triggerRef} type="button" data-onboarding-target="profile-summary" aria-label="Profile and settings" aria-expanded={open} aria-controls={open ? panelId : undefined} title={currentUser.name || 'Profile and settings'} onClick={onToggle} className="workspace-topbar-control workspace-profile-trigger">
         <span className="workspace-profile-avatar-badge">
           {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : initials || <UserRound aria-hidden="true" />}
           {currentUser.status === 'online' && <span className="workspace-profile-presence-dot" />}
         </span>
       </button>
-      {open && <div className="workspace-topbar-panel"><ProfileMenu initials={initials} onClose={onClose} onHelp={openHelpForm} /></div>}
+      {open && <div id={panelId} className="workspace-topbar-panel"><ProfileMenu initials={initials} onClose={onClose} onHelp={openHelpForm} /></div>}
 
       {helpKind && createPortal(
         <div role="dialog" aria-modal="true" aria-labelledby="workspace-help-title" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">

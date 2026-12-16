@@ -39,7 +39,7 @@ export const GrantDetail: React.FC<{ grantId: string }> = ({ grantId }) => {
   const { users, currentUser } = useWorkspace();
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [grant, setGrant] = useState<Grant | null>(null);
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).get('tab') === 'funding' ? 'Funding & files' : 'Overview');
   const [events, setEvents] = useState<GrantEvent[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [reports, setReports] = useState<Report[]>([]);

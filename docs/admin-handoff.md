@@ -54,7 +54,7 @@ last time. "Send today’s reminders now" proves delivery on demand.
 2. Database changes go in `supabase/migrations/`. Apply them before deploying the frontend that needs them.
 3. After every deploy, spend two minutes checking on a phone and a laptop:
    - **Navigation:** The Flown logo opens Home. The app selector lists Chat, Meetings, and Calendar separately, but not Home. Help and bug reporting are in the top-bar profile menu.
-   - **Home** opens on Needs attention. Each item says what happened, who is handling it and what is next.
+   - **Home:** The Operations banner opens station deployments. Needs attention puts overdue items first and shows the owner and next step. The grant count opens Grants; the overdue follow-up count opens its filtered list.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.
    - **Chat** opens a channel and a direct message. With two accounts, check unread counts, typing, a formatted threaded reply, and a reaction. Search for the reply in its conversation and open it from the results. Send a message with a small attachment and open the file as another member. Attachments are private and limited to 20 MB per file. Channel favorites and order are saved per account in the current browser.

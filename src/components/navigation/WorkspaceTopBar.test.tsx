@@ -6,6 +6,7 @@ import { WorkspaceTopBar } from './WorkspaceTopBar';
 import { NavigationRail } from './NavigationRail';
 
 const setIsAddEventOpen = vi.hoisted(() => vi.fn());
+const setIsProfileSettingsOpen = vi.hoisted(() => vi.fn());
 const { markAllNotificationsRead, markNotificationRead } = vi.hoisted(() => ({
   markAllNotificationsRead: vi.fn(), markNotificationRead: vi.fn(),
 }));
@@ -16,7 +17,7 @@ vi.mock('../../context/WorkspaceContext', () => ({
     const [searchQuery, setSearchQuery] = useState('');
     return {
       currentUser, workspaceSettings: { accentColor: 'blue' }, searchQuery, setSearchQuery, users: [], calendarEvents: [],
-      unreadNotificationCount: 3, setIsAddEventOpen, markAllNotificationsRead, markNotificationRead,
+      unreadNotificationCount: 3, setIsAddEventOpen, setIsProfileSettingsOpen, markAllNotificationsRead, markNotificationRead,
       notifications: [{
         id: 'notice-1', title: 'Calendar invite', description: 'Site visit', createdAt: new Date().toISOString(),
         type: 'calendar', isRead: false, linkPath: '/calendar',
@@ -145,6 +146,20 @@ describe('Workspace top bar', () => {
     await act(async () => menu.querySelector<HTMLButtonElement>('button[aria-label="Report a bug"]')!.click());
     expect(host.querySelector('[role="group"][aria-label="Profile and settings"]')).toBeNull();
     expect(document.body.querySelector('[role="dialog"] h2')?.textContent).toBe('Report a bug');
+  });
+
+  it('dismisses the account menu with Escape and still opens profile settings', async () => {
+    const profile = host.querySelector<HTMLButtonElement>('header button[aria-label="Profile and settings"]')!;
+    await act(async () => profile.click());
+    const panelId = profile.getAttribute('aria-controls')!;
+    expect(document.getElementById(panelId)?.textContent).toContain('Morgan Lee');
+    await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(document.getElementById(panelId)).toBeNull();
+    expect(document.activeElement).toBe(profile);
+    await act(async () => profile.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Edit profile"]')!.click());
+    expect(setIsProfileSettingsOpen).toHaveBeenCalledWith(true);
+    expect(profile.getAttribute('aria-expanded')).toBe('false');
   });
 
   it('offers only the quick-add forms the person can open', async () => {

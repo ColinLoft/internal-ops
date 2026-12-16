@@ -674,7 +674,7 @@ html[data-theme='dark'] #root :is(input:not([type='checkbox']):not([type='radio'
 }
 
 /* One accent: blue marks actions and "you are here" (current page, selected tab, pressed filter). */
-html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b'], .workspace-rail-brand, .workspace-app, .workspace-topbar-control), button[aria-pressed='true']:not(.workspace-search-smart, .workspace-topbar-control), aside button[aria-haspopup][aria-expanded='true']) {
+html[data-theme='dark'] #root :is([aria-current='page']:not([class*='border-b'], .workspace-rail-brand, .workspace-app, .workspace-topbar-control), button[aria-pressed='true']:not(.workspace-search-smart, .workspace-topbar-control, .flown-home-customize), aside button[aria-haspopup][aria-expanded='true']) {
   background-color: var(--active);
   color: var(--text-strong);
 }
@@ -746,7 +746,7 @@ html[data-theme='dark'] #root [class~='bg-brand-600'] {
   color: #ffffff;
 }
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
-html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-brand, .workspace-topbar-control, .workspace-apps a, .app-tabs a, .flown-home-shortcut, .flown-home-motto a, .workspace-assistant-full, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
+html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-brand, .workspace-topbar-control, .workspace-apps a, .app-tabs a, .flown-home-shortcut, .flown-home-motto a, .flown-home-operations-link, .flown-home-stat, .flown-home-attention-row, .workspace-assistant-full, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {

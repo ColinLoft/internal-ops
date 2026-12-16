@@ -44,22 +44,25 @@ export const buildAttention = (sources: AttentionSources, today: string, me: str
     const late = report.due_date < today;
     if (!late && daysBetween(today, report.due_date) > horizonDays) return;
     const ownerId = grantOwner.get(report.grant_id) ?? null;
-    items.push({ id: `report-${report.id}`, kind: 'Grant report', title: report.title, happened: late ? `Report was due ${short(report.due_date)} · ${ago(daysBetween(report.due_date, today))}` : `Report due ${short(report.due_date)} · ${within(daysBetween(today, report.due_date))}`, owner: owner(ownerId), next: late ? 'Submit the report or agree a new date with the funder' : 'Draft and submit the report', href: `/company/grants/${report.grant_id}`, tone: late ? 'overdue' : 'soon', date: report.due_date, mine: ownerId === me, action: 'Open report' });
+    items.push({ id: `report-${report.id}`, kind: 'Grant report', title: report.title, happened: late ? `Report was due ${short(report.due_date)} · ${ago(daysBetween(report.due_date, today))}` : `Report due ${short(report.due_date)} · ${within(daysBetween(today, report.due_date))}`, owner: owner(ownerId), next: late ? 'Submit the report or agree a new date with the funder' : 'Draft and submit the report', href: `/company/grants/${report.grant_id}?tab=funding`, tone: late ? 'overdue' : 'soon', date: report.due_date, mine: ownerId === me, action: 'Review report' });
   });
 
   sources.tasks.forEach((task) => {
     const assignee = task.assignee_id || task.assigned_ids?.[0] || null;
     const mine = task.assignee_id === me || Boolean(task.assigned_ids?.includes(me));
     const href = `/programs/task/${task.id}`;
+    const overdueDate = task.due_date && task.due_date < today ? task.due_date : null;
+    const dueText = overdueDate ? `Was due ${short(overdueDate)} · ${ago(daysBetween(overdueDate, today))}` : '';
     if (task.status === 'blocked') {
-      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: `Blocked since ${short(task.updated_at)}`, owner: owner(assignee), next: firstLine(task.notes) || 'Write down what is blocking it and who can clear it', href, tone: 'blocked', date: task.due_date, mine, action: 'Unblock' });
-    } else if (task.due_date && task.due_date < today) {
-      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: `Was due ${short(task.due_date)} · ${ago(daysBetween(task.due_date, today))}`, owner: owner(assignee), next: 'Finish it or set a new due date', href, tone: 'overdue', date: task.due_date, mine, action: 'Update task' });
+      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: dueText ? `${dueText} · Blocked` : `Blocked since ${short(task.updated_at)}`, owner: owner(assignee), next: firstLine(task.notes) || 'Write down what is blocking it and who can clear it', href, tone: overdueDate ? 'overdue' : 'blocked', date: task.due_date, mine, action: 'Unblock' });
+    } else if (overdueDate) {
+      items.push({ id: `task-${task.id}`, kind: 'Task', title: task.title, happened: dueText, owner: owner(assignee), next: 'Finish it or set a new due date', href, tone: 'overdue', date: overdueDate, mine, action: 'Update task' });
     }
   });
 
   sources.requests.forEach((request) => {
-    items.push({ id: `request-${request.id}`, kind: 'Request', title: request.title, happened: `${owner(request.created_by)} asked ${ago(Math.max(0, daysBetween(request.created_at, today)))}`, owner: owner(me), next: 'Approve or decline it', href: `/engineering/flown/requests?record=${request.id}`, tone: 'waiting', date: request.due_at, mine: true, action: 'Review' });
+    const overdueDate = request.due_at && request.due_at < today ? request.due_at : null;
+    items.push({ id: `request-${request.id}`, kind: 'Request', title: request.title, happened: overdueDate ? `Review was due ${short(overdueDate)} · ${ago(daysBetween(overdueDate, today))}` : `${owner(request.created_by)} asked ${ago(Math.max(0, daysBetween(request.created_at, today)))}`, owner: owner(me), next: 'Approve or decline it', href: `/engineering/flown/requests?record=${request.id}`, tone: overdueDate ? 'overdue' : 'waiting', date: request.due_at, mine: true, action: 'Review' });
   });
 
   sources.tickets.forEach((ticket) => {
@@ -70,7 +73,7 @@ export const buildAttention = (sources: AttentionSources, today: string, me: str
 };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
-export const attentionSummary = (urgent: number, upcoming: number) => {
-  const parts = [urgent ? `${plural(urgent, 'item needs', 'items need')} action now` : '', upcoming ? `${plural(upcoming, 'item is', 'items are')} coming up in the next two weeks` : ''].filter(Boolean);
+export const attentionSummary = (overdue: number, needsAction: number, upcoming: number) => {
+  const parts = [overdue ? `${overdue} overdue` : '', needsAction ? `${plural(needsAction, 'item needs', 'items need')} action` : '', upcoming ? `${plural(upcoming, 'item is', 'items are')} coming up in the next two weeks` : ''].filter(Boolean);
   return `${parts.join(', ') || 'Nothing needs action now'}.`;
 };

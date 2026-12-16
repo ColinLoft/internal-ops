@@ -42,7 +42,15 @@ describe('persisted grant and project milestones', () => {
   afterEach(async () => {
     await act(async () => root.unmount());
     container.remove();
+    window.history.replaceState({}, '', '/');
     vi.useRealTimers();
+  });
+
+  it('opens reports from the Home report link', async () => {
+    mock.row = { id: 'record', name: 'Field-readiness grant', stage: 'active', funder_emails: [], grant_type: 'money' };
+    window.history.replaceState({}, '', '/company/grants/record?tab=funding');
+    await act(async () => root.render(<GrantDetail grantId="record" />));
+    expect(container.textContent).toContain('Reports & compliance');
   });
 
   it.each([

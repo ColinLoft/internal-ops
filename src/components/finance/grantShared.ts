@@ -13,8 +13,11 @@ export type Grant = {
   funder_domain?: string | null;
 };
 
+export const CLOSED_GRANT_STAGES = ['closed', 'closed_out', 'declined'];
+export const OVERDUE_GRANT_FOLLOW_UPS = '/company/grants?followUp=overdue';
+
 export const nextGrantDate = (grant: Pick<Grant, 'stage' | 'next_follow_up_at' | 'decision_due_at' | 'term_end'>) => {
-  if (['closed', 'closed_out', 'declined'].includes(grant.stage)) return null;
+  if (CLOSED_GRANT_STAGES.includes(grant.stage)) return null;
   const dates = [grant.next_follow_up_at, ['applied', 'submitted', 'under_review'].includes(grant.stage) ? grant.decision_due_at : null, ['awarded', 'active', 'reporting'].includes(grant.stage) ? grant.term_end : null].filter((date): date is string => Boolean(date));
   return dates.sort()[0] || null;
 };
@@ -70,4 +73,6 @@ export const daysFromNow = (date: string | null | undefined) => {
   return Math.round((Date.UTC(target.getFullYear(), target.getMonth(), target.getDate()) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 86_400_000);
 };
 export const overdueText = (date: string | null | undefined) => { const days = daysFromNow(date); return days != null && days < 0 ? `${-days} ${days === -1 ? 'day' : 'days'} overdue` : null; };
+export const hasOverdueGrantFollowUp = (grant: Pick<Grant, 'stage' | 'next_follow_up_at'>) =>
+  !CLOSED_GRANT_STAGES.includes(grant.stage) && (daysFromNow(grant.next_follow_up_at) ?? 0) < 0;
 export const dueTone = (date: string | null | undefined) => { const days = daysFromNow(date); return days == null ? 'text-slate-500' : days < 0 ? 'font-semibold text-rose-600' : days <= 7 ? 'font-semibold text-amber-600' : 'text-slate-500'; };

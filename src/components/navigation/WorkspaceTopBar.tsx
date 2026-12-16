@@ -113,7 +113,6 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
           <Grip aria-hidden="true" strokeWidth={1.75} />
         </button>
         {open === 'apps' && <div className="workspace-topbar-panel"><WorkspaceApps routePath={routePath} onNavigate={() => closeTo('apps')} /></div>}
-        <span className="workspace-topbar-divider" aria-hidden="true" />
         <button ref={triggers.assistant} type="button" title="Assistant" aria-label="Assistant" aria-haspopup="dialog" aria-expanded={open === 'assistant'} className="workspace-topbar-control workspace-topbar-ai" onClick={() => toggle('assistant')}>
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
         </button>

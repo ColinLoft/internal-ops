@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Bug, Check, CircleHelp, Command, Download, LogOut, Palette, RefreshCw, Settings, Smile, X } from 'lucide-react';
+import { ArrowLeft, Bug, Check, ChevronRight, CircleHelp, Command, Download, LogOut, Palette, RefreshCw, Settings, Smile, UserRound, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { ACCENTS, accentSwatch, type AccentId } from '../../lib/accents';
 import { checkForUpdate, installApp, useAppUpdate } from '../../lib/appUpdate';
@@ -125,20 +125,21 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
 
   return (
     <div ref={panelRef} role="group" aria-label="Profile and settings" className="workspace-profile-menu">
-      <button type="button" onClick={run(() => setIsProfileSettingsOpen(true))} className="workspace-profile-identity" title="Edit profile">
+      <button type="button" onClick={run(() => setIsProfileSettingsOpen(true))} className="workspace-profile-identity" aria-label="Edit profile">
         <span className="workspace-profile-avatar-badge workspace-profile-avatar">
-          {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : initials}
+          {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : initials || <UserRound aria-hidden="true" />}
           {online && <span className="workspace-profile-presence-dot" />}
         </span>
-        <span className="min-w-0">
-          <span className="workspace-profile-name">{currentUser.name || currentUser.email}</span>
-          <span className="workspace-profile-presence">{status ? status.text : online ? 'Online' : 'Offline'}</span>
+        <span className="min-w-0 flex-1">
+          <span className="workspace-profile-name">{currentUser.name || currentUser.email || 'Your account'}</span>
+          {currentUser.name && currentUser.email && <span className="workspace-profile-presence">{currentUser.email}</span>}
         </span>
+        <ChevronRight className="workspace-profile-chevron" aria-hidden="true" />
       </button>
 
-      <button type="button" onClick={() => { setDraft(status?.text ?? ''); setView('status'); }} className="workspace-profile-status">
+      <button type="button" aria-label={status ? `Edit status: ${status.text}` : undefined} onClick={() => { setDraft(status?.text ?? ''); setView('status'); }} className="workspace-profile-status">
         <Smile aria-hidden="true" />
-        <span>{status ? 'Edit status' : 'Set custom status'}</span>
+        <span>{status?.text || 'Set custom status'}</span>
       </button>
 
       <div className="workspace-profile-section">
@@ -153,14 +154,15 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
           <Command aria-hidden="true" className="workspace-menu-icon" /><span className="workspace-menu-label">Keyboard shortcuts</span>
           <kbd className="workspace-profile-kbd">?</kbd>
         </button>
-        <div className="workspace-profile-split">
-          <button type="button" onClick={run(() => onHelp('it'))} className="workspace-menu-item">
-            <CircleHelp aria-hidden="true" className="workspace-menu-icon" /><span className="workspace-menu-label">Help</span>
-          </button>
-          <button type="button" aria-label="Report a bug" title="Report a bug" onClick={run(() => onHelp('bug'))} className="workspace-profile-icon-button">
-            <Bug aria-hidden="true" />
-          </button>
-        </div>
+      </div>
+
+      <div className="workspace-profile-section">
+        <button type="button" onClick={run(() => onHelp('it'))} className="workspace-menu-item">
+          <CircleHelp aria-hidden="true" className="workspace-menu-icon" /><span className="workspace-menu-label">Help</span>
+        </button>
+        <button type="button" aria-label="Report a bug" onClick={run(() => onHelp('bug'))} className="workspace-menu-item">
+          <Bug aria-hidden="true" className="workspace-menu-icon" /><span className="workspace-menu-label">Report a bug</span>
+        </button>
         {canInstall && (
           <button type="button" onClick={run(() => void installApp())} className="workspace-menu-item">
             <Download aria-hidden="true" className="workspace-menu-icon" /><span className="workspace-menu-label">Install Flown app</span>

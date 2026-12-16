@@ -3,7 +3,7 @@ import React, { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GrantsPage } from './GrantsPage';
-import { nextGrantDate, daysFromNow } from './grantShared';
+import { nextGrantDate, daysFromNow, OVERDUE_GRANT_FOLLOW_UPS } from './grantShared';
 vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ currentUser: { id: 'me', systemRole: 'admin' }, users: [] }) }));
 vi.mock('./GrantImport', () => ({ GrantImport: () => null }));
 vi.mock('../../lib/supabase', () => ({
@@ -11,8 +11,8 @@ vi.mock('../../lib/supabase', () => ({
     const data = [
       { id: 'later', name: 'Later grant', funder_name: 'Foundation', grant_type: 'money', stage: 'prospect', next_follow_up_at: '2026-12-01', next_action: 'Prepare budget', amount_requested: 0 },
       { id: 'sooner', name: 'Sooner grant', funder_name: 'City fund', grant_type: 'money', stage: 'applied', decision_due_at: '2026-11-15', next_action: 'Check decision', amount_requested: 5000 },
-      { id: 'closed', name: 'Old closed grant', stage: 'closed' },
-      { id: 'unknown', name: 'Award without an amount', grant_type: 'money', stage: 'awarded', amount_requested: 9000, amount_awarded: null },
+      { id: 'closed', name: 'Old closed grant', stage: 'closed', next_follow_up_at: '2026-11-01' },
+      { id: 'unknown', name: 'Award without an amount', grant_type: 'money', stage: 'awarded', next_follow_up_at: '2026-12-15', amount_requested: 9000, amount_awarded: null },
       { id: 'both', name: 'Cash and cameras', grant_type: 'both', stage: 'awarded', amount_awarded: 500, in_kind_awarded: 'Two cameras' },
     ];
     const query = { select: () => query, order: () => query, range: () => query, then: (resolve: (value: unknown) => void) => resolve({ data, error: null }) };
@@ -57,6 +57,24 @@ describe('simple grant tracker', () => {
     expect(dialog.textContent).toContain('Next date');
     expect(dialog.querySelector('input[type="date"]')?.closest('details')).toBeNull();
     expect(dialog.querySelector('input[type="email"]')?.closest('details')?.open).toBe(false);
+  });
+  it('filters out overdue decisions, closed grants and follow-ups due today from the overdue queue', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 11, 15, 8, 0));
+    try {
+      window.history.replaceState({}, '', OVERDUE_GRANT_FOLLOW_UPS);
+      await act(async () => root.render(<GrantsPage />));
+      const hrefs = () => [...host.querySelectorAll('li a')].map((link) => link.getAttribute('href'));
+      expect(hrefs()).toEqual(['/company/grants/later']);
+      expect(host.querySelector('[aria-label="Grant views"] button[aria-current="page"]')?.textContent).toBe('all 1');
+      expect(host.textContent).toContain('14 days overdue');
+      const clear = host.querySelector<HTMLButtonElement>('[aria-label="Clear overdue follow-ups filter"]')!;
+      await act(async () => clear.click());
+      expect(hrefs()).toHaveLength(5);
+      expect(location.search).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('uses the earliest relevant date and does not show obsolete decision dates', () => {
     expect(nextGrantDate({ stage: 'applied', next_follow_up_at: '2026-12-01', decision_due_at: '2026-11-15', term_end: null })).toBe('2026-11-15');

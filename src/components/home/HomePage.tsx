@@ -7,6 +7,7 @@ import { EmptyState, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
 import { workspaceDestinations } from '../navigation/workspaceDestinations';
+import { CLOSED_GRANT_STAGES, OVERDUE_GRANT_FOLLOW_UPS } from '../finance/grantShared';
 import { buildAttention, type AttentionItem, type AttentionSources, type AttentionTone, attentionSummary } from './needsAttention';
 import './home.css';
 
@@ -41,13 +42,10 @@ const STORAGE = 'flown-home-widgets-v2';
 const DEFAULT_HIDDEN: WidgetId[] = [];
 
 const statusPill: Record<string, string> = { not_started: 'bg-slate-100 text-slate-600', in_progress: 'bg-brand-50 text-brand-700', blocked: 'bg-rose-50 text-rose-700', completed: 'bg-emerald-50 text-emerald-700', planned: 'bg-slate-100 text-slate-600', in_review: 'bg-amber-50 text-amber-700' };
-const toneStyle: Record<AttentionTone, { label: string; className: string }> = {
-  overdue: { label: 'Overdue', className: 'bg-rose-50 text-rose-700' },
-  blocked: { label: 'Blocked', className: 'bg-rose-50 text-rose-700' },
-  waiting: { label: 'Waiting', className: 'bg-amber-50 text-amber-800' },
-  soon: { label: 'Coming up', className: 'bg-slate-100 text-slate-700' },
-};
+const toneLabel: Record<AttentionTone, string> = { overdue: 'Overdue', blocked: 'Blocked', waiting: 'Waiting', soon: 'Coming up' };
 const ATTENTION_PREVIEW = 8;
+const GRANTS_PATH = '/company/grants';
+const OPERATIONS_PATH = '/wildfire/deployments';
 const priorityBar: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', low: 'bg-slate-200', urgent: 'bg-rose-500' };
 
 const iso = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -83,6 +81,7 @@ export const HomePage: React.FC = () => {
   const [deadlines, setDeadlines] = useState<Deadline[]>([]);
   const [approvals, setApprovals] = useState<number | null>(null);
   const [grantCount, setGrantCount] = useState<number | null>(null);
+  const [overdueFollowUps, setOverdueFollowUps] = useState<number | null>(null);
   const [sourceErrors, setSourceErrors] = useState<string[]>([]);
   const { count: openSupport, error: ticketCountError } = useActiveTicketCount();
   const [loading, setLoading] = useState(true);
@@ -106,31 +105,34 @@ export const HomePage: React.FC = () => {
       const today = iso(new Date());
       const horizon = iso(new Date(Date.now() + 14 * 86400000));
       const open = '(completed,done,cancelled)';
-      const [programs, operations, feed, reports, approvalRows, attentionGrants, requests, overduePrograms, overdueOperations, attentionTasks, newTickets, trackedGrants] = await Promise.all([
+      const closedGrants = `(${CLOSED_GRANT_STAGES.join(',')})`;
+      const [programs, operations, feed, reports, approvalRows, attentionGrants, requests, overduePrograms, overdueOperations, attentionTasks, newTickets, trackedGrants, overdueGrants] = await Promise.all([
         supabase.from('program_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', open).order('due_date', { nullsFirst: false }),
         supabase.from('operation_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).eq('assignee_id', currentUser.id).not('status', 'in', open).order('due_date', { nullsFirst: false }),
         supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').eq('is_test', false).order('created_at', { ascending: false }).limit(8),
         supabase.from('grant_reports').select('id,grant_id,title,due_date,status').eq('is_test', false).in('status', ['upcoming', 'overdue']).lte('due_date', horizon).order('due_date', { ascending: true }).limit(20),
         supabase.from('operation_approvals').select('id', { count: 'exact', head: true }).eq('reviewer_id', currentUser.id).in('status', ['pending', 'requested']),
-        supabase.from('grants').select('id,name,owner_id,next_action,next_follow_up_at,decision_due_at,term_end,stage').eq('is_test', false).not('stage', 'in', '(declined,closed,closed_out)').or(`next_follow_up_at.lte.${horizon},decision_due_at.lte.${horizon},term_end.lte.${horizon}`).limit(200),
+        supabase.from('grants').select('id,name,owner_id,next_action,next_follow_up_at,decision_due_at,term_end,stage').eq('is_test', false).not('stage', 'in', closedGrants).or(`next_follow_up_at.lte.${horizon},decision_due_at.lte.${horizon},term_end.lte.${horizon}`).order('next_follow_up_at', { nullsFirst: false }).limit(200),
         supabase.from('flown_records').select('id,title,created_by,created_at,due_at', { count: 'exact' }).eq('module_key', 'requests').eq('owner_id', currentUser.id).eq('status', 'requested').eq('is_test', false).is('archived_at', null).is('deleted_at', null).limit(50),
         supabase.from('program_tasks').select('id', { count: 'exact', head: true }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', open).lt('due_date', today),
         supabase.from('operation_tasks').select('id', { count: 'exact', head: true }).eq('assignee_id', currentUser.id).not('status', 'in', open).lt('due_date', today),
         supabase.from('program_tasks').select('id,title,status,due_date,assignee_id,assigned_ids,notes,updated_at').eq('is_test', false).or(`status.eq.blocked,and(due_date.lt.${today},status.not.in.${open})`).limit(200),
         supabase.from('support_tickets').select('id,ticket_number,subject,organization_name,assignee_id,created_at').eq('is_test', false).eq('status', 'new').order('created_at').limit(50),
-        supabase.from('grants').select('id', { count: 'exact', head: true }).eq('is_test', false).not('stage', 'in', '(declined,closed,closed_out)'),
+        supabase.from('grants').select('id', { count: 'exact', head: true }).eq('is_test', false),
+        supabase.from('grants').select('id', { count: 'exact', head: true }).eq('is_test', false).not('stage', 'in', closedGrants).lt('next_follow_up_at', today),
       ]);
       if (!active || request !== generation) return;
       const namedActivity = await withActivityNames((feed.data || []) as Activity[]);
       if (!active || request !== generation) return;
       setSourceErrors([
-        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Grants', attentionGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error], ['Blocked and overdue team tasks', attentionTasks.error], ['Support tickets', newTickets.error], ['Grants tracked', trackedGrants.error]]
+        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Grants', attentionGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error], ['Blocked and overdue team tasks', attentionTasks.error], ['Support tickets', newTickets.error], ['Grants tracked', trackedGrants.error], ['Overdue follow-ups', overdueGrants.error]]
           .flatMap(([label, error]) => error ? [`${label} could not be loaded: ${(error as { message: string }).message}`] : []),
-        ...([programs, operations, overduePrograms, overdueOperations, approvalRows, requests].some((result) => result.count == null && !result.error) ? ['Some record counts could not be verified.'] : []),
+        ...([programs, operations, overduePrograms, overdueOperations, approvalRows, requests, trackedGrants, overdueGrants].some((result) => result.count == null && !result.error) ? ['Some record counts could not be verified.'] : []),
       ]);
       setTaskCount(typeof programs.count === 'number' && typeof operations.count === 'number' ? programs.count + operations.count : null);
       setOverdueCount(typeof overduePrograms.count === 'number' && typeof overdueOperations.count === 'number' ? overduePrograms.count + overdueOperations.count : null);
       setGrantCount(typeof trackedGrants.count === 'number' ? trackedGrants.count : null);
+      setOverdueFollowUps(typeof overdueGrants.count === 'number' ? overdueGrants.count : null);
       setApprovals(typeof approvalRows.count === 'number' && typeof requests.count === 'number' ? approvalRows.count + requests.count : null);
       setAttentionSources({
         grants: (attentionGrants.data || []) as AttentionSources['grants'],
@@ -161,7 +163,8 @@ export const HomePage: React.FC = () => {
   const weekEnd = iso(new Date(Date.now() + 7 * 86400000));
   const nameOf = useCallback((id: string | null) => (id === currentUser.id ? 'You' : users.find((user) => user.id === id)?.name || null), [users, currentUser.id]);
   const attentionItems: AttentionItem[] = useMemo(() => buildAttention(attentionSources, today, currentUser.id, nameOf), [attentionSources, today, currentUser.id, nameOf]);
-  const urgent = attentionItems.filter((item) => item.tone !== 'soon').length;
+  const overdue = attentionItems.filter((item) => item.tone === 'overdue').length;
+  const upcomingAttention = attentionItems.filter((item) => item.tone === 'soon').length;
   const shownAttention = showAllAttention ? attentionItems : attentionItems.slice(0, ATTENTION_PREVIEW);
   const upcoming = useMemo(() => {
     const nowTime = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
@@ -178,20 +181,19 @@ export const HomePage: React.FC = () => {
   const statusIssue = Boolean(sourceErrors.length || workspaceLoadError || ticketCountError);
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Someone';
 
-  const goGrants = () => go('/company/grants');
-  const overdueFollowUps = attentionSources.grants.filter((grant) => grant.next_follow_up_at && grant.next_follow_up_at.slice(0, 10) < today).length;
+  const goGrants = () => go(GRANTS_PATH);
   const deadlinesThisWeek = [...myTasks.map((task) => task.due_date), ...deadlines.map((item) => item.date)].filter((date): date is string => Boolean(date) && (date as string) >= today && (date as string) <= weekEnd).length;
   const verified = !loading && !sourceErrors.length;
   // One quiet line: only counts that are known and non-zero. Unknown is never shown as zero.
-  const glance: { one: string; many: string; value: number | null | undefined; go: () => void; alert?: boolean }[] = [
-    { one: 'overdue follow-up', many: 'overdue follow-ups', value: verified ? overdueFollowUps : null, go: goGrants, alert: true },
-    { one: 'overdue task', many: 'overdue tasks', value: overdueCount, go: goTasks, alert: true },
-    { one: 'waiting on your approval', many: 'waiting on your approval', value: approvals, go: () => go('/engineering/flown/requests') },
-    { one: 'open task', many: 'open tasks', value: taskCount, go: goTasks },
-    { one: 'deadline this week', many: 'deadlines this week', value: verified ? deadlinesThisWeek : null, go: () => setActiveTab('calendar') },
-    { one: 'upcoming event', many: 'upcoming events', value: upcoming.length, go: () => setActiveTab('calendar') },
-    { one: 'active ticket', many: 'active tickets', value: openSupport ?? null, go: () => go('/customers/support') },
-    { one: 'grant', many: 'grants', value: grantCount, go: goGrants },
+  const glance: { one: string; many: string; value: number | null; href: string; alert?: boolean }[] = [
+    { one: 'overdue follow-up', many: 'overdue follow-ups', value: overdueFollowUps, href: OVERDUE_GRANT_FOLLOW_UPS, alert: true },
+    { one: 'overdue task', many: 'overdue tasks', value: overdueCount, href: '/programs/tasks', alert: true },
+    { one: 'waiting on your approval', many: 'waiting on your approval', value: approvals, href: '/engineering/flown/requests' },
+    { one: 'open task', many: 'open tasks', value: taskCount, href: '/programs/tasks' },
+    { one: 'deadline this week', many: 'deadlines this week', value: verified ? deadlinesThisWeek : null, href: '/calendar' },
+    { one: 'upcoming event', many: 'upcoming events', value: upcoming.length, href: '/calendar' },
+    { one: 'active ticket', many: 'active tickets', value: openSupport, href: '/customers/support' },
+    { one: 'grant', many: 'grants', value: grantCount, href: GRANTS_PATH },
   ];
   const shownGlance = glance.filter((stat): stat is typeof stat & { value: number } => typeof stat.value === 'number' && stat.value > 0);
 
@@ -209,7 +211,7 @@ export const HomePage: React.FC = () => {
       )) : <EmptyState icon={Target} text="No tasks are assigned to you." action="Open tasks" onClick={goTasks} />;
       case 'events': return upcoming.length ? upcoming.slice(0, 4).map((event) => (
         <button key={event.id} type="button" onClick={() => setActiveTab('calendar')} className={row}>
-          <span className="w-10 shrink-0 rounded-md bg-brand-100 py-0.5 text-center text-[10px] font-bold uppercase leading-tight text-brand-700"><span className="block text-sm">{new Date(`${event.date}T12:00:00`).getDate()}</span>{new Date(`${event.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</span>
+          <span className="w-10 shrink-0 rounded-md bg-brand-100 py-0.5 text-center text-[11px] font-semibold leading-tight text-brand-700"><span className="block text-sm tabular-nums">{new Date(`${event.date}T12:00:00`).getDate()}</span>{new Date(`${event.date}T12:00:00`).toLocaleDateString(undefined, { month: 'short' })}</span>
           <span className="min-w-0 flex-1"><span className="block truncate text-sm text-slate-800">{event.title}</span><span className="block truncate text-xs text-slate-500"><Clock3 className="mr-1 inline h-3 w-3" />{formatTime(event.startTime)} · {event.location || 'Calendar meeting'}</span></span>
         </button>
       )) : <EmptyState compact icon={CalendarDays} text="No upcoming events." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
@@ -219,7 +221,7 @@ export const HomePage: React.FC = () => {
         const date = parseTaskDate(item.date) || new Date();
         return (
           <button key={item.id} type="button" onClick={() => (item.grantId ? go(`/company/grants/${item.grantId}`) : setActiveTab(item.tab))} className={row}>
-            <span className={`flex w-10 shrink-0 flex-col items-center rounded-md py-0.5 text-[9px] font-bold uppercase leading-tight ${late ? 'bg-rose-50 text-rose-600' : soon ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}`}><span className="text-sm leading-none">{date.getDate()}</span>{date.toLocaleDateString(undefined, { month: 'short' })}</span>
+            <span className={`flex w-10 shrink-0 flex-col items-center rounded-md py-0.5 text-[11px] font-semibold leading-tight ${late ? 'bg-rose-50 text-rose-600' : soon ? 'bg-amber-50 text-amber-600' : 'bg-slate-100 text-slate-500'}`}><span className="text-sm leading-none tabular-nums">{date.getDate()}</span>{date.toLocaleDateString(undefined, { month: 'short' })}</span>
             <span className="min-w-0 flex-1"><span className="block truncate text-sm text-slate-800">{item.title}</span><span className="block truncate text-xs text-slate-500">{item.kind}</span></span>
             {late && <span className="shrink-0 rounded bg-rose-50 px-1.5 py-px text-xs font-semibold text-rose-600">Overdue</span>}
           </button>
@@ -227,7 +229,7 @@ export const HomePage: React.FC = () => {
       }) : <EmptyState compact icon={Flag} text="No deadlines coming up." action="Open calendar" onClick={() => setActiveTab('calendar')} />;
       case 'activity': return activity.length ? activity.map((item) => (
         <button key={item.id} type="button" onClick={() => { if (item.path) go(item.path); }} className="flex w-full items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-left hover:bg-slate-50">
-          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[10px] font-bold text-slate-500">{userName(item.created_by).slice(0, 1)}</span>
+          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-500">{userName(item.created_by).slice(0, 1)}</span>
           <span className="min-w-0 flex-1 text-sm text-slate-600"><b className="font-semibold text-slate-800">{userName(item.created_by)}</b> {item.action.toLowerCase()} <span className="font-semibold text-slate-800">{item.name || `a ${item.entity_type}`}</span>{item.detail ? <span className="block truncate text-xs text-slate-500">{item.detail}</span> : null}</span>
           <span className="shrink-0 text-xs text-slate-500">{relative(item.created_at)}</span>
         </button>
@@ -272,7 +274,7 @@ export const HomePage: React.FC = () => {
             const home = path === '/home';
             const href = home ? '#needs-attention-title' : path;
             return (
-              <a key={path} href={href} className="flown-home-shortcut" data-home={home || undefined} aria-labelledby={`home-shortcut-${label}`} onClick={home ? undefined : (event) => followWorkspaceLink(event, path)}>
+              <a key={path} href={href} className="flown-home-shortcut" aria-labelledby={`home-shortcut-${label}`} onClick={home ? undefined : (event) => followWorkspaceLink(event, path)}>
                 <span className="flown-home-shortcut-icon"><Icon aria-hidden="true" strokeWidth={1.75} /></span>
                 <span id={`home-shortcut-${label}`} className="flown-home-shortcut-title">{label}</span>
                 <span className="flown-home-shortcut-copy">{description}</span>
@@ -290,45 +292,47 @@ export const HomePage: React.FC = () => {
             <p className="flown-home-status" data-state={statusIssue ? 'issue' : statusPending ? 'pending' : 'ready'}>
               {statusIssue ? 'Some data unavailable' : statusPending ? 'Checking workspace' : 'Workspace online'}
             </p>
-            <h2 id="operations-title">Flown Operations</h2>
+            <h2 id="operations-title"><a className="flown-home-operations-link" href={OPERATIONS_PATH} aria-describedby="home-operations-destination" onClick={(event) => followWorkspaceLink(event, OPERATIONS_PATH)}>Flown Operations</a></h2>
             <p>Wildfire detection and response.</p>
           </div>
           <div className="flown-home-motto">
             <p>Detect. Respond. Protect.</p>
             <a href="https://commons.wikimedia.org/wiki/File:Bradeen_Hill_Fire_smoke_plume_7-25-2026.jpg" target="_blank" rel="noreferrer">Photo: U.S. Forest Service</a>
           </div>
+          <ArrowRight className="flown-home-operations-arrow" aria-hidden="true" />
+          <span id="home-operations-destination" className="sr-only">Open station deployments</span>
         </section>
 
         <section aria-labelledby="needs-attention-title" className="flown-home-attention rounded-xl border border-slate-200 bg-white">
           <header className="flown-home-attention-head">
             <div className="min-w-0">
               <h2 id="needs-attention-title" tabIndex={-1}>Needs attention</h2>
-              <p>{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(urgent, attentionItems.length - urgent) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
+              <p>{loading ? 'Checking grants, tasks, requests and support…' : sourceErrors.length ? 'Some sources could not be checked, so this list may be incomplete.' : attentionItems.length ? attentionSummary(overdue, attentionItems.length - overdue - upcomingAttention, upcomingAttention) : 'Nothing is overdue, blocked or waiting on anyone.'}</p>
             </div>
-            <div aria-label="At a glance" role="group" className="flown-home-glance">
+            <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} aria-controls="home-widgets" className="flown-home-customize">{editing ? <CheckCircle2 aria-hidden="true" /> : <Settings2 aria-hidden="true" />}{editing ? 'Done' : 'Customize'}</button>
+            {(loading || shownGlance.length > 0 || ticketCountError) && <div aria-label="At a glance" role="group" className="flown-home-glance">
               {loading ? <Skeleton className="h-4 w-56" /> : shownGlance.map((stat) => (
-                <button key={stat.one} type="button" onClick={stat.go} className="flown-home-stat" data-alert={stat.alert || undefined}><b>{stat.value}</b> {stat.value === 1 ? stat.one : stat.many}</button>
+                <a key={stat.one} href={stat.href} onClick={(event) => followWorkspaceLink(event, stat.href)} className="flown-home-stat" data-alert={stat.alert || undefined}><b>{stat.value}</b> {stat.value === 1 ? stat.one : stat.many}</a>
               ))}
               {ticketCountError && <span className="text-xs text-slate-500">{ticketCountError}</span>}
-              <button type="button" onClick={() => setEditing((value) => !value)} aria-pressed={editing} className="flown-home-customize"><Settings2 aria-hidden="true" />{editing ? 'Done' : 'Customize'}</button>
-            </div>
+            </div>}
           </header>
           {loading ? <div className="space-y-2 px-5 pb-5">{[0, 1, 2].map((index) => <Skeleton key={index} className="h-12 w-full" />)}</div> : attentionItems.length ? (
             <>
-              <ul className="flown-home-attention-list">{shownAttention.map((item) => (
+              <ul id="home-attention-items" className="flown-home-attention-list">{shownAttention.map((item) => (
                 <li key={item.id}>
-                  <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="flown-home-attention-row">
-                    <span className={`flown-home-attention-tone rounded px-1.5 py-px text-xs font-semibold ${toneStyle[item.tone].className}`}>{toneStyle[item.tone].label}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-semibold text-slate-900">{item.title}</span>
-                      <span className="block truncate text-xs text-slate-500">{item.kind} · {item.happened}</span>
+                  <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="flown-home-attention-row" data-tone={item.tone}>
+                    <span className="flown-home-attention-tone">{toneLabel[item.tone]}</span>
+                    <span className="flown-home-attention-record">
+                      <span className="flown-home-attention-title">{item.title}</span>
+                      <span className="flown-home-attention-meta">{item.kind} · {item.happened}</span>
                     </span>
-                    <span className="min-w-0 text-sm text-slate-700"><span className="block truncate">{item.next}</span><span className="block truncate text-xs text-slate-500">Handling: <span className={item.owner === 'Nobody yet' ? 'font-semibold text-rose-700' : 'text-slate-700'}>{item.owner}</span></span></span>
-                    <span className="flown-home-attention-action">{item.action}<ArrowRight aria-hidden="true" className="h-3.5 w-3.5" /></span>
+                    <span className="flown-home-attention-next"><span>{item.next}</span><span className="flown-home-attention-meta">Handling: <span className={item.owner === 'Nobody yet' ? 'font-semibold text-amber-600' : undefined}>{item.owner}</span></span></span>
+                    <span className="flown-home-attention-action">{item.action}<ArrowRight aria-hidden="true" /></span>
                   </a>
                 </li>
               ))}</ul>
-              {attentionItems.length > ATTENTION_PREVIEW && <button type="button" onClick={() => setShowAllAttention((value) => !value)} className="mx-5 mb-3 min-h-11 text-sm font-semibold text-brand-700">{showAllAttention ? 'Show fewer' : `Show all ${attentionItems.length}`}</button>}
+              {attentionItems.length > ATTENTION_PREVIEW && <button type="button" onClick={() => setShowAllAttention((value) => !value)} aria-expanded={showAllAttention} aria-controls="home-attention-items" className="mx-5 min-h-11 text-sm font-semibold text-brand-700 hover:underline">{showAllAttention ? 'Show fewer' : `Show all ${attentionItems.length}`}</button>}
             </>
           ) : (
             <div className="flown-home-attention-clear">
@@ -351,7 +355,7 @@ export const HomePage: React.FC = () => {
           </div>
         )}
 
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div id="home-widgets" className="grid grid-cols-1 items-start gap-[var(--home-gap)] lg:grid-cols-2">
           {visible.map((id) => {
             const title = WIDGETS.find((item) => item[0] === id)?.[1];
             return (
