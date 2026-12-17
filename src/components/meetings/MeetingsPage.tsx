@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Copy, KeyRound, Link2, LoaderCircle, Play, Plus, Sparkles, Trash2, Video, X, Zap } from 'lucide-react';
+import { CalendarDays, Check, ChevronDown, Copy, History, KeyRound, Link2, LoaderCircle, NotebookPen, Play, Plus, Sparkles, Trash2, Video, X, Zap } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import {
@@ -13,11 +13,11 @@ import type { User } from '../../types';
 import './meetings.css';
 
 type Tab = 'meetings' | 'notes' | 'past';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'meetings', label: 'Meetings' },
-  { id: 'notes', label: 'Notes' },
-  { id: 'past', label: 'Past' },
-];
+const TABS = [
+  { id: 'meetings', label: 'Meetings', icon: CalendarDays },
+  { id: 'notes', label: 'Notes', icon: NotebookPen },
+  { id: 'past', label: 'Past', icon: History },
+] as const;
 
 type MeetingRow = {
   id: string; topic: string; starts_at: string; ends_at: string; duration_minutes: number; time_zone: string;
@@ -122,18 +122,27 @@ export const MeetingsPage: React.FC = () => {
   }, [notice]);
 
   const upcoming = useMemo(() => (meetings ?? [])
-    .filter((meeting) => !isFinished(meeting))
+    .filter((meeting) => !isFinished(meeting) && !(meeting.recurrence === 'none' && meeting.liveEndedAt))
     .map((meeting) => ({ meeting, next: nextOccurrence(meeting, now) ?? (isLive(meeting) ? { start: new Date(meeting.liveStartedAt as string), end: now } : null) }))
     .filter((item): item is { meeting: Meeting; next: { start: Date; end: Date } } => Boolean(item.next))
     .sort((a, b) => a.next.start.getTime() - b.next.start.getTime()), [meetings, now]);
   const upcomingIds = useMemo(() => new Set(upcoming.map((item) => item.meeting.id)), [upcoming]);
   const past = useMemo(() => (meetings ?? [])
     .filter((meeting) => !upcomingIds.has(meeting.id))
-    .sort((a, b) => new Date(b.liveEndedAt ?? b.endsAt).getTime() - new Date(a.liveEndedAt ?? a.endsAt).getTime()), [meetings, upcomingIds]);
+    .map((meeting) => {
+      if (meeting.instant || (meeting.recurrence === 'none' && meeting.liveEndedAt)) {
+        return { meeting, next: { start: new Date(meeting.liveStartedAt ?? meeting.startsAt), end: new Date(meeting.liveEndedAt ?? meeting.endsAt) } };
+      }
+      const starts = occurrenceStarts(new Date(meeting.startsAt), meeting.timeZone, meeting.recurrence, meeting.occurrences);
+      const start = starts[starts.length - 1];
+      return { meeting, next: { start, end: new Date(start.getTime() + meeting.durationMinutes * 60_000) } };
+    })
+    .sort((a, b) => b.next.end.getTime() - a.next.end.getTime()), [meetings, upcomingIds]);
 
   const userById = useMemo(() => new Map(users.map((user) => [user.id, user])), [users]);
 
   const removeMeeting = (id: string) => setMeetings((list) => (list ?? []).filter((item) => item.id !== id));
+  const listProps = { now, userById, currentUserId: currentUser.id, onRemoved: removeMeeting, onNotice: setNotice };
 
   const startNow = async () => {
     if (starting) return;
@@ -184,7 +193,10 @@ export const MeetingsPage: React.FC = () => {
     <main className="flown-meetings min-w-0 flex-1 overflow-y-auto">
       <div className="flown-meetings-frame">
         <header className="flown-meetings-head">
-          <h1>Meetings</h1>
+          <div>
+            <h1>Meetings</h1>
+            <p>Meet with your team or invite guests to join from their browser.</p>
+          </div>
           {!scheduling && actions}
         </header>
 
@@ -200,8 +212,7 @@ export const MeetingsPage: React.FC = () => {
               tabIndex={tab === item.id ? 0 : -1}
               onClick={() => openTab(item.id)}
             >
-              {item.label}
-              {item.id === 'meetings' && upcoming.length > 0 && <span className="flown-meetings-count">{upcoming.length}</span>}
+              <item.icon size={16} aria-hidden="true" /> {item.label}
             </button>
           ))}
         </div>
@@ -224,22 +235,25 @@ export const MeetingsPage: React.FC = () => {
                   setNotice('Meeting scheduled and added to the calendar.');
                 }}
               />
-            ) : upcoming.length === 0 ? (
-              <div className="flown-meetings-welcome">
-                <span className="flown-meetings-icon"><Video aria-hidden="true" strokeWidth={1.75} /></span>
-                <h2>Welcome to Flown meetings</h2>
-                <p>Start a meeting now or schedule one. Every meeting gets a link you can send to teammates, customers and partners, and guests join from their browser with nothing to install.</p>
-                {actions}
-              </div>
             ) : (
-              <MeetingList
-                items={upcoming}
-                now={now}
-                userById={userById}
-                currentUserId={currentUser.id}
-                onRemoved={removeMeeting}
-                onNotice={setNotice}
-              />
+              <div className="flown-meetings-agenda">
+                <section aria-labelledby="meetings-upcoming-title">
+                  <div className="flown-meetings-section-head"><h2 id="meetings-upcoming-title">Upcoming meetings</h2></div>
+                  {upcoming.length ? <MeetingList items={upcoming} {...listProps} />
+                    : !loadError && <p className="flown-meetings-empty"><CalendarDays aria-hidden="true" /> <span><strong>Nothing on the calendar</strong>Schedule a meeting to pick a time and invite people, or start one now and share its link.</span></p>}
+                </section>
+                <section aria-labelledby="meetings-recent-title">
+                  <div className="flown-meetings-section-head">
+                    <h2 id="meetings-recent-title">Recent meetings</h2>
+                    {past.length > 3 && <button type="button" className="flown-text-button" onClick={() => {
+                      openTab('past');
+                      document.getElementById('meetings-tab-past')?.focus();
+                    }}>View all past meetings</button>}
+                  </div>
+                  {past.length ? <MeetingList items={past.slice(0, 3)} {...listProps} past />
+                    : !loadError && <p className="flown-meetings-empty"><History aria-hidden="true" /> <span>Attendance, notes and available recordings appear here after meetings.</span></p>}
+                </section>
+              </div>
             )
           ) : tab === 'notes' ? (
             <NotesList meetings={meetings} />
@@ -250,23 +264,7 @@ export const MeetingsPage: React.FC = () => {
               <p>Meetings move here once they have ended, with who attended and any recordings.</p>
             </div>
           ) : (
-            <MeetingList
-              items={past.map((meeting) => {
-                if (meeting.instant) {
-                  const start = new Date(meeting.liveStartedAt ?? meeting.startsAt);
-                  return { meeting, next: { start, end: new Date(meeting.liveEndedAt ?? meeting.endsAt) } };
-                }
-                const starts = occurrenceStarts(new Date(meeting.startsAt), meeting.timeZone, meeting.recurrence, meeting.occurrences);
-                const start = starts[starts.length - 1];
-                return { meeting, next: { start, end: new Date(start.getTime() + meeting.durationMinutes * 60_000) } };
-              })}
-              now={now}
-              userById={userById}
-              currentUserId={currentUser.id}
-              onRemoved={removeMeeting}
-              onNotice={setNotice}
-              past
-            />
+            <MeetingList key="past" items={past} {...listProps} past />
           )}
         </section>
       </div>
@@ -320,12 +318,15 @@ const MeetingList: React.FC<{
     <div className="flown-meetings-days">
       {groups.map((group) => (
         <section key={group.label} aria-label={group.label}>
-          <h2 className="flown-meetings-day">{group.label}</h2>
+          <p className="flown-meetings-day">{group.label}</p>
           <ul className="flown-meetings-list">
             {group.items.map(({ meeting, next }) => {
               const live = !past && isLive(meeting);
               const soon = !past && next.start.getTime() - now.getTime() < 15 * 60_000;
-              const people = [meeting.hostId, ...meeting.inviteeIds].map((id) => userById.get(id)).filter((user): user is User => Boolean(user));
+              const ids = [...new Set([meeting.hostId, ...meeting.inviteeIds])];
+              const people = ids.map((id) => userById.get(id)).filter((user): user is User => Boolean(user));
+              const plannedCount = ids.length + meeting.inviteeEmails.length;
+              const peopleLabel = `${plannedCount} ${plannedCount === 1 ? 'person' : 'people'} including the host`;
               const host = meeting.hostId === currentUserId;
               const details = [
                 meeting.instant && 'Instant',
@@ -358,9 +359,11 @@ const MeetingList: React.FC<{
                         </ul>
                       )}
                     </div>
-                    <div className="flown-meeting-people" aria-label={`${people.length} people`}>
-                      {people.slice(0, 4).map((user) => <img key={user.id} src={user.avatar} alt="" title={user.name} />)}
-                      {people.length > 4 && <span>+{people.length - 4}</span>}
+                    <div className="flown-meeting-people" title={[...people.map((user) => user.name), peopleLabel].join(', ')}>
+                      <div aria-hidden="true">{people.slice(0, 3).map((user) => user.avatar
+                        ? <img key={user.id} src={user.avatar} alt="" />
+                        : <span key={user.id}>{user.name.trim().slice(0, 1).toUpperCase()}</span>)}</div>
+                      <small aria-label={peopleLabel}>{plannedCount} on invite</small>
                     </div>
                     <div className="flown-meeting-actions">
                       {!past && (

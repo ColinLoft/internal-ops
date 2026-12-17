@@ -54,6 +54,7 @@ last time. "Send today’s reminders now" proves delivery on demand.
 - Every meeting has a `join_code`. Anyone with `https://ops.flown.org/join/<code>` can open the join page without an account. Guests enter a name, then wait until the host admits them (unless the waiting room is turned off). Up to 25 people per room.
 - Attendance is in `meeting_participants`, notes in `meeting_notes`, recordings in `meeting_recordings` and the private `meeting-recordings` storage bucket.
 - Recording is off until you set the Edge Function secrets `RECORDING_S3_ACCESS_KEY` and `RECORDING_S3_SECRET_KEY` (Supabase Storage S3 access keys). `RECORDING_S3_REGION` and `RECORDING_S3_ENDPOINT` are optional.
+- Before joining, open **Advanced device settings** to test speaker output or choose a camera background. Output selection requires browser support; the speaker test uses system output by default. Camera effects run locally through the LiveKit background processor and require a compatible browser. The room's connection indicator reflects LiveKit's local connection rating, not a guarantee of other attendees' connections. Live captions are not configured.
 
 ## Deploying
 

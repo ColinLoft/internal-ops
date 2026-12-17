@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ConnectionState, DisconnectReason, LocalAudioTrack, LocalVideoTrack, Participant, Room, RoomEvent, Track,
+  ConnectionQuality, ConnectionState, DisconnectReason, LocalAudioTrack, LocalVideoTrack, Participant, Room, RoomEvent, Track,
   type RemoteParticipant,
 } from 'livekit-client';
 import {
   Check, Circle, Copy, Ellipsis, Grid2x2, Hand, Lock, LockOpen, MessageSquare, Mic, MicOff, Monitor, MonitorOff,
-  LoaderCircle, NotebookPen, PhoneOff, Pin, PinOff, Settings, Smile, Sparkles, UserMinus, Users, Video, VideoOff, X, LayoutPanelLeft,
+  LoaderCircle, NotebookPen, PhoneOff, Pin, PinOff, Settings, Signal, Smile, Sparkles, UserMinus, Users, Video, VideoOff, X, LayoutPanelLeft,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import {
   REACTIONS, callMeetingRoom, decodeRoomMessage, encodeRoomMessage, formatElapsed, gridColumns, initials,
   leaveOnUnload, meetingJoinUrl, type PublicMeeting,
 } from '../../lib/meetingRoom';
-import { setBlur } from './meetingDevices';
+import { setMeetingBackground, supportsSpeakerSelection, type MeetingBackground } from './meetingDevices';
 
 export type DoneReason = 'left' | 'ended' | 'removed' | 'lost';
 
@@ -27,7 +27,9 @@ interface Props {
   tracks: { audio: LocalAudioTrack | null; video: LocalVideoTrack | null };
   micOn: boolean;
   camOn: boolean;
-  blur: boolean;
+  background: MeetingBackground;
+  microphoneId?: string;
+  cameraId?: string;
   speakerId?: string;
   onDone: (reason: DoneReason) => void;
 }
@@ -51,6 +53,14 @@ interface ChatLine { id: string; identity: string; name: string; text: string; a
 interface Floating { key: number; identity: string; name: string; emoji: string }
 interface Waiting { id: string; display_name: string; email: string | null; role: string; requested_at: string }
 type Panel = 'people' | 'chat' | 'notes' | null;
+
+const QUALITY_LABELS: Record<ConnectionQuality, string> = {
+  [ConnectionQuality.Excellent]: 'Excellent',
+  [ConnectionQuality.Good]: 'Good',
+  [ConnectionQuality.Poor]: 'Poor',
+  [ConnectionQuality.Lost]: 'Lost',
+  [ConnectionQuality.Unknown]: 'Checking',
+};
 
 const metadataOf = (participant: Participant) => {
   try {
@@ -102,8 +112,10 @@ const AudioOut: React.FC<{ track: Track; speakerId?: string }> = ({ track, speak
     return () => { track.detach(element); };
   }, [track]);
   useEffect(() => {
-    const element = ref.current as (HTMLAudioElement & { setSinkId?: (id: string) => Promise<void> }) | null;
-    if (speakerId && element?.setSinkId) void element.setSinkId(speakerId).catch(() => undefined);
+    const element = ref.current;
+    if (speakerId !== undefined && element && 'setSinkId' in element) {
+      void element.setSinkId(speakerId).catch((error: unknown) => console.warn('Could not route meeting audio to the selected speaker.', error));
+    }
   }, [speakerId]);
   return <audio ref={ref} autoPlay />;
 };
@@ -115,21 +127,24 @@ const Avatar: React.FC<{ name: string; src?: string; size?: 'sm' | 'lg' }> = ({ 
 
 export const MeetingRoom: React.FC<Props> = ({
   meeting, isHost, canSeeNotes, selfUserId, connection, participantId, secret, tracks, micOn: initialMic, camOn: initialCam,
-  blur: initialBlur, speakerId: initialSpeaker, onDone,
+  background: initialBackground, microphoneId, cameraId, speakerId: initialSpeaker, onDone,
 }) => {
   // A fresh Room per connection: a disconnected Room cannot be connected again.
   const [room, setRoom] = useState(() => new Room({ adaptiveStream: true, dynacast: true }));
   const [state, setState] = useState<ConnectionState>(ConnectionState.Connecting);
+  const [quality, setQuality] = useState(ConnectionQuality.Unknown);
   const [tiles, setTiles] = useState<Tile[]>([]);
   const [remoteAudio, setRemoteAudio] = useState<Track[]>([]);
   const [micOn, setMicOn] = useState(initialMic);
   const [camOn, setCamOn] = useState(initialCam);
-  const [blurOn, setBlurOn] = useState(initialBlur);
+  const [background, setBackground] = useState(initialBackground);
+  const [changingBackground, setChangingBackground] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const [layout, setLayout] = useState<'speaker' | 'grid'>('speaker');
+  const [layout, setLayout] = useState<'auto' | 'speaker' | 'grid'>('auto');
   const [pinned, setPinned] = useState<string | null>(null);
   const [lastSpeaker, setLastSpeaker] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>(null);
+  const [visitedPanels, setVisitedPanels] = useState<ReadonlySet<NonNullable<Panel>>>(() => new Set());
   const [chat, setChat] = useState<ChatLine[]>([]);
   const [unread, setUnread] = useState(0);
   const [floating, setFloating] = useState<Floating[]>([]);
@@ -144,8 +159,7 @@ export const MeetingRoom: React.FC<Props> = ({
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const [speakerId, setSpeakerId] = useState(initialSpeaker);
-  const panelPanelRef = useRef<HTMLElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLElement>(null);
   const [stageSize, setStageSize] = useState({ width: 1200, height: 700 });
   const doneRef = useRef(false);
   const accessToken = useRef<string | undefined>(undefined);
@@ -171,6 +185,9 @@ export const MeetingRoom: React.FC<Props> = ({
     const local = tileOf(target.localParticipant, true);
     const remotes = Array.from(target.remoteParticipants.values(), (participant: RemoteParticipant) => tileOf(participant, false));
     setTiles([local, ...remotes]);
+    setMicOn(!local.micMuted);
+    setCamOn(target.localParticipant.isCameraEnabled);
+    setQuality(target.localParticipant.connectionQuality);
     setRemoteAudio(Array.from(target.remoteParticipants.values()).flatMap((participant) => participant.getTrackPublications()
       .filter((publication) => publication.kind === Track.Kind.Audio && publication.track)
       .map((publication) => publication.track as Track)));
@@ -192,6 +209,9 @@ export const MeetingRoom: React.FC<Props> = ({
     ] as const;
     events.forEach((event) => liveRoom.on(event, update));
     liveRoom.on(RoomEvent.ConnectionStateChanged, setState);
+    liveRoom.on(RoomEvent.ConnectionQualityChanged, (value, participant) => {
+      if (participant === liveRoom.localParticipant) setQuality(value);
+    });
     liveRoom.on(RoomEvent.AudioPlaybackStatusChanged, () => setAudioBlocked(!liveRoom.canPlaybackAudio));
     liveRoom.on(RoomEvent.RecordingStatusChanged, setRecording);
     liveRoom.on(RoomEvent.ParticipantConnected, (participant) => {
@@ -224,8 +244,8 @@ export const MeetingRoom: React.FC<Props> = ({
         await liveRoom.connect(connection.serverUrl, connection.token, { autoSubscribe: true });
         if (cancelled) return;
         if (tracks.audio) {
-          await liveRoom.localParticipant.publishTrack(tracks.audio, { source: Track.Source.Microphone });
           if (!initialMic) await tracks.audio.mute();
+          await liveRoom.localParticipant.publishTrack(tracks.audio, { source: Track.Source.Microphone });
         }
         if (tracks.video) {
           await liveRoom.localParticipant.publishTrack(tracks.video, { source: Track.Source.Camera, simulcast: true });
@@ -298,21 +318,29 @@ export const MeetingRoom: React.FC<Props> = ({
   };
 
   const toggleMic = useCallback(async () => {
-    const next = !micOn;
+    if (room.state !== ConnectionState.Connected) return;
+    const next = !room.localParticipant.isMicrophoneEnabled;
     setMicOn(next);
-    try { await room.localParticipant.setMicrophoneEnabled(next, { echoCancellation: true, noiseSuppression: true, autoGainControl: true }); }
+    const deviceId = room.getActiveDevice('audioinput') || microphoneId;
+    try { await room.localParticipant.setMicrophoneEnabled(next, { deviceId, echoCancellation: true, noiseSuppression: true, autoGainControl: true }); }
     catch { setMicOn(!next); toast('Your microphone could not be turned on. Check the browser permission.'); }
-  }, [micOn, room, toast]);
+  }, [microphoneId, room, toast]);
 
   const toggleCam = useCallback(async () => {
-    const next = !camOn;
+    if (room.state !== ConnectionState.Connected || changingBackground) return;
+    const next = !room.localParticipant.isCameraEnabled;
     setCamOn(next);
     try {
-      await room.localParticipant.setCameraEnabled(next);
+      await room.localParticipant.setCameraEnabled(next, { deviceId: room.getActiveDevice('videoinput') || cameraId });
       const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-      if (next && blurOn && track instanceof LocalVideoTrack && !track.getProcessor()) await setBlur(track, true);
+      if (next && background !== 'none' && track instanceof LocalVideoTrack && !track.getProcessor()) {
+        if (!(await setMeetingBackground(track, background))) {
+          setBackground('none');
+          toast('Could not apply the camera effect.');
+        }
+      }
     } catch { setCamOn(!next); toast('Your camera could not be turned on. Check the browser permission.'); }
-  }, [camOn, blurOn, room, toast]);
+  }, [background, cameraId, changingBackground, room, toast]);
 
   const toggleShare = async () => {
     try {
@@ -323,14 +351,14 @@ export const MeetingRoom: React.FC<Props> = ({
     }
   };
 
-  const toggleBlur = async () => {
+  const changeBackground = async (next: MeetingBackground) => {
     const track = room.localParticipant.getTrackPublication(Track.Source.Camera)?.track;
-    const next = !blurOn;
-    setBlurOn(next);
-    if (track instanceof LocalVideoTrack) {
-      const ok = await setBlur(track, next);
-      if (!ok) { setBlurOn(false); toast('Background blur is not supported in this browser.'); }
-    }
+    if (changingBackground) return;
+    if (!(track instanceof LocalVideoTrack)) { setBackground(next); return; }
+    setChangingBackground(true);
+    if (await setMeetingBackground(track, next)) setBackground(next);
+    else toast('Could not apply that background. Camera effects may not be supported in this browser.');
+    setChangingBackground(false);
   };
 
   const toggleHand = async () => {
@@ -419,6 +447,7 @@ export const MeetingRoom: React.FC<Props> = ({
   };
 
   const openPanel = (next: Panel) => {
+    if (next) setVisitedPanels((current) => current.has(next) ? current : new Set([...current, next]));
     setPanel((current) => current === next ? null : next);
     if (next === 'chat') setUnread(0);
   };
@@ -464,20 +493,23 @@ export const MeetingRoom: React.FC<Props> = ({
   const columns = gridColumns(gridTiles.length, stageSize.width, stageSize.height);
   const raised = tiles.filter((tile) => tile.hand).sort((a, b) => a.hand - b.hand);
   const peopleCount = tiles.length;
+  const visibleLayout = layout === 'auto' ? (screenTile || pinned ? 'speaker' : 'grid') : layout;
   const canShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
   const connecting = state === ConnectionState.Connecting || state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
+  const connected = state === ConnectionState.Connected;
 
-  const tileView = (tile: Tile, screen: boolean, size: 'focus' | 'strip' | 'grid') => (
+  const tileView = (tile: Tile, screen: boolean, size: 'focus' | 'strip' | 'grid', gridStart?: number) => (
     <div
       key={`${tile.identity}-${screen ? 'screen' : 'cam'}-${size}`}
       className="flown-tile"
       data-size={size}
       data-speaking={!screen && tile.speaking && !tile.micMuted ? '' : undefined}
       data-screen={screen || undefined}
+      style={gridStart ? { gridColumn: `${gridStart} / span 2` } : undefined}
     >
       {screen && tile.screen ? <VideoView track={tile.screen} contain />
         : tile.camera ? <VideoView track={tile.camera} mirror={tile.isLocal} />
-          : <div className="flown-tile-empty"><Avatar name={tile.name} src={tile.avatar} size={size === 'strip' ? 'sm' : 'lg'} /></div>}
+          : <div className="flown-tile-empty"><Avatar name={tile.name} src={tile.avatar} size={size === 'strip' ? 'sm' : 'lg'} />{size !== 'strip' && <span>Camera off</span>}</div>}
       <div className="flown-tile-label">
         {!screen && tile.micMuted && <MicOff aria-label="Muted" />}
         <span>{screen ? `${tile.isLocal ? 'You are' : `${tile.name} is`} presenting` : tile.isLocal ? `${tile.name} (you)` : tile.name}</span>
@@ -488,7 +520,10 @@ export const MeetingRoom: React.FC<Props> = ({
         <span key={item.key} className="flown-tile-reaction" aria-hidden="true">{item.emoji}</span>
       ))}
       <div className="flown-tile-actions">
-        <button type="button" onClick={() => setPinned(pinned === tile.identity ? null : tile.identity)} aria-label={pinned === tile.identity ? `Unpin ${tile.name}` : `Pin ${tile.name}`} title={pinned === tile.identity ? 'Unpin' : 'Pin'}>
+        <button type="button" onClick={() => {
+          setPinned(pinned === tile.identity ? null : tile.identity);
+          if (pinned !== tile.identity) setLayout('speaker');
+        }} aria-label={pinned === tile.identity ? `Unpin ${tile.name}` : `Pin ${tile.name}`} title={pinned === tile.identity ? 'Unpin' : 'Pin'}>
           {pinned === tile.identity ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}
         </button>
         {isHost && !tile.isLocal && !screen && (
@@ -515,21 +550,23 @@ export const MeetingRoom: React.FC<Props> = ({
           </p>
         </div>
         <div className="flown-room-bar-actions">
-          <button type="button" className="flown-room-ghost" onClick={() => void copyLink()}><Copy aria-hidden="true" /> <span>Copy invite link</span></button>
+          {connected && <span className="flown-room-quality" data-quality={quality} title={`Connection: ${QUALITY_LABELS[quality]}`}><Signal aria-hidden="true" /> <span>{QUALITY_LABELS[quality]}</span></span>}
+          {peopleCount > 0 && <span className="flown-room-count" aria-label={`${peopleCount} participants`} title={`${peopleCount} participants`}><Users aria-hidden="true" /> {peopleCount}</span>}
+          <button type="button" className="flown-room-ghost" aria-label="Copy invite link" onClick={() => void copyLink()}><Copy aria-hidden="true" /> <span>Copy invite link</span></button>
           <button
             type="button"
             className="flown-room-icon"
-            onClick={() => setLayout(layout === 'speaker' ? 'grid' : 'speaker')}
-            aria-label={layout === 'speaker' ? 'Switch to grid view' : 'Switch to speaker view'}
-            title={layout === 'speaker' ? 'Grid view' : 'Speaker view'}
+            onClick={() => setLayout(visibleLayout === 'speaker' ? (screenTile || pinned ? 'grid' : 'auto') : 'speaker')}
+            aria-label={visibleLayout === 'speaker' ? 'Switch to grid view' : 'Switch to speaker view'}
+            title={visibleLayout === 'speaker' ? 'Grid view' : 'Speaker view'}
           >
-            {layout === 'speaker' ? <Grid2x2 aria-hidden="true" /> : <LayoutPanelLeft aria-hidden="true" />}
+            {visibleLayout === 'speaker' ? <Grid2x2 aria-hidden="true" /> : <LayoutPanelLeft aria-hidden="true" />}
           </button>
         </div>
       </header>
 
       <div className="flown-room-body">
-        <section className="flown-room-stage" ref={stageRef} data-layout={layout} aria-label="Participants">
+        <section className="flown-room-stage" ref={stageRef} data-layout={visibleLayout} aria-label="Meeting video">
           {audioBlocked && (
             <button type="button" className="flown-room-audio" onClick={() => void room.startAudio().then(() => setAudioBlocked(false))}>
               Click to turn on meeting sound
@@ -537,9 +574,13 @@ export const MeetingRoom: React.FC<Props> = ({
           )}
           {tiles.length === 0 ? (
             <div className="flown-room-connecting" role="status"><LoaderCircle className="flown-spin" aria-hidden="true" /> Connecting to the meeting…</div>
-          ) : layout === 'grid' || !focus ? (
-            <div className="flown-room-grid" style={{ '--cols': columns } as React.CSSProperties}>
-              {gridTiles.map(({ tile, screen }) => tileView(tile, screen, 'grid'))}
+          ) : visibleLayout === 'grid' || !focus ? (
+            <div className="flown-room-grid" style={{ '--cols': columns * 2 } as React.CSSProperties}>
+              {gridTiles.map(({ tile, screen }, index) => {
+                const remainder = gridTiles.length % columns;
+                const gridStart = remainder && index === gridTiles.length - remainder ? columns - remainder + 1 : undefined;
+                return tileView(tile, screen, 'grid', gridStart);
+              })}
             </div>
           ) : (
             <div className="flown-room-speaker" data-alone={strip.length === 0 || undefined}>
@@ -547,10 +588,9 @@ export const MeetingRoom: React.FC<Props> = ({
               {strip.length > 0 && <div className="flown-room-strip">{strip.map((tile) => tileView(tile, false, 'strip'))}</div>}
             </div>
           )}
-          {peopleCount === 1 && !connecting && (
+          {peopleCount === 1 && !connecting && raised.length === 0 && (
             <div className="flown-room-alone">
-              <p>{isHost ? 'You are the only one here. Share the link to invite people.' : 'You are the only one here. The others will appear when they join.'}</p>
-              <button type="button" className="flown-room-ghost" onClick={() => void copyLink()}><Copy aria-hidden="true" /> Copy invite link</button>
+              <p>{isHost ? 'You’re the first one here. Share the invite link to bring others in.' : 'You’re the first one here. Others will appear as they join.'}</p>
             </div>
           )}
           {raised.length > 0 && (
@@ -560,12 +600,17 @@ export const MeetingRoom: React.FC<Props> = ({
           )}
         </section>
 
-        {panel && (
-          <aside className="flown-room-panel" ref={panelPanelRef} aria-label={panel === 'people' ? 'People' : panel === 'chat' ? 'Chat' : 'Notes'}>
+        {(panel || visitedPanels.size > 0) && (
+          <aside className="flown-room-panel" aria-label="Meeting tools" hidden={!panel}>
             <div className="flown-room-panel-head">
-              <h2>{panel === 'people' ? `People (${peopleCount})` : panel === 'chat' ? 'Meeting chat' : 'Meeting notes'}</h2>
+              <h2>Meeting tools</h2>
               <button type="button" className="flown-room-icon" onClick={() => setPanel(null)} aria-label="Close panel"><X aria-hidden="true" /></button>
             </div>
+            <nav className="flown-room-panel-nav" aria-label="Meeting tools views">
+              <button type="button" aria-pressed={panel === 'people'} onClick={() => { if (panel !== 'people') openPanel('people'); }}>Participants</button>
+              {meeting.chatEnabled && <button type="button" aria-pressed={panel === 'chat'} onClick={() => { if (panel !== 'chat') openPanel('chat'); }}>Chat{unread > 0 ? ` (${unread})` : ''}</button>}
+              {canSeeNotes && <button type="button" aria-pressed={panel === 'notes'} onClick={() => { if (panel !== 'notes') openPanel('notes'); }}>Notes</button>}
+            </nav>
             {panel === 'people' && (
               <PeoplePanel
                 tiles={tiles}
@@ -582,8 +627,8 @@ export const MeetingRoom: React.FC<Props> = ({
                 onCopy={() => void copyLink()}
               />
             )}
-            {panel === 'chat' && <ChatPanel lines={chat} onSend={(text) => void sendChat(text)} />}
-            {panel === 'notes' && <NotesPanel meetingId={meeting.id} userId={selfUserId} />}
+            {visitedPanels.has('chat') && <div className="flown-room-panel-view" hidden={panel !== 'chat'}><ChatPanel lines={chat} onSend={(text) => void sendChat(text)} /></div>}
+            {visitedPanels.has('notes') && <div className="flown-room-panel-view" hidden={panel !== 'notes'}><NotesPanel meetingId={meeting.id} userId={selfUserId} /></div>}
           </aside>
         )}
       </div>
@@ -593,11 +638,11 @@ export const MeetingRoom: React.FC<Props> = ({
           <span className="flown-room-code">{meeting.joinCode}</span>
         </div>
         <div className="flown-room-controls-main">
-          <button type="button" className="flown-control" data-off={!micOn || undefined} onClick={() => void toggleMic()} aria-pressed={!micOn} aria-label={micOn ? 'Mute' : 'Unmute'} title={`${micOn ? 'Mute' : 'Unmute'} (Ctrl+D)`}>
-            {micOn ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}<span>{micOn ? 'Mute' : 'Unmute'}</span>
+          <button type="button" className="flown-control" data-off={!micOn || undefined} onClick={() => void toggleMic()} aria-pressed={!micOn} aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} title={`${micOn ? 'Mute' : 'Unmute'} (Ctrl+D)`} disabled={!connected}>
+            {micOn ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}<span>{micOn ? 'Mic on' : 'Mic off'}</span>
           </button>
-          <button type="button" className="flown-control" data-off={!camOn || undefined} onClick={() => void toggleCam()} aria-pressed={!camOn} aria-label={camOn ? 'Stop video' : 'Start video'} title={`${camOn ? 'Stop' : 'Start'} video (Ctrl+E)`}>
-            {camOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}<span>{camOn ? 'Stop video' : 'Start video'}</span>
+          <button type="button" className="flown-control" data-off={!camOn || undefined} onClick={() => void toggleCam()} aria-pressed={!camOn} aria-label={camOn ? 'Stop video' : 'Start video'} title={`${camOn ? 'Stop' : 'Start'} video (Ctrl+E)`} disabled={!connected || changingBackground}>
+            {camOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}<span>{camOn ? 'Video on' : 'Video off'}</span>
           </button>
           {canShare && (
             <button type="button" className="flown-control" data-on={sharing || undefined} onClick={() => void toggleShare()} aria-pressed={sharing} title={sharing ? 'Stop sharing' : 'Share screen'}>
@@ -623,7 +668,7 @@ export const MeetingRoom: React.FC<Props> = ({
               <MessageSquare aria-hidden="true" /><span>Chat</span>{unread > 0 && <b className="flown-control-badge">{unread > 9 ? '9+' : unread}</b>}
             </button>
           )}
-          <button type="button" className="flown-control" data-on={panel === 'people' || undefined} onClick={() => openPanel('people')} aria-pressed={panel === 'people'} title="People">
+          <button type="button" className="flown-control" data-on={panel === 'people' || undefined} onClick={() => openPanel('people')} aria-pressed={panel === 'people'} aria-label="Participants" title="Participants">
             <Users aria-hidden="true" /><span>People</span>{isHost && waiting.length > 0 && <b className="flown-control-badge">{waiting.length}</b>}
           </button>
           {canSeeNotes && (
@@ -643,8 +688,8 @@ export const MeetingRoom: React.FC<Props> = ({
                 <button type="button" role="menuitemcheckbox" aria-checked={handRaised} className="is-phone-only" onClick={() => { setMenu(null); void toggleHand(); }}>
                   <Hand aria-hidden="true" /> {handRaised ? 'Lower hand' : 'Raise hand'}
                 </button>
-                <button type="button" role="menuitemcheckbox" aria-checked={blurOn} onClick={() => { setMenu(null); void toggleBlur(); }}>
-                  <Sparkles aria-hidden="true" /> Blur my background {blurOn && <Check className="flown-menu-check" aria-hidden="true" />}
+                <button type="button" role="menuitemcheckbox" aria-checked={background === 'blur'} disabled={changingBackground} onClick={() => { setMenu(null); void changeBackground(background === 'blur' ? 'none' : 'blur'); }}>
+                  <Sparkles aria-hidden="true" /> Blur my background {background === 'blur' && <Check className="flown-menu-check" aria-hidden="true" />}
                 </button>
                 {isHost && (
                   <button type="button" role="menuitem" onClick={() => void toggleRecording()}>
@@ -664,7 +709,7 @@ export const MeetingRoom: React.FC<Props> = ({
           </div>
         </div>
         <div className="flown-room-controls-side is-end" data-room-menu>
-          <button type="button" className="flown-leave" onClick={() => (isHost ? setMenu(menu === 'leave' ? null : 'leave') : void leave())} aria-expanded={isHost ? menu === 'leave' : undefined}>
+          <button type="button" className="flown-leave" aria-label={isHost ? 'End meeting options' : 'Leave meeting'} onClick={() => (isHost ? setMenu(menu === 'leave' ? null : 'leave') : void leave())} aria-expanded={isHost ? menu === 'leave' : undefined}>
             <PhoneOff aria-hidden="true" /> <span>{isHost ? 'End' : 'Leave'}</span>
           </button>
           {menu === 'leave' && (
@@ -692,6 +737,9 @@ export const MeetingRoom: React.FC<Props> = ({
           room={room}
           speakerId={speakerId}
           onSpeaker={setSpeakerId}
+          background={background}
+          changingBackground={changingBackground}
+          onBackground={(next) => void changeBackground(next)}
           onClose={() => setSettingsOpen(false)}
         />
       )}
@@ -848,18 +896,32 @@ const NotesPanel: React.FC<{ meetingId: string; userId: string | null }> = ({ me
   );
 };
 
-const DeviceSettings: React.FC<{ room: Room; speakerId?: string; onSpeaker: (id: string) => void; onClose: () => void }> = ({ room, speakerId, onSpeaker, onClose }) => {
+const DeviceSettings: React.FC<{
+  room: Room;
+  speakerId?: string;
+  onSpeaker: (id: string) => void;
+  background: MeetingBackground;
+  changingBackground: boolean;
+  onBackground: (effect: MeetingBackground) => void;
+  onClose: () => void;
+}> = ({ room, speakerId, onSpeaker, background, changingBackground, onBackground, onClose }) => {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [deviceError, setDeviceError] = useState('');
   const [active, setActive] = useState({ audioinput: room.getActiveDevice('audioinput') ?? '', videoinput: room.getActiveDevice('videoinput') ?? '' });
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => undefined);
+    void navigator.mediaDevices?.enumerateDevices().then(setDevices).catch(() => setDeviceError('Could not list your audio and video devices.'));
     const dialog = dialogRef.current;
     if (dialog && typeof dialog.showModal === 'function' && !dialog.open) dialog.showModal();
   }, []);
   const choose = async (kind: 'audioinput' | 'videoinput', id: string) => {
-    setActive((current) => ({ ...current, [kind]: id }));
-    await room.switchActiveDevice(kind, id).catch(() => undefined);
+    setDeviceError('');
+    try {
+      if (!(await room.switchActiveDevice(kind, id || 'default'))) throw new Error('Device unavailable');
+      setActive((current) => ({ ...current, [kind]: id }));
+    } catch {
+      setDeviceError('Could not switch devices. Check the connection and permissions.');
+    }
   };
   const list = (kind: MediaDeviceKind) => devices.filter((device) => device.kind === kind && device.deviceId);
   return (
@@ -871,21 +933,30 @@ const DeviceSettings: React.FC<{ room: Room; speakerId?: string; onSpeaker: (id:
       <div className="flown-room-dialog-body">
         <label>Microphone
           <select value={active.audioinput} onChange={(event) => void choose('audioinput', event.target.value)}>
+            <option value="">System default</option>
             {list('audioinput').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>)}
           </select>
         </label>
         <label>Camera
           <select value={active.videoinput} onChange={(event) => void choose('videoinput', event.target.value)}>
+            <option value="">System default</option>
             {list('videoinput').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>)}
           </select>
         </label>
-        {list('audiooutput').length > 0 && (
+        {supportsSpeakerSelection() && list('audiooutput').length > 0 && (
           <label>Speaker
             <select value={speakerId ?? ''} onChange={(event) => onSpeaker(event.target.value)}>
-              {list('audiooutput').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Speaker ${index + 1}`}</option>)}
+              <option value="">System default</option>
+              {list('audiooutput').filter((device) => device.deviceId !== 'default').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Speaker ${index + 1}`}</option>)}
             </select>
           </label>
         )}
+        <label>Camera background
+          <select value={background} disabled={changingBackground} onChange={(event) => onBackground(event.target.value as MeetingBackground)}>
+            <option value="none">None</option><option value="blur">Blur</option><option value="mountains">Flown mountains</option>
+          </select>
+        </label>
+        {deviceError && <p className="flown-prejoin-error" role="status">{deviceError}</p>}
       </div>
     </dialog>
   );

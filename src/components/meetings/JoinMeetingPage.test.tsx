@@ -21,7 +21,8 @@ vi.mock('../../lib/supabase', () => ({
 vi.mock('./meetingDevices', () => ({
   openMicrophone: () => Promise.resolve(null),
   openCamera: () => Promise.resolve(null),
-  setBlur: () => Promise.resolve(true),
+  supportsSpeakerSelection: () => false,
+  setMeetingBackground: () => Promise.resolve(true),
 }));
 vi.mock('./MeetingRoom', () => ({ MeetingRoom: () => <p>In the room</p> }));
 
@@ -63,6 +64,10 @@ describe('JoinMeetingPage', () => {
 
     expect(container.querySelector('h1')?.textContent).toBe('Ridge ranch site review');
     expect(container.textContent).toContain('Hosted by Colin Loftus');
+    expect(container.textContent).toContain('Your camera is off');
+    expect(container.querySelector('summary')?.textContent).toContain('Advanced device settings');
+    const backgrounds = [...container.querySelectorAll('select')].find((select) => select.querySelector('option[value="blur"]'));
+    expect(backgrounds?.disabled).toBe(true);
     const submit = container.querySelector<HTMLButtonElement>('button[type="submit"]');
     expect(submit?.textContent).toBe('Ask to join');
 
