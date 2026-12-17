@@ -879,7 +879,9 @@ html[data-motion='reduced'] :is(.workspace-rail-brand, .workspace-app, .workspac
 }
 
 .workspace-core-shell[data-chat-layout] {
+  --chat-leading-gutter: 20px;
   --shell-search-width: 400px;
+  grid-template-columns: calc(var(--shell-wordmark-width) + var(--chat-leading-gutter) + 8px) minmax(0, 1fr);
   row-gap: 0;
   padding-block: env(safe-area-inset-top) env(safe-area-inset-bottom);
 }
@@ -939,7 +941,7 @@ html[data-theme='dark'] #root .workspace-core-shell[data-chat-layout] {
 }
 
 [data-chat-layout] .workspace-icon-rail {
-  padding-inline: max(8px, env(safe-area-inset-left)) 8px;
+  padding-inline: var(--chat-leading-gutter) 8px;
 }
 
 [data-chat-layout] .workspace-core-main {

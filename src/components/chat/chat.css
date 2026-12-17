@@ -33,7 +33,7 @@ html[data-theme='dark'] .flown-chat {
 
 .chat-sidebar { background: var(--chat-panel); }
 .chat-header { min-height: 62px; }
-.chat-sidebar-header { padding-inline: 20px 14px; }
+.chat-sidebar-header { padding-inline: var(--chat-leading-gutter, 20px) 14px; }
 .chat-sidebar-title { font-size: 20px; font-weight: 700; letter-spacing: -.025em; }
 .chat-sidebar-find { display: flex; flex: none; align-items: center; gap: 8px; margin: 0 14px 12px; padding-inline: 10px 4px; min-height: 38px; border-radius: 8px; background: var(--chat-ground); color: var(--chat-muted); }
 .chat-sidebar-find:focus-within { outline: 1px solid var(--chat-accent); }
