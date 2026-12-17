@@ -4,7 +4,6 @@ import { supabase } from '../../lib/supabase';
 export const grantPath = '/company/grants';
 export const budgetPath = '/engineering/flown/budget-expenses';
 export const giftPath = '/engineering/flown/donations';
-export const sponsorPath = '/engineering/flown/fiscal-sponsor';
 export const financePeriods = { month: 'This month', quarter: 'This quarter', year: 'This year', all: 'All time' } as const;
 export type Period = keyof typeof financePeriods;
 

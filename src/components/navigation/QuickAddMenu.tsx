@@ -1,5 +1,5 @@
 import React from 'react';
-import { CalendarPlus, ClipboardList, FolderPlus, HandCoins, ListChecks, UserPlus, type LucideIcon } from 'lucide-react';
+import { CalendarPlus, ClipboardList, FolderPlus, HandCoins, ListChecks, Receipt, UserPlus, type LucideIcon } from 'lucide-react';
 import { navigate } from '../../lib/navigate';
 
 export type QuickAddItem = { key: string; label: string; detail: string; icon: LucideIcon; page: string; href?: string };
@@ -10,6 +10,7 @@ export const QUICK_ADD_ITEMS: QuickAddItem[] = [
   { key: 'event', label: 'New event', detail: 'A meeting, test or deadline', icon: CalendarPlus, page: '/calendar' },
   { key: 'grant', label: 'New grant', detail: 'A funder you are pursuing', icon: HandCoins, page: '/company/grants', href: '/company/grants?new=1' },
   { key: 'request', label: 'New request', detail: 'Ask someone to make, buy or fix', icon: ClipboardList, page: '/engineering/flown/requests', href: '/engineering/flown/requests?new=1' },
+  { key: 'reimbursement', label: 'New reimbursement', detail: 'Get paid back for a purchase', icon: Receipt, page: '/finance/reimbursements', href: '/finance/reimbursements?new=1' },
   { key: 'contact', label: 'New contact', detail: 'A person at a company or site', icon: UserPlus, page: '/customers/organizations', href: '/customers/organizations?new=contact' },
 ];
 

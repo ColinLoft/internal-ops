@@ -24,7 +24,13 @@ export function allowedPages(access: Record<string, number> | null, isVisible: (
   railPages.forEach(add);
   makePages.forEach(([key, label]) => add({ path: makeHref(key), label: key ? label : 'Make dashboard', area: 'Make' }));
   BRAND_PAGES.forEach(([key,label]) => add({ path:brandHref(key),label:key ? label : 'Brand dashboard',area:'Brand' }));
-  if ((access?.finance ?? 0) >= 1) add({ path: '/finance', label: 'Finance overview', area: 'Finance' });
+  if ((access?.finance ?? 0) >= 1) {
+    add({ path: '/finance', label: 'Finance overview', area: 'Finance' });
+    [['/finance/account', 'Account details, routing number and EIN'], ['/finance/activity', 'Finance transactions'], ['/finance/cards', 'Cards'],
+      ['/finance/checks', 'Check deposits'], ['/finance/invoices', 'Invoices'], ['/finance/donations', 'Donations'], ['/finance/payments', 'Stripe payments'],
+      ['/finance/documents', 'Finance documents']].forEach(([path, label]) => add({ path, label, area: 'Finance' }));
+  }
+  add({ path: '/finance/reimbursements', label: 'Reimbursements', area: 'Finance' });
   if ((access?.customers ?? 0) >= 1) {
     add({ path: '/crm', label: 'CRM overview', area: 'CRM' });
     add({ path: '/crm/opportunities', label: 'CRM opportunities', area: 'CRM' });

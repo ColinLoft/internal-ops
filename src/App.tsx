@@ -218,7 +218,10 @@ const WorkspaceShell: React.FC = () => {
           {activeTab === 'company' && (legalWorkspace
             ? <LegalWorkspace key={currentUser.id} routePath={routePath} />
             : financeWorkspace
-            ? <AccessGate app="finance" name="Finance"><FinanceWorkspace key={currentUser.id} routePath={routePath} /></AccessGate>
+            ? /^\/finance\/reimbursements\/?$/.test(routePath)
+              // Every staff member can request a reimbursement without Finance access.
+              ? <FinanceWorkspace key={currentUser.id} routePath={routePath} />
+              : <AccessGate app="finance" name="Finance"><FinanceWorkspace key={currentUser.id} routePath={routePath} /></AccessGate>
             : <CompanyPage />)}
           {activeTab === 'insights' && <InsightsPage />}
           {activeTab === 'programs' && <ProgramsPage />}

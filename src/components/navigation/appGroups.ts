@@ -19,9 +19,20 @@ export const APP_GROUPS: AppGroup[] = [
   ] },
   { id: 'finance', label: 'Finance', icon: Landmark, members: [
     { path: '/finance', label: 'Overview', requiredAccess: 'finance' },
-    { path: '/company/grants', label: 'Grants' }, { path: '/company/find-grants', label: 'Find grants' },
-    { path: '/company/resources', label: 'Grant resources' }, { path: flown('budget-expenses'), label: 'Budget and expenses' },
-    { path: flown('donations'), label: 'Donations' }, { path: flown('fiscal-sponsor'), label: 'Fiscal sponsor' },
+    { path: '/finance/account', label: 'Account details', requiredAccess: 'finance' },
+    { path: '/finance/activity', label: 'Transactions', requiredAccess: 'finance' },
+    { path: '/finance/cards', label: 'Cards', requiredAccess: 'finance' },
+    { path: '/finance/checks', label: 'Check deposits', requiredAccess: 'finance' },
+    { path: '/finance/invoices', label: 'Invoices', requiredAccess: 'finance' },
+    { path: '/finance/donations', label: 'Donations', requiredAccess: 'finance' },
+    { path: '/finance/payments', label: 'Payments', requiredAccess: 'finance' },
+    { path: flown('budget-expenses'), label: 'Budget and expenses' },
+    { path: '/company/grants', label: 'Grants' }, { path: flown('donations'), label: 'Donation records' },
+    { path: '/company/find-grants', label: 'Find grants' }, { path: '/company/resources', label: 'Grant resources' },
+    { path: '/finance/documents', label: 'Documents', requiredAccess: 'finance' },
+    // Anyone on staff can ask to be paid back, with or without Finance access. Listed last so
+    // the launcher still opens the first Finance page a person has, when they have one.
+    { path: '/finance/reimbursements', label: 'Reimbursements', workspaceWide: true },
   ] },
   { id: 'crm', label: 'CRM', icon: Users, members: [
     { path: '/crm', label: 'Overview', requiredAccess: 'customers' }, { path: '/crm/contacts', label: 'Contacts', requiredAccess: 'customers' },

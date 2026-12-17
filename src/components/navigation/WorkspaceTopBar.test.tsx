@@ -171,7 +171,7 @@ describe('Workspace top bar', () => {
   it('offers only the quick-add forms the person can open', async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('button.workspace-topbar-create')!.click());
     const items = [...host.querySelectorAll('[role="menuitem"]')].map((item) => item.querySelector('.workspace-menu-label')?.textContent);
-    expect(items).toEqual(['New task', 'New event']);
+    expect(items).toEqual(['New task', 'New event', 'New reimbursement']);
     await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click());
     expect(`${location.pathname}${location.search}`).toBe('/programs/tasks?newTask=');
     expect(host.querySelector('[role="menu"]')).toBeNull();

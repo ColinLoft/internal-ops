@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { BookOpen, ChartNoAxesColumn, ChevronDown, CircleDollarSign, CreditCard, FlaskConical, Gift, Handshake, House, Landmark, List, Receipt, Search, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { BookOpen, ChartNoAxesColumn, ChevronDown, CircleDollarSign, CreditCard, FileText, FlaskConical, FolderOpen, Gift, HandCoins, Heart, House, Landmark, List, Receipt, ScanLine, Search, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
@@ -29,28 +29,38 @@ export function useFieldOperationLinks(): LocalNavItem[] {
     .map((member) => ({ href: member.path, label: member.label })), [access, isVisible]);
 }
 
-/** Live workspace records in the Finance app this person can open. */
+/** Finance pages this person can open, other than the overview. */
 export function useFinanceRecordLinks(): LocalNavItem[] {
+  return useFinancePages().filter((member) => member.href !== '/finance');
+}
+
+function useFinancePages(): LocalNavItem[] {
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
   return useMemo(() => (allowedAppGroups(access, isVisible).find((group) => group.id === 'finance')?.members ?? [])
-    .filter((member) => member.path !== '/finance')
     .map((member) => ({ href: member.path, label: member.label })), [access, isVisible]);
 }
 
+const financeGroups: [string | undefined, string[]][] = [
+  [undefined, ['/finance']],
+  ['Finances', ['/finance/account', '/finance/activity', '/finance/cards', '/finance/invoices', '/finance/checks', '/finance/reimbursements', '/engineering/flown/budget-expenses']],
+  ['Funding', ['/company/grants', '/finance/donations', '/engineering/flown/donations', '/finance/payments']],
+  ['Resources', ['/company/find-grants', '/company/resources', '/finance/documents']],
+];
+const financeLabels: Record<string, string> = { '/engineering/flown/budget-expenses': 'Budget' };
+
 export function useLocalNavGroups(app: LocalApp): LocalNavGroup[] {
-  const finance = useFinanceRecordLinks();
+  const finance = useFinancePages();
   const field = useFieldOperationLinks();
-  if (app === 'finance') return [
-    { items: [{ href: '/finance', label: 'Overview' }] },
-    { label: 'Finances', items: [
-      { href: '/finance/activity', label: 'Transactions' },
-      ...finance.filter(({ href }) => href.endsWith('/budget-expenses')).map((item) => ({ ...item, label: 'Budget' })),
-    ] },
-    { label: 'Funding', items: finance.filter(({ href }) => /\/(grants|donations|fiscal-sponsor)$/.test(href)) },
-    { label: 'Resources', items: finance.filter(({ href }) => /\/(find-grants|resources)$/.test(href)) },
-    { items: [{ href: '/finance/demo', label: 'Banking preview' }] },
-  ];
+  if (app === 'finance') {
+    // The Donations page links to the donation records, so only list the records for people without it.
+    const hidden = finance.some(({ href }) => href === '/finance/donations') ? '/engineering/flown/donations' : '';
+    return financeGroups.map(([label, paths]) => ({
+      label,
+      items: paths.filter((path) => path !== hidden).flatMap((path) => finance.filter(({ href }) => href === path))
+        .map((item) => ({ ...item, label: financeLabels[item.href] ?? (item.href === '/engineering/flown/donations' ? 'Donations' : item.label) })),
+    })).filter((group) => group.items.length > 0);
+  }
   return [
     { items: [{ href: '/make', label: 'Dashboard' }, { href: '/make/projects', label: 'Projects' }, { href: '/make/inventory', label: 'Inventory' }] },
     ...(field.length ? [{ label: 'Field operations', items: field }] : []),
@@ -62,11 +72,13 @@ const appMeta: Record<LocalApp, { label: string; icon: LucideIcon }> = {
   make: { label: 'Make', icon: Wrench },
 };
 const financeIcons: Record<string, LucideIcon> = {
-  '/finance': House, '/finance/activity': List, '/finance/demo': FlaskConical,
-  '/finance/accounts': Landmark, '/finance/transactions': List, '/finance/cards': CreditCard,
-  '/finance/invoices': Receipt, '/finance/bills': Receipt, '/finance/reports': ChartNoAxesColumn, '/finance/tax': BookOpen,
-  '/company/grants': CircleDollarSign, '/company/find-grants': Search, '/company/resources': BookOpen,
-  '/engineering/flown/budget-expenses': Wallet, '/engineering/flown/donations': Gift, '/engineering/flown/fiscal-sponsor': Handshake,
+  '/finance': House, '/finance/activity': List, '/finance/demo': FlaskConical, '/finance/account': Landmark, '/finance/cards': CreditCard,
+  '/finance/checks': ScanLine, '/finance/invoices': FileText, '/finance/donations': Gift, '/finance/payments': CircleDollarSign,
+  '/finance/reimbursements': Receipt, '/finance/documents': FolderOpen,
+  '/finance/demo/accounts': Landmark, '/finance/demo/transactions': List, '/finance/demo/cards': CreditCard,
+  '/finance/demo/invoices': FileText, '/finance/demo/bills': Receipt, '/finance/demo/reports': ChartNoAxesColumn, '/finance/demo/tax': BookOpen,
+  '/company/grants': HandCoins, '/company/find-grants': Search, '/company/resources': BookOpen,
+  '/engineering/flown/budget-expenses': Wallet, '/engineering/flown/donations': Heart,
 };
 
 function FinanceNavGroup({ label, current, children }: { label: string; current: boolean; children: ReactNode }) {
@@ -83,11 +95,11 @@ export function AppLocalNav({ app, routePath, groups }: { app: LocalApp; routePa
   const mobile = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (mobile.current) mobile.current.open = false; }, [routePath]);
   const { label, icon: Icon } = appMeta[app];
-  const sampleRoute = app === 'finance' && /^\/finance\/(demo|accounts|transactions|cards|invoices|bills|reports|tax)\/?$/.test(routePath);
+  const sampleRoute = app === 'finance' && /^\/finance\/demo(?:\/(accounts|transactions|cards|invoices|bills|reports|tax))?\/?$/.test(routePath);
   const shown: LocalNavGroup[] = sampleRoute ? [...groups, ...[false, true].map((reporting) => ({
     label: reporting ? 'Preview reporting' : 'Preview banking',
     items: financeDemoSections.filter(({ id }) => (id === 'reports' || id === 'tax') === reporting)
-      .map(({ id, label }) => ({ href: `/finance/${id}`, label })),
+      .map(({ id, label }) => ({ href: `/finance/demo/${id}`, label })),
   }))] : groups;
   const current = shown.flatMap((group) => group.items).find((item) => isCurrent(item.href, routePath));
   const links = <div className="app-local-links">

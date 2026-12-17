@@ -37,6 +37,6 @@ describe('launcher app groups', () => {
 
   it('preserves access to the former rail destinations without legacy app permissions', () => {
     const groups = allowedAppGroups({}, () => false);
-    expect(groups.map(({ href, members }) => [href, members.length])).toEqual([['/chat', 1], ['/meetings', 1], ['/calendar', 1], ['/legal', 4], ['/make', 3], ['/agent', 1], ['/brand', 1]]);
+    expect(groups.map(({ href, members }) => [href, members.length])).toEqual([['/chat', 1], ['/meetings', 1], ['/calendar', 1], ['/finance/reimbursements', 1], ['/legal', 4], ['/make', 3], ['/agent', 1], ['/brand', 1]]);
   });
 });

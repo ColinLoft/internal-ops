@@ -96,7 +96,7 @@ These are schema-only updates; no grant, CRM, Make or message records were seede
 3. After every deploy, spend two minutes checking on a phone and a laptop:
    - **Agent:** open `/agent`, start a chat, refresh and check that its history remains. Verify chat responses with the configured Azure deployment. Image generation and live voice require their respective Azure deployments above; confirm unavailable capabilities are identified instead of appearing to succeed.
    - **Navigation:** The Flown logo opens Home. The app selector lists Chat, Meetings, and Calendar separately, but not Home. Help and bug reporting are in the top-bar profile menu.
-   - **Finance:** `/finance` separates grant awards and pending applications from recorded grant receipts, cash donations, and paid expenses. Period totals use award, receipt, and expense dates; the pending pipeline is current regardless of period. Use **All time** to see undated entries. The **Transactions** page shows entered records, not bank activity. Sample accounts, statements, invoices, and tax tools are under **Banking preview**; its drafts do not submit or persist. No Stripe, bank, or filing service is connected.
+   - **Finance:** `/finance` separates grant awards and pending applications from recorded grant receipts, cash donations, and paid expenses. Period totals use award, receipt, and expense dates; the pending pipeline is current regardless of period. Use **All time** to see undated entries. **Available balance** and the Banking panel come from Stripe Treasury and show — with "Stripe not connected" until Stripe is set up (see Finance and Stripe setup). Check Account details, Cards, Invoices, Check deposits, Reimbursements, Donations, Payments and Documents each open. Sample accounts, statements, invoices, and tax tools are under **Banking preview** (`/finance/demo`); its drafts do not submit or persist. The fiscal sponsor section has been removed.
    - **CRM:** CRM in the app selector opens `/crm` for users with Customers access. Its production migration is applied. It keeps using the existing companies, contacts and activity, and adds opportunities in four pipelines (customers and pilot sites, sponsors and in-kind, grant funders, partners), each with its own stages, a stage stepper, pipeline-specific details and stakeholders. Stage changes are logged to activity automatically. Converting a lead makes it an active contact and the primary contact on a new opportunity. Grant opportunities can link to a grant record; contracts can link to the opportunity they close. Support opens inside the CRM; Contracts moved to Legal. Edit needs Customers edit; deleting companies needs manage. The old `/customers/organizations` and `/wildfire/opportunities` pages still work by URL.
    - **Home:** The Operations banner opens station deployments. Needs attention puts overdue items first and shows the owner and next step. The grant count opens Grants; the overdue follow-up count opens its filtered list.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
@@ -107,11 +107,23 @@ These are schema-only updates; no grant, CRM, Make or message records were seede
 ## What lives outside the app
 
 - **Slack:** conversation and reminders
-- **Hack Club:** money
+- **Stripe:** the bank account (Treasury), cards (Issuing), online payments and invoices. Flown reads and acts on them through the `finance-stripe` function.
 - **Google Drive or Dropbox:** CAD, imagery, footage and any large file
 - **GitHub:** code
 - **Onshape:** CAD
 - **One shared password manager:** team logins
+## Finance and Stripe setup
+
+Finance is built on Flown's own Stripe account. The fiscal sponsor module has been removed, and its records are deleted by the migration below.
+
+1. Apply `20261217160000_finance_stripe.sql`. It removes the fiscal sponsor module and adds the organization profile (legal name, EIN, address), the private `finance-files` bucket, reimbursements, check deposits, versioned documents and the Stripe action log.
+2. In Stripe, create a restricted key with read access to Balance, Charges, Customers, Invoices, Issuing cards, cardholders and transactions, and Treasury financial accounts and transactions, plus write access to Invoices, Customers, Issuing cards and Treasury outbound payments. Add it as the Edge Function secret `STRIPE_SECRET_KEY`. If the account has more than one Treasury financial account, set `STRIPE_FINANCIAL_ACCOUNT` to the one Flown should use. Never put the key in source or browser configuration.
+3. Deploy `supabase/functions/finance-stripe`. It checks the caller's Finance access for every action (view to read, edit to draft invoices, manage to send invoices, freeze cards and pay reimbursements) and records every Stripe write in `finance_stripe_actions`.
+
+Who can do what: anyone on staff can submit a reimbursement with a receipt and see their own requests. Finance viewers see everything else, including the full routing and account numbers and the EIN. Finance managers approve, reject and pay reimbursements, but never their own. Paying with Stripe sends an ACH payout from Treasury to the bank details entered at payment time (they are not stored) and adds a paid expense to Budget.
+
+Checks are deposited in the Stripe Dashboard mobile app (Treasury mobile check deposit has no public API). Log each check in Flown with photos of both sides, then mark it deposited and cleared. Online donations appear under Donations when the donation page sets the charge metadata `flown_purpose=donation`; use `event` or `sale` for other payments.
+
 ## Brand setup
 
 Brand opens at `/brand`. Active members and admins can work on drafts, approve a publish or schedule action, and reply. Only active admins can authorize or disconnect providers. The app does not create test accounts or publish on connection.
