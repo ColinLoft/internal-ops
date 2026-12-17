@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Download, Landmark, Plus, Search, X,
+  ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, CalendarDays, CircleDollarSign, Download, Gift, Handshake, Landmark, List, Plus, Search, Wallet, X,
 } from 'lucide-react';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
+import { formatMoney } from '../../lib/amounts';
+import { useAppAccess } from '../../lib/useAppAccess';
 import { AppLocalNav, useFinanceRecordLinks, useLocalNavGroups, type LocalNavItem } from '../navigation/AppLocalNav';
+import { budgetPath, financePeriods, giftPath, grantPath, initialSources, readFinance, sponsorPath, summarizeFinance, type Activity, type Period, type Sources } from './financeLive';
 import { accounts, balance, cashflow, demoRecords, draftKinds, ledgerCsv, money, periods, posted, sections, totalBalance, transactions, type DraftKind, type FinanceDraft, type FinanceSection } from './financeDemo';
 import './financeWorkspace.css';
 
@@ -168,53 +171,174 @@ function draftDetails(draft: FinanceDraft): Detail['fields'] {
   ];
 }
 
-const recordCount: Record<string, () => PromiseLike<{ count: number | null; error: unknown }>> = {
-  '/company/grants': () => supabase.from('grants').select('id', { count: 'exact', head: true }),
-  '/engineering/flown/budget-expenses': () => flownCount('budget-expenses'),
-  '/engineering/flown/donations': () => flownCount('donations'),
-  '/engineering/flown/fiscal-sponsor': () => flownCount('fiscal-sponsor'),
+const liveRecords = {
+  [grantPath]: { icon: CircleDollarSign, hint: 'Applications, awards and reports', count: () => supabase.from('grants').select('id', { count: 'exact', head: true }) },
+  [giftPath]: { icon: Gift, hint: 'Cash and in-kind gifts', count: () => flownCount('donations') },
+  [sponsorPath]: { icon: Handshake, hint: 'Hack Club records and reimbursements', count: () => flownCount('fiscal-sponsor') },
+  [budgetPath]: { icon: Wallet, hint: 'Planned spending and recorded expenses', count: () => flownCount('budget-expenses') },
 };
+type LivePath = keyof typeof liveRecords;
 function flownCount(moduleKey: string) {
   return supabase.from('flown_records').select('id', { count: 'exact', head: true }).eq('module_key', moduleKey).is('deleted_at', null).eq('is_test', false);
 }
 
-function LiveOverview({ records }: { records: LocalNavItem[] }) {
+function LiveRecords({ records }: { records: LocalNavItem[] }) {
   const [counts, setCounts] = useState<Record<string, number | null>>({});
   const keys = records.map(({ href }) => href).join('|');
   useEffect(() => {
     let active = true;
-    keys.split('|').filter((href) => recordCount[href]).forEach((href) => {
-      void Promise.resolve(recordCount[href]()).then(({ count, error }) => {
+    (keys.split('|') as LivePath[]).filter((href) => liveRecords[href]).forEach((href) => {
+      void Promise.resolve(liveRecords[href].count()).then(({ count, error }) => {
+        if (error) console.error('Finance record count could not be loaded:', error);
         if (active) setCounts((current) => ({ ...current, [href]: error ? null : count }));
-      }, () => { if (active) setCounts((current) => ({ ...current, [href]: null })); });
+      }, (error) => {
+        console.error('Finance record count could not be loaded:', error);
+        if (active) setCounts((current) => ({ ...current, [href]: null }));
+      });
     });
     return () => { active = false; };
   }, [keys]);
   const countText = (href: string) => {
-    if (!recordCount[href]) return '';
     if (!(href in counts)) return 'Loading…';
     const value = counts[href];
     return value === null || value === undefined ? 'Count unavailable' : `${value} ${value === 1 ? 'record' : 'records'}`;
   };
-  return <div className="finance-overview-live">
-    <Panel title="Live records" action={<span className="finance-live-tag">Live</span>}>
-      {records.length ? <ul className="finance-live-list">{records.map(({ href, label }) => <li key={href}>
-        <FinanceLink href={href}><strong>{label}</strong><small>{countText(href)}</small><ArrowRight /></FinanceLink>
-      </li>)}</ul> : <p className="finance-panel-note">You don’t have access to any Finance records yet. Ask an admin for access.</p>}
-    </Panel>
-    <Panel title="Banking" action={<span className="finance-setup-tag">Not connected</span>}>
-      <div className="finance-balance finance-balance-unknown"><span>Balance</span><strong aria-label="Balance unknown, banking not connected">—</strong></div>
-      <p className="finance-panel-note">No bank or Stripe account is connected, so Flown doesn’t know this balance. It is not $0.</p>
-      <FinanceLink href="/finance/demo" className="finance-inline">See how banking will look with sample data <ArrowRight /></FinanceLink>
-    </Panel>
-  </div>;
+  return <Panel title="Live records" className="finance-live-panel">
+    {records.length ? <ul className="finance-live-list">{records.map(({ href, label }) => {
+      const { icon: Icon, hint } = liveRecords[href as LivePath];
+      return <li key={href}><FinanceLink href={href}><Icon aria-hidden="true" /><span><strong>{label}</strong><small>{hint}</small></span><small>{countText(href)}</small><ArrowRight aria-hidden="true" /></FinanceLink></li>;
+    })}</ul> : <p className="finance-panel-note">No Finance records are available to your account.</p>}
+  </Panel>;
+}
+
+type Total = { amount: number | null; count: number; missing: number };
+function showTotal(total: Total, sources: Sources[keyof Sources][]) {
+  if (sources.some((source) => source === 'loading')) return { value: '—', note: 'Loading records' };
+  if (sources.some((source) => source === 'unavailable')) return { value: '—', note: 'Records unavailable' };
+  if (sources.some((source) => source === 'restricted')) return { value: '—', note: 'Source not accessible' };
+  if (total.missing) return { value: '—', note: 'Amount or date missing' };
+  if (total.amount === null) return { value: '—', note: 'No matching records' };
+  return { value: formatMoney(total.amount), note: `${total.count} ${total.count === 1 ? 'record' : 'records'}` };
+}
+const activityDate = (date: string | null) => date ? shortDate.format(new Date(`${date}T00:00:00Z`)) : 'Date not recorded';
+const ledgerDate = (date: string | null) => date ? new Date(`${date}T00:00:00`).toLocaleDateString('en-US', { dateStyle: 'medium' }) : 'Not recorded';
+const signedAmount = (row: Activity) => row.amount === null ? null : row.incoming ? row.amount : -row.amount;
+const signedMoney = (row: Activity) => {
+  const amount = signedAmount(row);
+  return amount === null ? '—' : `${amount === 0 ? '' : amount > 0 ? '+' : '−'}${formatMoney(Math.abs(amount))}`;
+};
+
+function ActivityTable({ rows }: { rows: Activity[] }) {
+  return <table className="finance-activity-table">
+    <thead><tr>{['Description', 'Date', 'Category', 'Account', 'Status', 'Amount'].map((label) => <th key={label} scope="col">{label}</th>)}</tr></thead>
+    <tbody>{rows.map((row) => <tr key={`${row.category}:${row.id}`}>
+      <th scope="row"><FinanceLink href={row.href}>{row.title}</FinanceLink><small>{row.category} · {ledgerDate(row.date)}</small></th>
+      <td>{ledgerDate(row.date)}</td><td>{row.category}</td><td>Not recorded</td>
+      <td><span className="finance-activity-status">{row.status}</span></td>
+      <td data-direction={(signedAmount(row) ?? 0) > 0 ? 'in' : (signedAmount(row) ?? 0) < 0 ? 'out' : undefined}>{signedMoney(row)}</td>
+    </tr>)}</tbody>
+  </table>;
+}
+
+function FinanceActivity({ summary, sources, full }: { summary: ReturnType<typeof summarizeFinance>; sources: Sources; full: boolean }) {
+  const activitySources = [sources.payments, sources.gifts, sources.expenses];
+  const loading = activitySources.includes('loading');
+  const unavailable = activitySources.includes('unavailable');
+  const restricted = activitySources.includes('restricted');
+  const rows = full ? summary.activity : summary.activity.slice(0, 6);
+  return <Panel title={full ? 'Recorded transactions' : 'Recent transactions'} className="finance-ledger"
+    action={!full && <FinanceLink href="/finance/activity" className="finance-inline">View all <ArrowRight aria-hidden="true" /></FinanceLink>}>
+    <p className="finance-panel-note">Grant receipts, cash donations and expenses entered in Flown. Bank transactions aren't synced.</p>
+    {unavailable && <p className="finance-panel-note" role="status">Some transaction sources couldn't be loaded.</p>}
+    {restricted && <p className="finance-panel-note">Only sources you can access are shown.</p>}
+    {rows.length ? <ActivityTable rows={rows} /> : <div className="finance-quiet-state">
+      <List aria-hidden="true" /><div><strong>{loading ? 'Loading transactions' : unavailable ? 'No transactions could be shown' : 'No recorded transactions in this period'}</strong>
+        <p>Only recorded cash activity appears here, not awards, purchase requests or sample data.</p></div>
+    </div>}
+  </Panel>;
+}
+
+function LiveFinance({ records, activity, period }: { records: LocalNavItem[]; activity: boolean; period: Period }) {
+  const paths = records.map(({ href }) => href).join('|');
+  const [result, setResult] = useState<{ paths: string; sources: Sources }>();
+  useEffect(() => {
+    let active = true;
+    void readFinance(paths.split('|')).then((sources) => { if (active) setResult({ paths, sources }); });
+    return () => { active = false; };
+  }, [paths]);
+  const sources = result?.paths === paths ? result.sources : initialSources;
+  const summary = summarizeFinance(sources, period);
+  if (activity) return <FinanceActivity summary={summary} sources={sources} full />;
+  const receipts = showTotal(summary.receipts, [sources.payments, sources.gifts]);
+  const expenses = showTotal(summary.expenses, [sources.expenses]);
+  const awarded = showTotal(summary.awards, [sources.grants]);
+  const grantReceipts = showTotal(summary.grantReceipts, [sources.payments]);
+  const giftReceipts = showTotal(summary.cashDonations, [sources.gifts]);
+  const pending = Array.isArray(sources.grants) ? summary.pending : null;
+  const pendingTotal = showTotal({ amount: pending?.knownCount ? pending.total : null, count: pending?.count ?? 0, missing: pending?.unknownCount ?? 0 }, [sources.grants]);
+  const count = pending ? `${pending.count} ${pending.count === 1 ? 'application' : 'applications'}` : pendingTotal.note;
+  const metrics: { label: string; value: string; note: string; href: string; tone?: 'in' | 'out' | 'pending' }[] = [
+    { label: 'Available balance', value: '—', note: 'Banking not connected', href: '#finance-banking' },
+    { label: 'Funding received', ...receipts, href: '#finance-funding', tone: receipts.value === '—' ? undefined : 'in' },
+    { label: 'Paid expenses', ...expenses, href: paths.split('|').includes(budgetPath) ? budgetPath : '/finance/activity', tone: expenses.value === '—' ? undefined : 'out' },
+    { label: 'Pending funding', value: pendingTotal.value, note: pending && pendingTotal.value === '—' && pending.unknownCount ? `${count} · amounts missing` : `${count}${pending ? ' · current pipeline' : ''}`, href: '#finance-funding', tone: pendingTotal.value === '—' ? undefined : 'pending' },
+  ];
+  return <>
+    <section className="finance-metrics" aria-label="Financial summary">
+      {metrics.map(({ label, value, note, href, tone }, index) => {
+        const content = <><span>{label}</span><strong data-direction={tone}>{value}</strong><small>{note}</small></>;
+        return href.startsWith('#')
+          ? <a key={label} href={href} className={index === 0 ? 'finance-balance-unknown' : undefined}>{content}</a>
+          : <FinanceLink key={label} href={href}>{content}</FinanceLink>;
+      })}
+    </section>
+    <div className="finance-dashboard-grid">
+      <div className="finance-dashboard-column">
+        <div id="finance-funding" tabIndex={-1}>
+          <Panel title="Funding overview" className="finance-funding" action={paths.split('|').includes(grantPath) &&
+            <FinanceLink href={grantPath} className="finance-inline">View grants <ArrowRight aria-hidden="true" /></FinanceLink>}>
+            <p className="finance-panel-note">Awards are commitments. Receipts show money recorded as received.</p>
+            <dl>{([
+              ['Grant awards', awarded], ['Grant payments received', grantReceipts], ['Cash donations received', giftReceipts],
+            ] as const).map(([label, { value, note }]) =>
+              <div key={label}><dt>{label}</dt><dd><strong>{value}</strong><small>{note}</small></dd></div>)}</dl>
+            <div className="finance-funding-next">
+              <h3><CalendarDays aria-hidden="true" /> Upcoming grant dates</h3>
+              {summary.upcoming.length ? <ul>{summary.upcoming.slice(0, 3).map((item) => <li key={`${item.kind}:${item.id}`}>
+                <FinanceLink href={`${grantPath}/${item.grantId}`}><strong>{item.title}</strong><small>{item.kind} · {activityDate(item.date)}</small></FinanceLink>
+              </li>)}</ul> : <p className="finance-panel-note">{Array.isArray(sources.grants) && Array.isArray(sources.reports) ? 'No upcoming grant decisions or reports.' : 'Grant dates unavailable.'}</p>}
+            </div>
+          </Panel>
+        </div>
+        <FinanceActivity summary={summary} sources={sources} full={false} />
+      </div>
+      <div className="finance-dashboard-column">
+        <LiveRecords records={records} />
+        <div id="finance-banking" tabIndex={-1}>
+          <Panel title="Banking" action={<span className="finance-connection">Not connected</span>}>
+            <p className="finance-panel-note">A bank feed would show available balances, transactions and the last sync. Bank connections aren’t available in Flown yet.</p>
+            <FinanceLink href="/finance/demo" className="finance-inline finance-preview-link">Explore banking preview <ArrowRight aria-hidden="true" /></FinanceLink>
+          </Panel>
+        </div>
+        {paths.split('|').includes(giftPath) && <Panel title="Recent donations">
+          {summary.donations.length ? <ul className="finance-gifts">{summary.donations.slice(0, 3).map((gift) => <li key={gift.id}>
+            <FinanceLink href={gift.href}><span><strong>{gift.title}</strong><small>{gift.category} · {activityDate(gift.date)}</small></span><strong>{gift.amount === null ? '—' : formatMoney(gift.amount)}</strong></FinanceLink>
+          </li>)}</ul> : <p className="finance-panel-note">{Array.isArray(sources.gifts) ? 'No received donations in this period.' : sources.gifts === 'loading' ? 'Loading donations…' : 'Donations unavailable.'}</p>}
+        </Panel>}
+      </div>
+    </div>
+  </>;
 }
 
 export function FinanceWorkspace({ routePath }: { routePath: string }) {
   const navGroups = useLocalNavGroups('finance');
-  const records = useFinanceRecordLinks();
+  const records = useFinanceRecordLinks().filter(({ href }) => Object.prototype.hasOwnProperty.call(liveRecords, href));
+  const { canEdit } = useAppAccess('finance');
+  const canAdd = canEdit && records.some(({ href }) => href === budgetPath);
   const section = sections.find(({ id }) => routePath.replace(/\/$/, '') === `/finance/${id}`);
   const overview = /^\/finance\/?$/.test(routePath);
+  const activity = /^\/finance\/activity\/?$/.test(routePath);
+  const [period, setPeriod] = useState<Period>('year');
   const demo = /^\/finance\/demo\/?$/.test(routePath);
   const [drafts, setDrafts] = useState<FinanceDraft[]>([]);
   const [draftKind, setDraftKind] = useState<DraftKind>();
@@ -243,10 +367,18 @@ export function FinanceWorkspace({ routePath }: { routePath: string }) {
     <main className="finance-canvas" ref={canvas}>
       <div className="finance-inner">
         <header className="finance-page-heading">
-          <div><h1>{overview ? 'Finance' : demo ? 'Banking demo' : section?.label ?? 'Finance page not found'}</h1>
-            <p>{overview ? 'Grants, donations and budget records are live. Banking isn’t connected yet.'
+          <div><h1>{overview ? 'Finance' : activity ? 'Transactions' : demo ? 'Banking preview' : section?.label ?? 'Finance page not found'}</h1>
+            <p>{overview ? 'Your funding, expenses, donations, and financial activity in one place.'
+              : activity ? 'Review cash activity recorded in Flown.'
               : demo ? 'See what came in, what went out, and what needs your attention, using sample data.'
               : section?.description ?? 'Choose a section from the Finance menu.'}</p></div>
+          {(overview || activity) && <div className="finance-heading-actions">
+            <select aria-label="Financial period" value={period} onChange={(event) => {
+              const next = Object.keys(financePeriods).find((key): key is Period => key === event.target.value);
+              if (next) setPeriod(next);
+            }}>{Object.entries(financePeriods).map(([key, label]) => <option value={key} key={key}>{label}</option>)}</select>
+            {canAdd && <FinanceLink href={`${budgetPath}?new=expense`} className="finance-button finance-primary"><Plus aria-hidden="true" /> Record expense</FinanceLink>}
+          </div>}
           {sample && <span className="finance-mode">Demo · sample data</span>}
         </header>
         {sample && <p className="finance-disclosure">Everything on this page is sample data. Stripe and bank feeds aren’t connected, and nothing here is sent or saved.</p>}
@@ -257,7 +389,7 @@ export function FinanceWorkspace({ routePath }: { routePath: string }) {
           })}
         </div>}
         {notice && <p className="finance-notice" role="status">{notice}</p>}
-        {overview && <LiveOverview records={records} />}
+        {(overview || activity) && <LiveFinance records={records} activity={activity} period={period} />}
         {demo && <>
           <div className="finance-overview-grid">
             <CashFlow />

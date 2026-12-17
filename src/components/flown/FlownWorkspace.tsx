@@ -33,7 +33,7 @@ type TimelineEvent = {
   created_at: string;
 };
 type RecordLink = { id: string; source_id: string; target_id: string; relationship: string; created_at: string };
-type DialogState = { module: FlownModule; record?: RecordRow } | null;
+type DialogState = { module: FlownModule; record?: RecordRow; initialType?: string } | null;
 type LinkedRecord = Pick<RecordRow, 'id' | 'module_key' | 'title'>;
 type ProfileOption = { id: string; name: string | null; email: string | null };
 
@@ -141,7 +141,10 @@ export const FlownWorkspace: React.FC<{ moduleKey?: string | null }> = ({ module
   useEffect(() => {
     if (!module) return;
     const page = new RegExp(`^/engineering/flown/${module.key}/?$`);
-    const openRequested = () => { if (consumeNewParam(page)) setDialog({ module }); };
+    const openRequested = () => {
+      const requested = consumeNewParam(page);
+      if (requested) setDialog({ module, initialType: module.records.find(({ key }) => key === requested)?.key });
+    };
     openRequested();
     window.addEventListener('popstate', openRequested);
     return () => window.removeEventListener('popstate', openRequested);
@@ -437,7 +440,7 @@ function ModuleIndex({ onOpen, onQuickAdd }: { onOpen: (key: string) => void; on
 function RecordDialog({ state, profiles, saving, onClose, onSubmit }: {
   state: NonNullable<DialogState>; profiles: ProfileOption[]; saving: boolean; onClose: () => void; onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }) {
-  const [type, setType] = useState(state.record?.record_type ?? state.module.records[0]?.key ?? '');
+  const [type, setType] = useState(state.record?.record_type ?? state.initialType ?? state.module.records[0]?.key ?? '');
   const config = state.module.records.find((record) => record.key === type) ?? state.module.records[0];
   if (!config) return null;
   return <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/50 p-3" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>

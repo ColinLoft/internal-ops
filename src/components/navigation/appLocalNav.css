@@ -59,3 +59,25 @@ html[data-theme='dark'] .app-local-shell { background: #101319; }
 html[data-theme='dark'] #root .app-local-nav .app-local-links a { color: var(--local-muted); }
 html[data-theme='dark'] #root .app-local-nav .app-local-links a:hover { color: var(--local-ink); }
 html[data-theme='dark'] #root .app-local-nav .app-local-links a[aria-current='page'] { color: var(--local-ink); }
+
+.app-local-nav[data-local-app='finance'] { padding: 18px 10px; }
+.app-local-nav[data-local-app='finance'] .app-local-brand { margin: 0 8px 14px; }
+.app-local-nav[data-local-app='finance'] .app-local-brand svg { color: currentColor; }
+.app-local-nav[data-local-app='finance'] .app-local-links { gap: 10px; }
+.app-local-nav[data-local-app='finance'] .app-local-links a { min-height: 34px; padding: 5px 8px; border-radius: 6px; }
+.app-local-nav[data-local-app='finance'] .app-local-links a[aria-current='page'] { background: var(--local-raised); }
+.app-local-nav[data-local-app='finance'] .app-local-links a span { display: flex; align-items: center; gap: 8px; }
+.app-local-nav[data-local-app='finance'] .app-local-links a svg { width: 15px; height: 15px; flex: none; }
+.app-local-nav[data-local-app='finance'] .app-local-group summary { display: flex; align-items: center; justify-content: space-between; padding-block: 4px; cursor: pointer; list-style: none; }
+.app-local-nav[data-local-app='finance'] .app-local-group summary::-webkit-details-marker { display: none; }
+.app-local-nav[data-local-app='finance'] .app-local-group summary svg { width: 14px; height: 14px; transform: rotate(-90deg); }
+.app-local-nav[data-local-app='finance'] .app-local-group[open] summary svg { transform: none; }
+html[data-theme='dark'] .app-local-nav[data-local-app='finance'] { --local-panel: #111319; --local-raised: #1a1e27; --local-muted: #a7afbd; }
+html[data-theme='dark'] .app-local-shell[data-local-app='finance'] { background: #08090c; }
+@media (min-width: 961px) {
+  .app-local-shell[data-local-app='finance'] { grid-template-columns: 188px minmax(0, 1fr); }
+}
+@media (max-width: 960px) {
+  .app-local-nav[data-local-app='finance'] { padding: 4px 10px; }
+  .app-local-nav[data-local-app='finance'] .app-local-links a { min-height: 42px; }
+}

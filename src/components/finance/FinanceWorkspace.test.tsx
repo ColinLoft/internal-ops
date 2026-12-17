@@ -5,12 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FinanceWorkspace } from './FinanceWorkspace';
 
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key === 'grants' }) }));
-vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ finance: 2 }) }));
-const counts = vi.hoisted(() => ({ grants: { count: 4 as number | null, error: null as unknown } }));
+vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ finance: 2 }), useAppAccess: () => ({ canEdit: true }) }));
+const counts = vi.hoisted(() => ({ grants: { data: [], count: 4 as number | null, error: null as unknown } }));
 vi.mock('../../lib/supabase', () => {
   const chain = (table: string): unknown => new Proxy({}, {
     get: (_target, key) => key === 'then'
-      ? (resolve: (value: unknown) => void) => resolve(table === 'grants' ? counts.grants : { count: 0, error: null })
+      ? (resolve: (value: unknown) => void) => resolve(table === 'grants' ? counts.grants : { data: [], count: 0, error: null })
       : () => chain(table),
   });
   return { supabase: { from: (table: string) => chain(table) } };
@@ -56,13 +56,22 @@ describe('Finance demo workspace', () => {
     expect(container.querySelector('.finance-balance-unknown strong')?.textContent).toBe('—');
     expect(container.textContent).not.toContain('$0.00');
     expect(container.textContent).not.toMatch(/Demo · sample data|Send money|Create invoice/);
+    expect(container.querySelector('nav a[href="/finance/accounts"]')).toBeNull();
+    expect(container.querySelector('nav a[href="/finance/activity"]')).not.toBeNull();
   });
 
   it('shows an unavailable count instead of zero when a record count fails', async () => {
-    counts.grants = { count: null, error: { message: 'offline' } };
+    counts.grants = { data: [], count: null, error: { message: 'offline' } };
     await render('/finance');
     expect(container.querySelector('.finance-live-list a[href="/company/grants"]')?.textContent).toContain('Count unavailable');
-    counts.grants = { count: 4, error: null };
+    counts.grants = { data: [], count: 4, error: null };
+  });
+
+  it('keeps the live transactions page separate from the sample ledger', async () => {
+    await render('/finance/activity');
+    expect(container.querySelector('nav a[href="/finance/activity"]')?.getAttribute('aria-current')).toBe('page');
+    expect(container.textContent).toContain('No recorded transactions in this period');
+    expect(container.textContent).not.toMatch(/Telemetry hosting|Export CSV|Demo · sample data/);
   });
 
   it('keeps sample banking and money actions in the labeled demo view', async () => {
