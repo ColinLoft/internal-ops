@@ -61,9 +61,16 @@ html[data-theme] #root .legal-workspace button[aria-pressed='true'] { background
 .lg-nav-mobile { display: none; }
 .lg-brand { display: flex; align-items: center; gap: 10px; margin: 0 10px 22px; color: var(--lg-ink) !important; font-size: 17px; font-weight: 700; letter-spacing: -.02em; text-decoration: none; }
 .lg-brand svg { width: 20px; height: 20px; color: var(--lg-accent); }
-.lg-nav-group { display: grid; gap: 1px; margin-bottom: 18px; }
-.lg-nav-group > p { margin: 0 10px 6px; color: var(--lg-faint); font-size: 12px; font-weight: 600; }
-html[data-theme] #root .legal-workspace .lg-nav-group a { display: flex; min-height: 34px; align-items: center; border-radius: var(--lg-radius-s); padding: 6px 10px; color: var(--lg-muted); text-decoration: none; transition: background-color .15s, color .15s; }
+.lg-nav-group { margin-bottom: 10px; }
+.lg-nav-group[open] { display: grid; gap: 1px; }
+.lg-nav-group > summary { display: flex; min-height: 32px; align-items: center; gap: 6px; border-radius: var(--lg-radius-s); padding: 4px 10px; color: var(--lg-faint); font-size: 12px; font-weight: 600; cursor: pointer; list-style: none; }
+.lg-nav-group > summary::-webkit-details-marker { display: none; }
+.lg-nav-group > summary:hover { color: var(--lg-ink); }
+.lg-nav-group > summary:focus-visible { outline: 2px solid var(--lg-accent); outline-offset: -2px; }
+.lg-nav-group > summary svg { width: 14px; height: 14px; margin-left: auto; transform: rotate(-90deg); transition: transform .15s; }
+.lg-nav-group[open] > summary svg { transform: none; }
+.lg-nav-flag { flex: none; margin-left: auto; border: 1px solid var(--lg-line-strong); border-radius: 999px; padding: 0 7px; color: var(--lg-muted); font-size: 11px; font-weight: 550; line-height: 18px; white-space: nowrap; }
+html[data-theme] #root .legal-workspace .lg-nav-group a { display: flex; gap: 8px; min-height: 34px; align-items: center; border-radius: var(--lg-radius-s); padding: 6px 10px; color: var(--lg-muted); text-decoration: none; transition: background-color .15s, color .15s; }
 html[data-theme] #root .legal-workspace .lg-nav-group a:hover { background: var(--lg-raised); color: var(--lg-ink); }
 html[data-theme] #root .legal-workspace .lg-nav-group a[aria-current='page'] { background: var(--lg-accent-soft); color: var(--lg-ink); font-weight: 600; }
 
@@ -447,14 +454,16 @@ html[data-theme] #root .legal-workspace .lg-matrix button[aria-pressed='true'] {
   .lg-nav { overflow: visible; border-right: 0; border-bottom: 1px solid var(--lg-line); padding: 0; }
   .lg-nav-desktop { display: none; }
   .lg-nav-mobile { display: block; position: relative; }
-  .lg-nav-mobile summary { display: flex; min-height: 48px; align-items: center; gap: 10px; padding: 0 16px; font-weight: 700; cursor: pointer; list-style: none; }
-  .lg-nav-mobile summary::-webkit-details-marker { display: none; }
-  .lg-nav-mobile summary svg:first-child { width: 18px; height: 18px; color: var(--lg-accent); }
-  .lg-nav-mobile summary span { color: var(--lg-muted); font-weight: 500; }
-  .lg-nav-mobile summary svg:last-child { margin-left: auto; color: var(--lg-muted); transition: transform .15s; }
-  .lg-nav-mobile[open] summary svg:last-child { transform: rotate(180deg); }
+  .lg-nav-mobile > summary { display: flex; min-height: 48px; align-items: center; gap: 10px; padding: 0 16px; font-weight: 700; cursor: pointer; list-style: none; }
+  .lg-nav-mobile > summary::-webkit-details-marker { display: none; }
+  .lg-nav-mobile > summary svg:first-child { width: 18px; height: 18px; color: var(--lg-accent); }
+  .lg-nav-mobile > summary span { color: var(--lg-muted); font-weight: 500; }
+  .lg-nav-mobile > summary svg:last-child { margin-left: auto; color: var(--lg-muted); transition: transform .15s; }
+  .lg-nav-mobile[open] > summary svg:last-child { transform: rotate(180deg); }
   .lg-nav-mobile[open] > .lg-nav-group:first-of-type { padding-top: 8px; }
-  .lg-nav-mobile > .lg-nav-group { margin: 0; padding: 0 10px 12px; background: var(--lg-ground); }
+  .lg-nav-mobile > .lg-nav-group { margin: 0; padding: 0 10px 4px; background: var(--lg-ground); }
+  .lg-nav-mobile .lg-nav-group > summary { min-height: 40px; }
+  html[data-theme] #root .legal-workspace .lg-nav-mobile .lg-nav-group a { min-height: 40px; }
   .lg-nav-mobile[open] { position: absolute; z-index: 950; left: 0; right: 0; max-height: 80vh; overflow: auto; border-bottom: 1px solid var(--lg-line-strong); background: var(--lg-ground); box-shadow: 0 20px 40px rgb(0 0 0 / .5); }
   .lg-nav { position: relative; min-height: 48px; }
   .lg-main { min-height: 0; }

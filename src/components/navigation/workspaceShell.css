@@ -564,6 +564,13 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
   height: 20px;
 }
 
+.workspace-app-tag {
+  margin-top: -2px;
+  color: var(--shell-muted);
+  font-size: 0.6875rem;
+  font-weight: 500;
+}
+
 .workspace-apps {
   width: min(246px, calc(100vw - 24px));
   max-height: min(68dvh, 30rem);

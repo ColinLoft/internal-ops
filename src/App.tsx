@@ -7,6 +7,8 @@ import { WorkspaceTopBar } from './components/navigation/WorkspaceTopBar';
 import { VoiceDictation } from './components/navigation/Dictation';
 import { MobileTabBar } from './components/navigation/MobileTabBar';
 import { AppTabs } from './components/navigation/AppTabs';
+import { AppLocalShell } from './components/navigation/AppLocalNav';
+import { appGroupForPath } from './components/navigation/appGroups';
 import { CalendarView } from './components/calendar/CalendarView';
 
 // Auth & Modals
@@ -97,7 +99,10 @@ const WorkspaceShell: React.FC = () => {
   const agentWorkspace = /^\/agent(?:\/|$)/.test(routePath);
   const legalWorkspace = /^\/legal(?:\/|$)/.test(routePath);
   const makeWorkspace = /^\/make(?:\/|$)/.test(routePath);
-  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace || legalWorkspace || makeWorkspace || activeTab === 'brand';
+  // Older Finance and Make pages share their app's shell and section nav instead of the legacy sidebar.
+  const routeApp = financeWorkspace || makeWorkspace ? undefined : appGroupForPath(routePath)?.id;
+  const legacyLocalApp = routeApp === 'finance' || routeApp === 'make' ? routeApp : undefined;
+  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace || legalWorkspace || makeWorkspace || activeTab === 'brand' || !!legacyLocalApp;
   const topBarMode = railMode || topBarOnly;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
@@ -197,7 +202,13 @@ const WorkspaceShell: React.FC = () => {
                 window.dispatchEvent(new PopStateEvent('popstate'));
               }}
             />
-          ) : isMeetingsPath ? <MeetingsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : <>
+          ) : isMeetingsPath ? <MeetingsPage /> : isRetiredWorkspacePath(routePath) ? <RetiredWorkspacePage /> : legacyLocalApp ? (
+            <AppLocalShell app={legacyLocalApp} routePath={routePath}>
+              {activeTab === 'company' && <CompanyPage />}
+              {activeTab === 'engineering' && <EngineeringPage />}
+              {activeTab === 'wildfire' && <WildfirePage />}
+            </AppLocalShell>
+          ) : <>
           {activeTab === 'home' && <HomePage />}
           {activeTab === 'assistant' && (agentWorkspace
             ? <AgentWorkspace key={currentUser.id} routePath={routePath} />

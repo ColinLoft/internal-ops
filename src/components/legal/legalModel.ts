@@ -7,16 +7,20 @@ export const NAV_GROUPS: { label: string; items: { id: Section; label: string; h
     { id: 'attention', label: 'Needs Attention', href: '/legal/attention' },
     { id: 'deadlines', label: 'Deadlines', href: '/legal/deadlines' },
   ] },
-  { label: 'Legal management', items: [
+  { label: 'Organization & people', items: [
     { id: 'governance', label: 'Organization & Governance', href: '/legal/governance' },
+    { id: 'people', label: 'People & Personnel', href: '/legal/people' },
+  ] },
+  { label: 'Agreements & IP', items: [
     { id: 'contracts', label: 'Contracts & Agreements', href: '/legal/contracts' },
+    { id: 'ip', label: 'Intellectual Property', href: '/legal/ip' },
+  ] },
+  { label: 'Compliance & risk', items: [
     { id: 'compliance', label: 'Regulatory Compliance', href: '/legal/compliance' },
     { id: 'insurance', label: 'Insurance & Risk', href: '/legal/insurance' },
     { id: 'matters', label: 'Incidents & Legal Matters', href: '/legal/matters' },
-    { id: 'ip', label: 'Intellectual Property', href: '/legal/ip' },
-    { id: 'people', label: 'People & Personnel', href: '/legal/people' },
   ] },
-  { label: 'Resources', items: [
+  { label: 'Records & tools', items: [
     { id: 'documents', label: 'Document Library', href: '/legal/documents' },
     { id: 'assistant', label: 'Legal Assistant', href: '/legal/assistant' },
     { id: 'audit', label: 'Activity & Audit Log', href: '/legal/audit' },

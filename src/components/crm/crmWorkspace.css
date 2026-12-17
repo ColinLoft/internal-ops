@@ -205,6 +205,9 @@ html[data-theme='dark'] .crm-workspace {
 .crm-missing { display: grid; justify-items: start; gap: 8px; max-width: 560px; padding-block: 8vh; }
 .crm-missing h1 { margin: 0; font-size: 22px; }
 .crm-missing p { margin: 0; color: var(--crm-muted); }
+.crm-preview-links { display: grid; gap: 4px; margin: 4px 0 8px; padding: 0; list-style: none; }
+.crm-preview-links a { display: inline-flex; min-height: 40px; align-items: center; color: var(--crm-accent); font-weight: 600; }
+.crm-preview-admin { font-size: 13px; }
 
 .crm-dialog { position: fixed; inset: 0; width: min(480px, calc(100% - 24px)); max-height: calc(100dvh - 32px); margin: auto; overflow: auto; border: 0; border-radius: 16px; padding: 20px 22px; background: var(--crm-panel); color: var(--crm-ink); box-shadow: 0 24px 60px rgb(8 15 30 / .28); }
 .crm-dialog-wide { width: min(680px, calc(100% - 24px)); }

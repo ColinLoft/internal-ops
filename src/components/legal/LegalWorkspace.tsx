@@ -7,10 +7,11 @@ import { useConfirm } from '../common/useConfirm';
 import { followWorkspaceLink, navigate } from '../../lib/navigate';
 import { userFacingError } from '../../lib/userFacingError';
 import { LegalContext, legalMutations, useLegal as useLegalApi, useLegalData, type FormState, type LegalApi } from './legalStore';
-import { KINDS, NAV_GROUPS, SECTION_LABEL, formatDateTime, legalRoute, searchLegal, type Kind, type Row } from './legalModel';
+import { KINDS, SECTION_LABEL, formatDateTime, legalRoute, searchLegal, type Kind, type Row, type Section } from './legalModel';
 import { RecordForm, str } from './LegalUI';
 import { AttentionPage, DashboardPage, DeadlinesPage } from './LegalOverview';
 import { QUICK_ACTIONS } from './legalActions';
+import { LegalNavGroups } from './LegalNav';
 import './legalWorkspace.css';
 
 const GovernancePage = lazy(() => import('./LegalGovernance').then((module) => ({ default: module.GovernancePage })));
@@ -88,10 +89,8 @@ function LegalWorkspaceInner({ routePath }: { routePath: string }) {
     {section === 'audit' && <AuditPage />}
   </Suspense>;
 
-  const navLinks = NAV_GROUPS.map((group) => <div key={group.label} className="lg-nav-group">
-    <p>{group.label}</p>
-    {group.items.map((item) => <a key={item.id} href={item.href} aria-current={section === item.id ? 'page' : undefined} onClick={(event) => followWorkspaceLink(event, item.href)}>{item.label}</a>)}
-  </div>);
+  const needsSetup: Section[] = !loading && !error && !data.entities.length ? ['governance'] : [];
+  const navLinks = <LegalNavGroups section={section} needsSetup={needsSetup} />;
 
   return <LegalContext.Provider value={api}>
     <div className="legal-workspace">

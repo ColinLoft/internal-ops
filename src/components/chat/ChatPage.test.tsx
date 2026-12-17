@@ -128,6 +128,33 @@ describe('ChatPage', () => {
     expect(container.querySelector('[aria-label="3 unread"]')?.textContent).toBe('3');
   });
 
+  it('shows a retry for failed unread counts and recovers in place without changing the channel', async () => {
+    let unreadResult: { data: unknown[] | null; error: { message: string } | null } = {
+      data: null, error: { message: 'Could not find the function public.chat_unread_counts' },
+    };
+    mock.rpc.mockImplementation(async (name: string) => name === 'chat_unread_counts' ? unreadResult : { data: [], error: null });
+    await act(async () => root.render(<ChatPage />));
+    const retry = container.querySelector<HTMLButtonElement>('[aria-label="Unread counts unavailable. Refresh"]');
+    expect(retry?.title).toContain('chat_unread_counts');
+    expect(container.querySelector('.chat-unread')).toBeNull();
+
+    unreadResult = { data: [{ conversation_id: 'chan-two', unread_count: 2 }], error: null };
+    await act(async () => retry!.click());
+    expect(container.querySelector('[aria-label="Unread counts unavailable. Refresh"]')).toBeNull();
+    expect(container.querySelector('[aria-label="2 unread"]')?.textContent).toBe('2');
+    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('field-notes');
+    expect(new URLSearchParams(location.search).get('c')).toBe('chan-one');
+    expect(container.textContent).toContain(messageRow.text);
+  });
+
+  it('treats zero unread as a normal state rather than a failure', async () => {
+    mock.rpc.mockImplementation(async () => ({ data: [], error: null }));
+    await act(async () => root.render(<ChatPage />));
+    expect(mock.rpc).toHaveBeenCalledWith('chat_unread_counts');
+    expect(container.querySelector('[aria-label="Unread counts unavailable. Refresh"]')).toBeNull();
+    expect(container.querySelector('.chat-unread')).toBeNull();
+  });
+
   it('searches in the selected conversation and treats regex punctuation literally', async () => {
     const query = thenableQuery({ data: [{ ...messageRow, text: 'Calibration (rev. 2)' }], error: null });
     const from = mock.from.getMockImplementation()!;

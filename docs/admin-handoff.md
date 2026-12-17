@@ -76,6 +76,18 @@ last time. "Send today’s reminders now" proves delivery on demand.
 - Upload files from a Make file record. Uploads are limited to 50 MB and live in the private `make-files` bucket. Registered versions are readable by active staff and cannot be replaced from the app. Existing Flown Files links keep their original permissions. STL preview supports files up to 12 MB; PDF and selected images can also be previewed, while other formats download only. An upload that succeeds before its version registration fails may leave an unlinked object; reconcile those in storage before removing anything.
 - Work orders track work and sign-off; Make never sends machine or aircraft commands. Calendar links to the original Make job, work order, test or maintenance record. BOM and record exports support CSV and the browser's print-to-PDF workflow. Engineering Assistant currently offers record search, not AI.
 
+## Pending database updates (need approval)
+
+These migrations are in the repo but not applied to production (checked against the live schema, Dec 17 2026). Each is independent; apply one at a time after review. Until then the app shows Members a plain preview screen and labels the launcher tile **Preview**. Admins see the file name on that screen.
+
+| App | Migration | Missing in production | What Members see now |
+|---|---|---|---|
+| CRM | `20261217090000_crm_pipelines.sql` | `crm_opportunities`, `crm_opportunity_contacts`, `crm_contacts.lifecycle`, `customer_contracts.opportunity_id` | “CRM is in preview” with links to Organizations and contacts, Support and Grants |
+| Make | `20261217140000_flown_make.sql` | `make_roles`, `make_access()` and the Make record tables | “Make is in preview” with links to the field operations pages (Stations, Station designs, Builds, Machines, Monitoring, Field tests, Aircraft, Compliance) |
+| Chat | `20261216010000_chat_activity.sql` | `chat_unread_counts()`, `chat_thread_counts()`, `chat_mark_read()`, `chat_report_typing()` | “Unread counts unavailable” with a retry; mark-as-read and typing indicators fail. The migration also adds a typing policy on `realtime.messages`; check it is not already there first. |
+
+Production migration history uses different version numbers from the repo files, so verify objects (`to_regclass`, `to_regprocedure`) rather than `migration list`. There is no staging project; test writes have only been run against local fixtures.
+
 ## Deploying
 
 1. Run `npm run check`. Types, lint, tests and the build must all pass.

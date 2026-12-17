@@ -1,24 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
-  ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, ChartNoAxesCombined, CreditCard,
-  ChevronDown, Download, FileText, Landmark, LayoutDashboard, List, Plus, Receipt, Search, X,
+  ArrowDownLeft, ArrowLeftRight, ArrowRight, ArrowUpRight, Download, Landmark, Plus, Search, X,
 } from 'lucide-react';
 import { followWorkspaceLink } from '../../lib/navigate';
-import { useModuleVisibility } from '../../lib/useModuleVisibility';
+import { supabase } from '../../lib/supabase';
+import { AppLocalNav, useFinanceRecordLinks, useLocalNavGroups, type LocalNavItem } from '../navigation/AppLocalNav';
 import { accounts, balance, cashflow, demoRecords, draftKinds, ledgerCsv, money, periods, posted, sections, totalBalance, transactions, type DraftKind, type FinanceDraft, type FinanceSection } from './financeDemo';
 import './financeWorkspace.css';
 
-const icons = {
-  accounts: Landmark, transactions: List, cards: CreditCard, invoices: FileText,
-  bills: Receipt, tax: FileText, reports: ChartNoAxesCombined,
-};
-const linked = [
-  { key: 'grants', href: '/company/grants', label: 'Grants' },
-  { key: 'grants', href: '/company/find-grants', label: 'Find grants' },
-  { key: 'grants', href: '/company/resources', label: 'Grant resources' },
-  { key: 'budget-expenses', href: '/engineering/flown/budget-expenses', label: 'Budget records' },
-  { key: 'donations', href: '/engineering/flown/donations', label: 'Donations' },
-];
 const taxItems = [
   { label: 'Reconcile the year-end ledger', description: 'Match posted transactions to statements and flag missing receipts.' },
   { label: 'Gather invoices and vendor records', description: 'Collect payment records, receipts, and any tax documents your accountant requests.' },
@@ -179,20 +168,62 @@ function draftDetails(draft: FinanceDraft): Detail['fields'] {
   ];
 }
 
+const recordCount: Record<string, () => PromiseLike<{ count: number | null; error: unknown }>> = {
+  '/company/grants': () => supabase.from('grants').select('id', { count: 'exact', head: true }),
+  '/engineering/flown/budget-expenses': () => flownCount('budget-expenses'),
+  '/engineering/flown/donations': () => flownCount('donations'),
+  '/engineering/flown/fiscal-sponsor': () => flownCount('fiscal-sponsor'),
+};
+function flownCount(moduleKey: string) {
+  return supabase.from('flown_records').select('id', { count: 'exact', head: true }).eq('module_key', moduleKey).is('deleted_at', null).eq('is_test', false);
+}
+
+function LiveOverview({ records }: { records: LocalNavItem[] }) {
+  const [counts, setCounts] = useState<Record<string, number | null>>({});
+  const keys = records.map(({ href }) => href).join('|');
+  useEffect(() => {
+    let active = true;
+    keys.split('|').filter((href) => recordCount[href]).forEach((href) => {
+      void Promise.resolve(recordCount[href]()).then(({ count, error }) => {
+        if (active) setCounts((current) => ({ ...current, [href]: error ? null : count }));
+      }, () => { if (active) setCounts((current) => ({ ...current, [href]: null })); });
+    });
+    return () => { active = false; };
+  }, [keys]);
+  const countText = (href: string) => {
+    if (!recordCount[href]) return '';
+    if (!(href in counts)) return 'Loading…';
+    const value = counts[href];
+    return value === null || value === undefined ? 'Count unavailable' : `${value} ${value === 1 ? 'record' : 'records'}`;
+  };
+  return <div className="finance-overview-live">
+    <Panel title="Live records" action={<span className="finance-live-tag">Live</span>}>
+      {records.length ? <ul className="finance-live-list">{records.map(({ href, label }) => <li key={href}>
+        <FinanceLink href={href}><strong>{label}</strong><small>{countText(href)}</small><ArrowRight /></FinanceLink>
+      </li>)}</ul> : <p className="finance-panel-note">You don’t have access to any Finance records yet. Ask an admin for access.</p>}
+    </Panel>
+    <Panel title="Banking" action={<span className="finance-setup-tag">Not connected</span>}>
+      <div className="finance-balance finance-balance-unknown"><span>Balance</span><strong aria-label="Balance unknown, banking not connected">—</strong></div>
+      <p className="finance-panel-note">No bank or Stripe account is connected, so Flown doesn’t know this balance. It is not $0.</p>
+      <FinanceLink href="/finance/demo" className="finance-inline">See how banking will look with sample data <ArrowRight /></FinanceLink>
+    </Panel>
+  </div>;
+}
+
 export function FinanceWorkspace({ routePath }: { routePath: string }) {
-  const { isVisible } = useModuleVisibility();
+  const navGroups = useLocalNavGroups('finance');
+  const records = useFinanceRecordLinks();
   const section = sections.find(({ id }) => routePath.replace(/\/$/, '') === `/finance/${id}`);
   const overview = /^\/finance\/?$/.test(routePath);
+  const demo = /^\/finance\/demo\/?$/.test(routePath);
   const [drafts, setDrafts] = useState<FinanceDraft[]>([]);
   const [draftKind, setDraftKind] = useState<DraftKind>();
   const [detail, setDetail] = useState<Detail>();
   const [checked, setChecked] = useState<string[]>([]);
   const [notice, setNotice] = useState('');
   const canvas = useRef<HTMLElement>(null);
-  const mobileNav = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
     canvas.current?.scrollTo?.(0, 0);
-    if (mobileNav.current) mobileNav.current.open = false;
   }, [routePath]);
   const start = (kind: DraftKind) => setDraftKind(kind);
   const download = (rows: typeof transactions) => {
@@ -203,38 +234,22 @@ export function FinanceWorkspace({ routePath }: { routePath: string }) {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
-  const actions = overview ? ['send', 'request', 'transfer', 'deposit', 'invoice'] as const : section && draftActions[section.id];
-  const visibleDrafts = overview ? drafts : drafts.filter(({ kind }) =>
+  const actions = demo ? ['send', 'request', 'transfer', 'deposit', 'invoice'] as const : section && draftActions[section.id];
+  const visibleDrafts = demo ? drafts : drafts.filter(({ kind }) =>
     section?.id === 'accounts' ? ['send', 'request', 'transfer', 'deposit'].includes(kind) : actions?.some((action) => action === kind));
-  const navLinks = <div className="finance-nav-links">
-        <FinanceLink href="/finance" current={overview}><LayoutDashboard />Overview</FinanceLink>
-        {sections.map(({ id, label }) => {
-          const Icon = icons[id];
-          return <FinanceLink key={id} href={`/finance/${id}`} current={section?.id === id}><Icon />{label}</FinanceLink>;
-        })}
-        {linked.some(({ key }) => isVisible(key)) && <span className="finance-nav-caption">Workspace records</span>}
-        {linked.filter(({ key }) => isVisible(key)).map(({ href, label }) =>
-          <FinanceLink key={href} href={href}><ArrowUpRight />{label}</FinanceLink>)}
-      </div>;
+  const sample = demo || !!section;
   return <div className="finance-workspace">
-    <nav className="finance-nav" aria-label="Finance sections">
-      <div className="finance-nav-desktop">
-        <div className="finance-nav-brand"><Landmark /> <strong>Finance</strong></div>
-        {navLinks}
-      </div>
-      <details className="finance-nav-mobile" ref={mobileNav}>
-        <summary><Landmark /> Finance <span>{section?.label ?? 'Overview'}</span> <ChevronDown /></summary>
-        {navLinks}
-      </details>
-    </nav>
+    <AppLocalNav app="finance" routePath={routePath} groups={navGroups} />
     <main className="finance-canvas" ref={canvas}>
       <div className="finance-inner">
         <header className="finance-page-heading">
-          <div><h1>{overview ? 'Finance overview' : section?.label ?? 'Finance page not found'}</h1>
-            <p>{overview ? 'See what came in, what went out, and what needs your attention.' : section?.description ?? 'Choose a section from the Finance menu.'}</p></div>
-          <span className="finance-mode">Demo mode</span>
+          <div><h1>{overview ? 'Finance' : demo ? 'Banking demo' : section?.label ?? 'Finance page not found'}</h1>
+            <p>{overview ? 'Grants, donations and budget records are live. Banking isn’t connected yet.'
+              : demo ? 'See what came in, what went out, and what needs your attention, using sample data.'
+              : section?.description ?? 'Choose a section from the Finance menu.'}</p></div>
+          {sample && <span className="finance-mode">Demo · sample data</span>}
         </header>
-        <p className="finance-disclosure">Banking and tax figures are sample data. Stripe isn’t connected; linked workspace records are live.</p>
+        {sample && <p className="finance-disclosure">Everything on this page is sample data. Stripe and bank feeds aren’t connected, and nothing here is sent or saved.</p>}
         {actions && <div className="finance-actions" aria-label="Demo finance actions">
           {actions.map((kind) => {
             const Icon = kind === 'send' ? ArrowUpRight : kind === 'request' ? ArrowDownLeft : kind === 'transfer' ? ArrowLeftRight : Plus;
@@ -242,7 +257,8 @@ export function FinanceWorkspace({ routePath }: { routePath: string }) {
           })}
         </div>}
         {notice && <p className="finance-notice" role="status">{notice}</p>}
-        {overview && <>
+        {overview && <LiveOverview records={records} />}
+        {demo && <>
           <div className="finance-overview-grid">
             <CashFlow />
             <div className="finance-side-stack">

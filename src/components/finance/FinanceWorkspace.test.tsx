@@ -5,6 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FinanceWorkspace } from './FinanceWorkspace';
 
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key === 'grants' }) }));
+vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ finance: 2 }) }));
+const counts = vi.hoisted(() => ({ grants: { count: 4 as number | null, error: null as unknown } }));
+vi.mock('../../lib/supabase', () => {
+  const chain = (table: string): unknown => new Proxy({}, {
+    get: (_target, key) => key === 'then'
+      ? (resolve: (value: unknown) => void) => resolve(table === 'grants' ? counts.grants : { count: 0, error: null })
+      : () => chain(table),
+  });
+  return { supabase: { from: (table: string) => chain(table) } };
+});
 
 describe('Finance demo workspace', () => {
   let container: HTMLDivElement;
@@ -37,11 +47,29 @@ describe('Finance demo workspace', () => {
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  it('shows a labeled preview with live grant links and excludes pending activity from cash flow', async () => {
+  it('leads with live records and shows unconnected banking as unknown rather than $0', async () => {
     await render('/finance');
-    expect(container.textContent).toContain('Stripe isn’t connected');
-    expect(container.querySelector('a[href="/company/grants"]')).not.toBeNull();
+    const live = container.querySelector('.finance-live-list')!;
+    expect(live.querySelector('a[href="/company/grants"]')?.textContent).toContain('4 records');
     expect(container.querySelector('a[href$="/budget-expenses"]')).toBeNull();
+    expect(container.textContent).toContain('Not connected');
+    expect(container.querySelector('.finance-balance-unknown strong')?.textContent).toBe('—');
+    expect(container.textContent).not.toContain('$0.00');
+    expect(container.textContent).not.toMatch(/Demo · sample data|Send money|Create invoice/);
+  });
+
+  it('shows an unavailable count instead of zero when a record count fails', async () => {
+    counts.grants = { count: null, error: { message: 'offline' } };
+    await render('/finance');
+    expect(container.querySelector('.finance-live-list a[href="/company/grants"]')?.textContent).toContain('Count unavailable');
+    counts.grants = { count: 4, error: null };
+  });
+
+  it('keeps sample banking and money actions in the labeled demo view', async () => {
+    await render('/finance/demo');
+    expect(container.textContent).toContain('Demo · sample data');
+    expect(container.textContent).toContain('Stripe and bank feeds aren’t connected');
+    expect(container.querySelector('nav a[href="/finance/demo"]')?.getAttribute('aria-current')).toBe('page');
     expect(container.textContent).not.toMatch(/hack club/i);
     expect(container.textContent).toContain('$631.50');
     await click('Nov');
@@ -50,7 +78,7 @@ describe('Finance demo workspace', () => {
   });
 
   it('keeps a reviewed invoice draft local without adding a transaction or changing balances', async () => {
-    await render('/finance');
+    await render('/finance/demo');
     const originalBalance = container.querySelector('.finance-balance')!.textContent;
     await click('Create invoice');
     const fields = container.querySelectorAll<HTMLInputElement>('dialog input');

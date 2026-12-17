@@ -63,7 +63,9 @@ html[data-theme='light'] .brand-workspace {
 .br-muted { color:var(--br-muted); }
 .br-error { color:var(--br-danger); overflow-wrap:anywhere; }
 .br-dashboard { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
-.br-queue { grid-column:1/-1; }
+.br-queue, .br-setup { grid-column:1/-1; }
+.br-setup p { margin:0; max-width:62ch; }
+.br-setup .br-row { flex-wrap:wrap; gap:12px; align-items:center; }
 .br-lanes { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-block:1px solid var(--br-line); }
 .br-lanes > div { padding:12px; }
 .br-lanes > div + div { border-left:1px solid var(--br-line); }

@@ -8,10 +8,11 @@ const data = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown>[]>,
   failures: [] as string[],
   overdueGrantCount: undefined as number | null | undefined,
+  userName: 'Colin Loftus',
 }));
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => ({
-    currentUser: { id: 'me', name: 'Colin Loftus' }, users: [{ id: 'lars', name: 'Lars' }], calendarEvents: [],
+    currentUser: { id: 'me', name: data.userName }, users: [{ id: 'lars', name: 'Lars' }], calendarEvents: [],
     setActiveTab: vi.fn(), setIsAddEventOpen: vi.fn(),
   }),
 }));
@@ -37,21 +38,29 @@ describe('Home needs attention', () => {
   let host: HTMLDivElement; let root: Root;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    data.rows = {}; data.failures = []; data.overdueGrantCount = undefined;
+    data.rows = {}; data.failures = []; data.overdueGrantCount = undefined; data.userName = 'Colin Loftus';
     localStorage.clear();
     window.history.replaceState({}, '', '/home');
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
-  it('keeps the live dashboard linked from the Home shortcut', async () => {
+  it('puts Needs attention right after the greeting with compact links and no Home self-link', async () => {
     data.rows.grants = [{ id: 'g1', name: 'Prop 4 wildfire grant', owner_id: 'lars', next_action: 'Send the budget sheet', next_follow_up_at: '2020-01-01', decision_due_at: null, term_end: null, stage: 'applied' }];
     data.rows.program_tasks = [{ id: 't1', title: 'Mount camera arm', status: 'blocked', due_date: null, assignee_id: null, assigned_ids: [], notes: null, updated_at: '2026-12-01T10:00:00Z' }];
     await act(async () => root.render(<HomePage />));
     const section = host.querySelector('[aria-labelledby="needs-attention-title"]')!;
-    const homeShortcut = host.querySelector<HTMLAnchorElement>('[aria-label="Workspace shortcuts"] a');
-    expect(homeShortcut?.hash).toBe('#needs-attention-title');
-    expect(host.querySelector(homeShortcut!.hash)).toBe(section.querySelector('h2'));
+    const frame = host.querySelector('.flown-home-frame')!;
+    expect([...frame.children].map((child) => child.tagName)).toEqual(['HEADER', 'SECTION', 'DIV']);
+    expect(frame.children[1]).toBe(section);
+    expect(host.querySelector('h1')?.textContent).toMatch(/^Good (morning|afternoon|evening), Colin$/);
+    const links = [...host.querySelectorAll<HTMLAnchorElement>('[aria-label="Workspace shortcuts"] a')];
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Chat', '/chat'], ['Meetings', '/meetings'], ['Calendar', '/calendar'], ['Stations', '/wildfire/deployments']]);
+    expect(host.querySelector('a[href="/home"], a[href^="#"]')).toBeNull();
+    expect(host.querySelector('img')).toBeNull();
+    expect(host.textContent).not.toContain('Workspace online');
+    await act(async () => links[3].click());
+    expect(location.pathname).toBe('/wildfire/deployments');
     expect(host.querySelector('[aria-label="At a glance"]')?.textContent).toContain('1 overdue follow-up');
     expect(section.textContent).toContain('Prop 4 wildfire grant');
     expect(section.textContent).toContain('Follow-up was due Jan 1');
@@ -73,10 +82,12 @@ describe('Home needs attention', () => {
     expect(counts.querySelector('a[href="/company/grants"]')?.textContent).toBe('1 grant');
     await act(async () => overdue.click());
     expect(location.search).toBe('?followUp=overdue');
-    const banner = host.querySelector('[aria-labelledby="operations-title"]')!;
-    await act(async () => banner.querySelector<HTMLAnchorElement>('a[href="/wildfire/deployments"]')!.click());
-    expect(location.pathname).toBe('/wildfire/deployments');
-    expect(banner.querySelector('a[target="_blank"]')?.textContent).toBe('Photo: U.S. Forest Service');
+  });
+
+  it('drops the trailing comma when the user has no name', async () => {
+    data.userName = '';
+    await act(async () => root.render(<HomePage />));
+    expect(host.querySelector('h1')?.textContent).toMatch(/^Good (morning|afternoon|evening)$/);
   });
 
   it('keeps multiple attention records actionable and expands beyond the initial queue', async () => {
@@ -103,7 +114,6 @@ describe('Home needs attention', () => {
     await act(async () => root.render(<HomePage />));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
     expect(host.textContent).toContain('may be incomplete');
-    expect(host.textContent).toContain('Some data unavailable');
     expect(host.textContent).not.toContain('Workspace online');
     expect(host.textContent).not.toContain('All clear');
     const glance = host.querySelector('[aria-label="At a glance"]')?.textContent || '';
@@ -118,9 +128,17 @@ describe('Home needs attention', () => {
     expect(deadlines?.textContent).not.toContain('Open tasks');
   });
 
+  it('names the next deadline when nothing needs attention', async () => {
+    data.rows.grant_reports = [{ id: 'report', grant_id: 'g1', title: 'Quarterly report', due_date: '2099-01-05', status: 'upcoming' }];
+    await act(async () => root.render(<HomePage />));
+    expect(host.querySelector('.flown-home-attention-clear')?.textContent).toContain('You’re all clear. Next deadline: Quarterly report, Jan 5.');
+  });
+
   it('keeps zero-count stats out of the way', async () => {
     await act(async () => root.render(<HomePage />));
     expect(host.textContent).toContain('Nothing is overdue, blocked or waiting on anyone.');
+    expect(host.textContent).toContain('You’re all clear. No upcoming deadlines.');
+    expect(host.textContent).toContain('Open tasks');
     expect(host.querySelector('[aria-label="At a glance"]')).toBeNull();
   });
 });

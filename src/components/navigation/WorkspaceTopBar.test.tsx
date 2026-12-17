@@ -34,7 +34,11 @@ vi.mock('../../context/WorkspaceContext', () => ({
     };
   },
 }));
-vi.mock('../../lib/supabase', () => ({ supabase: { functions: { invoke: vi.fn() } } }));
+vi.mock('../../lib/supabase', () => ({ supabase: {
+  functions: { invoke: vi.fn() },
+  from: () => ({ select: () => ({ limit: async () => ({ error: null }) }) }),
+  rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.make_access(p_area) in the schema cache' } }),
+} }));
 vi.mock('../../lib/appUpdate', () => ({ checkForUpdate: async () => false, installApp: vi.fn(), useAppUpdate: () => ({ canInstall: false, updateReady: false }) }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ programs: 2, finance: 0 }) }));
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key !== 'requests' }) }));
@@ -115,6 +119,9 @@ describe('Workspace top bar', () => {
     expect(launcher.querySelector('a[href="/engineering/flown/requests"]')).toBeNull();
     expect(launcher.querySelector('a[href="/engineering/flown/budget-expenses"]')?.textContent).toBe('Finance');
     expect(launcher.querySelector('a[href="/home"]')).toBeNull();
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(launcher.querySelector('a[href="/make"]')?.textContent).toBe('MakePreview');
+    expect(launcher.querySelector('a[href="/brand"]')?.textContent).toBe('Brand');
     await act(async () => launcher.querySelector<HTMLAnchorElement>('a[href="/programs/tasks"]')!.click());
     expect(location.pathname).toBe('/programs/tasks');
     expect(host.querySelector('nav[aria-label="Workspace apps"]')).toBeNull();

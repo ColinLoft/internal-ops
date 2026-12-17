@@ -99,10 +99,12 @@ describe('CRM workspace', () => {
     expect(db.writes[db.writes.length - 1]).toMatchObject({ table: 'crm_opportunities', op: 'update', values: { stage: 'awarded' }, filters: [['id', 'o2']] });
   });
 
-  it('asks for the migration when the new tables are missing', async () => {
+  it('shows Members a preview with working links instead of migration steps when the new tables are missing', async () => {
     db.failTable = 'crm_opportunities';
     await render('/crm');
-    expect(container.textContent).toContain('CRM needs a database update');
+    expect(container.querySelector('h1')?.textContent).toBe('CRM is in preview');
+    expect(container.textContent).not.toMatch(/migration|\.sql/i);
+    expect([...container.querySelectorAll('.crm-preview-links a')].map((link) => link.getAttribute('href'))).toContain('/customers/organizations');
   });
 
   it('sends old CRM contract links to Legal', async () => {

@@ -3,6 +3,8 @@ import { Bell, ChevronDown, Plus, Search, Wrench } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { userFacingError } from '../../lib/userFacingError';
+import { isMissingSchema } from '../../lib/appReadiness';
+import { useFieldOperationLinks } from '../navigation/AppLocalNav';
 import { ChoiceField, Collection, Link, auditSchema, download, rowQuery, type Access, type Person } from './MakeRecords';
 import { PrintExport } from './PrintExport';
 import { AREAS, GROUPS, PAGES, ROLES, VIEWS, csv, makeHref, pretty, rowTitle, text, type Row } from './makeModel';
@@ -46,14 +48,15 @@ const descriptions: Record<string,string> = {
 };
 
 function useAccess(profileId: string) {
-  const [state,setState] = useState<{ access: Access; loading: boolean; error: string }>({ access:{}, loading:true, error:'' });
+  const [state,setState] = useState<{ access: Access; loading: boolean; error: string; preview: boolean }>({ access:{}, loading:true, error:'', preview:false });
   useEffect(() => {
     let active = true;
     void Promise.all(AREAS.map(area => supabase.rpc('make_access',{ p_area:area }))).then(results => {
       if (!active) return;
       const error = results.find(result => result.error)?.error;
-      setState({ access:Object.fromEntries(AREAS.map((area,index) => [area,results[index].data === true])), loading:false,
-        error:error ? userFacingError(error,'Make permissions could not be loaded. Apply the Make database migration and reload.') : '' });
+      const preview = isMissingSchema(error ?? null);
+      setState({ access:Object.fromEntries(AREAS.map((area,index) => [area,results[index].data === true])), loading:false, preview,
+        error:error && !preview ? userFacingError(error,'Make permissions could not be loaded. Refresh to try again.') : '' });
     });
     return () => { active = false; };
   }, [profileId]);
@@ -62,7 +65,13 @@ function useAccess(profileId: string) {
 
 export default function MakeWorkspace({ routePath }: { routePath: string }) {
   const { currentUser, users } = useWorkspace();
-  const { access, loading, error } = useAccess(currentUser.id);
+  const { access, loading, error, preview } = useAccess(currentUser.id);
+  const fieldLinks = useFieldOperationLinks();
+  const showNav = access.read || preview;
+  const fieldGroup = (mobile: boolean) => !!fieldLinks.length && <details open={mobile ? undefined : true}>
+    <summary>Field operations{!mobile && <ChevronDown size={14} aria-hidden />}</summary>
+    {fieldLinks.map(({ href,label }) => mobile ? <Link key={href} href={href}>{label}</Link> : <div key={href}><Link href={href}>{label}</Link></div>)}
+  </details>;
   const [, , section = '', id, sub] = routePath.replace(/\/+$/,'').split('/');
   const title = PAGES.find(([key]) => key === section)?.[1] ?? extraTitles[section] ?? 'Page not found';
   const [notice,setNotice] = useState('');
@@ -95,19 +104,21 @@ export default function MakeWorkspace({ routePath }: { routePath: string }) {
     return <p>{works ? 'This page is not available with your current permissions.' : 'No Make page exists at this address.'}</p>;
   }
   return <div className="make-workspace">
-    {access.read && <aside className="mk-sidebar"><nav aria-label="Make navigation">
+    {showNav && <aside className="mk-sidebar"><nav aria-label="Make navigation">
       <div className="mk-brand"><Wrench size={17} aria-hidden /> <Link href="/make">Make</Link></div>
-      {GROUPS.map(([group,items]) => <details key={group} open={group === 'Overview' || [...items].some(([key]) => key === section || key === internalName)}>
+      {!preview && GROUPS.map(([group,items]) => <details key={group} open={group === 'Overview' || [...items].some(([key]) => key === section || key === internalName)}>
         <summary>{group}<ChevronDown size={14} aria-hidden /></summary>
         {items.map(([key,label]) => <div key={key} className={key === section || (!!key && key === internalName) ? 'mk-selected' : undefined}><Link href={makeHref(key)}>{label}</Link></div>)}
       </details>)}
+      {fieldGroup(false)}
       {access.admin && <div className="mk-access-link"><Link href="/make/access">Manage access</Link></div>}
     </nav></aside>}
     <main className="mk-main">
-      {access.read && <><details key={section} className="mk-mobile-nav"><summary>Make navigation <ChevronDown size={15} aria-hidden /></summary>
-        {GROUPS.map(([group,items]) => <details key={group} open={[...items].some(([key]) => key === section)}><summary>{group}</summary>{items.map(([key,label]) => <Link key={key} href={makeHref(key)}>{label}</Link>)}</details>)}
-        {access.admin && <Link href="/make/access">Manage access</Link>}</details>
-        <header className="mk-top"><GlobalSearch /><Notifications me={currentUser.id} />
+      {showNav && <details key={section} className="mk-mobile-nav"><summary>Make navigation <ChevronDown size={15} aria-hidden /></summary>
+        {!preview && GROUPS.map(([group,items]) => <details key={group} open={[...items].some(([key]) => key === section)}><summary>{group}</summary>{items.map(([key,label]) => <Link key={key} href={makeHref(key)}>{label}</Link>)}</details>)}
+        {fieldGroup(true)}
+        {access.admin && <Link href="/make/access">Manage access</Link>}</details>}
+      {access.read && <><header className="mk-top"><GlobalSearch /><Notifications me={currentUser.id} />
           <details className="mk-pop"><summary className="mk-primary"><Plus size={16} aria-hidden /> Quick actions</summary>
             <div className="mk-pop-panel">{quick.map(([target,label]) => <Link key={target} href={`${makeHref(target)}?new=1`}>{label}</Link>)}</div>
           </details></header></>}
@@ -115,7 +126,8 @@ export default function MakeWorkspace({ routePath }: { routePath: string }) {
         <div className="mk-heading"><div><h1>{section ? title : 'Make'}</h1>
           <p>{section ? descriptions[section] : 'Design, develop, build, and manage everything Flown creates.'}</p></div></div>
         {notice && <p role="status">{notice}</p>}
-        {loading ? <p role="status">Loading Make permissions…</p> : error ? <p role="alert" className="mk-error">{error}</p>
+        {loading ? <p role="status">Loading Make permissions…</p> : preview ? <MakePreview links={fieldLinks} admin={currentUser.systemRole === 'admin'} />
+          : error ? <p role="alert" className="mk-error">{error}</p>
           : !access.read ? <p>Make is available to active Flown staff.</p> : <>
             {internalName && !id && <nav className="mk-tabs" aria-label={`${title} views`}>{tabs[internalName].map(([key,label]) =>
               <span className={key === section ? 'mk-selected' : ''} key={key}><Link href={makeHref(key)}>{label}</Link></span>)}</nav>}
@@ -124,6 +136,16 @@ export default function MakeWorkspace({ routePath }: { routePath: string }) {
       </div>
     </main>
   </div>;
+}
+
+function MakePreview({ links, admin }: { links: { href: string; label: string }[]; admin: boolean }) {
+  return <section className="mk-panel mk-preview" aria-labelledby="mk-preview-title">
+    <h2 id="mk-preview-title">Make is in preview</h2>
+    <p>Projects, parts, work orders and the other Make records aren’t switched on for this workspace yet.
+      {links.length ? ' Field operations already work, so you can carry on there:' : ' An administrator will let you know when it’s ready.'}</p>
+    {!!links.length && <ul>{links.map(({ href,label }) => <li key={href}><Link href={href}>{label}</Link></li>)}</ul>}
+    {admin && <p className="mk-muted">Admin note: this needs the Make database update (<code>20261217140000_flown_make.sql</code>). See the admin handoff before applying it.</p>}
+  </section>;
 }
 
 function Dashboard({ me }: { me: string }) {

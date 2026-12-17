@@ -266,7 +266,18 @@ export function CrmWorkspace({ routePath }: { routePath: string }) {
   else if (route.section === 'contracts') body = <p className="crm-empty">Contracts are now in Legal. Opening…</p>;
   else if (route.section === 'support') body = supportAccess.canView ? <Suspense fallback={<p className="crm-empty">Loading support…</p>}><SupportPage /></Suspense>
     : <div className="crm-missing"><h1>Support</h1><p>You don’t have access to Support. Ask an admin for access.</p></div>;
-  else if (setupNeeded) body = <div className="crm-missing" role="alert"><h1>CRM needs a database update</h1><p>Apply the latest migration (<code>20261217090000_crm_pipelines.sql</code>) to turn on opportunities, stakeholders and lead status.</p></div>;
+  else if (setupNeeded) body = <section className="crm-missing" aria-labelledby="crm-preview-title">
+    <h1 id="crm-preview-title">CRM is in preview</h1>
+    <p>Opportunities, stakeholders and lead status aren’t switched on for this workspace yet. Your existing contacts and organizations are safe, and you can keep working with them here:</p>
+    <ul className="crm-preview-links">
+      <li><a href="/customers/organizations" onClick={(event) => followWorkspaceLink(event, '/customers/organizations')}>Organizations and contacts</a></li>
+      {supportAccess.canView && <li><a href="/crm/support" onClick={(event) => followWorkspaceLink(event, '/crm/support')}>Support conversations</a></li>}
+      {financeAccess.canView && <li><a href="/company/grants" onClick={(event) => followWorkspaceLink(event, '/company/grants')}>Grants</a></li>}
+    </ul>
+    {currentUser.systemRole === 'admin'
+      ? <p className="crm-preview-admin">Admin note: this needs the CRM pipelines database update (<code>20261217090000_crm_pipelines.sql</code>). See the admin handoff before applying it.</p>
+      : <p>An administrator will let you know when the full CRM is ready.</p>}
+  </section>;
   else if (error) body = <div className="crm-missing" role="alert"><h1>CRM couldn’t load</h1><p>{error}</p><button type="button" className="crm-button" onClick={() => { setLoading(true); void load(); }}>Try again</button></div>;
   else if (loading) body = <p className="crm-empty" role="status">Loading CRM…</p>;
   else body = <>

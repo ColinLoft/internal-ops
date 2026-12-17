@@ -3,6 +3,7 @@ import { Bell, Grip, Plus } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
+import { useAppReadiness } from '../../lib/appReadiness';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
 import { NotificationCenter } from '../notifications/NotificationCenter';
 import { GlobalSearch } from './GlobalSearch';
@@ -14,21 +15,24 @@ import { WorkspaceProfile } from './WorkspaceProfile';
 const WorkspaceApps: React.FC<{ routePath: string; onNavigate: () => void }> = ({ routePath, onNavigate }) => {
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
+  const readiness = useAppReadiness();
   const current = appGroupForPath(routePath)?.id;
   return (
     <nav aria-label="Workspace apps" className="workspace-apps">
       <ul className="workspace-apps-grid">
-        {allowedAppGroups(access, isVisible).map(({ id, label, href, icon: Icon }) => (
-          <li key={id}>
+        {allowedAppGroups(access, isVisible).map(({ id, label, href, icon: Icon }) => {
+          const preview = (id === 'crm' || id === 'make') && readiness[id] === 'preview';
+          return <li key={id}>
             <a href={href} aria-current={id === current ? 'page' : undefined} className="workspace-app" onClick={(event) => {
               followWorkspaceLink(event, href);
               if (event.defaultPrevented) onNavigate();
             }}>
               <Icon aria-hidden="true" strokeWidth={1.75} />
               <span>{label}</span>
+              {preview && <span className="workspace-app-tag">Preview</span>}
             </a>
-          </li>
-        ))}
+          </li>;
+        })}
       </ul>
     </nav>
   );

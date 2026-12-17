@@ -66,15 +66,25 @@ function Workspace({ routePath }: { routePath:string }) {
   const title=page?.[1] ?? 'Page not found';
   const post=posts.rows.find(row=>row.id===id);
   const duplicate=posts.rows.find(row=>row.id===params.get('copy'));
+  const noAccounts=!accounts.loading && !accounts.error && !accounts.rows.some(row=>row.status==='connected');
+  // Analytics and Reports stay reachable by address but leave the menu until a platform has synced metrics.
+  const noMetrics=!metrics.loading && !metrics.error && !metrics.rows.length;
+  const hidden=(key:string)=>noMetrics && (key==='analytics' || key==='reports') && key!==section;
   const nav=<>{BRAND_GROUPS.map(([group,pages])=><div key={group} className="br-nav-group"><span>{group}</span>
-    {pages.map(([key,label])=><div key={key} className={key===section ? 'br-selected' : undefined}><BrandLink href={brandHref(key)}>{label}</BrandLink></div>)}
+    {pages.filter(([key])=>!hidden(key)).map(([key,label])=><div key={key} className={key===section ? 'br-selected' : undefined}><BrandLink href={brandHref(key)}>{label}</BrandLink></div>)}
   </div>)}</>;
   function content() {
     if (!page || extra || (id && section!=='publishing')) return <p>No Brand page exists at this address.</p>;
     if (!section) {
       const snapshots=latestMetrics(metrics.rows,false), postMetrics=latestMetrics(metrics.rows,true);
       return <div className="br-dashboard">
-        <section className="br-panel br-stack br-queue"><div className="br-row br-between"><h2>Publishing queue</h2><BrandLink href={brandHref('calendar')}>Open calendar</BrandLink></div>
+        {noAccounts && <section className="br-panel br-stack br-setup" aria-labelledby="br-setup-title">
+          <h2 id="br-setup-title">Connect a social account to start publishing</h2>
+          <p>X, YouTube, LinkedIn and Instagram aren’t connected yet, so there are no posts, comments or analytics to show. Nothing here is sample data.</p>
+          <div className="br-row"><BrandLink href={brandHref('accounts')} primary>Set up accounts</BrandLink>
+            <BrandLink href={brandHref('content')}>Write in Content Manager</BrandLink><BrandLink href={brandHref('media')}>Open Media Library</BrandLink></div>
+        </section>}
+        {!noAccounts && <section className="br-panel br-stack br-queue"><div className="br-row br-between"><h2>Publishing queue</h2><BrandLink href={brandHref('calendar')}>Open calendar</BrandLink></div>
           <div className="br-lanes">{platforms.map(platform=><div key={platform}><b>{PLATFORM[platform]}</b>
             <small>{accounts.loading ? 'Checking connection…' : accounts.error ? 'Connection unavailable' :
               accounts.rows.some(row=>row.provider===platform && row.status==='connected') ? 'Connected' : 'Not connected'}</small></div>)}</div>
@@ -82,12 +92,12 @@ function Workspace({ routePath }: { routePath:string }) {
             .sort((a,b)=>a.scheduled_at.localeCompare(b.scheduled_at)).slice(0,8),truncated:false }} empty="No posts need publishing or review.">{rows=>
             <ul className="br-list">{rows.map(row=><li key={row.id}><div><BrandLink href={brandHref('publishing',row.post_id)}>{posts.rows.find(post=>post.id===row.post_id)?.title ?? 'Open post'}</BrandLink>
               <small>{formatTime(row.scheduled_at)}</small></div><b>{readable(row.status)}</b></li>)}</ul>}</ListState>
-        </section>
-        <section className="br-panel br-stack"><div className="br-row br-between"><h2>Needs a reply</h2><BrandLink href={brandHref('inbox')}>Open inbox</BrandLink></div>
+        </section>}
+        {!noAccounts && <><section className="br-panel br-stack"><div className="br-row br-between"><h2>Needs a reply</h2><BrandLink href={brandHref('inbox')}>Open inbox</BrandLink></div>
           <ListState list={{ ...inbox,rows:inbox.rows.filter(row=>row.status!=='resolved' && !row.replied_at).slice(0,4),truncated:false }}
             empty="No unanswered comments in the synced inbox.">{rows=><ul className="br-list">{rows.map(row=><li key={row.id}><div>
               <b>{row.author || 'Unnamed account'}</b><small className="br-clamp">{row.body}</small></div></li>)}</ul>}</ListState></section>
-        <section className="br-panel br-stack"><div className="br-row br-between"><h2>Recent posts</h2><BrandLink href={brandHref('analytics')}>View analytics</BrandLink></div>
+        <section className="br-panel br-stack"><div className="br-row br-between"><h2>Recent posts</h2>{!noMetrics && <BrandLink href={brandHref('analytics')}>View analytics</BrandLink>}</div>
           <ListState list={{ ...deliveries,rows:deliveries.rows.filter(row=>row.status==='published').slice(0,4),truncated:false }} empty="No posts published through Brand yet.">{rows=>
             <ul className="br-list">{rows.map(row=><li key={row.id}><div><BrandLink href={brandHref('publishing',row.post_id)}>{posts.rows.find(post=>post.id===row.post_id)?.title ?? 'Open post'}</BrandLink>
               <small>{Object.entries(postMetrics.get(row.id)?.values ?? {}).map(([key,value])=>`${value.toLocaleString()} ${key}`).join(' · ') || 'No metrics synced'}</small></div></li>)}</ul>}</ListState></section>
@@ -96,7 +106,7 @@ function Workspace({ routePath }: { routePath:string }) {
             <ul className="br-list">{rows.map(row=>{
               const value=snapshots.get(row.id)?.values, count=value?.followers ?? value?.subscribers;
               return <li key={row.id}><span>{row.name}</span><span>{count===undefined ? 'Not available' : `${count.toLocaleString()} ${value?.followers===undefined ? 'subscribers' : 'followers'}`}</span></li>;
-            })}</ul>}</ListState></section>
+            })}</ul>}</ListState></section></>}
         <section className="br-panel br-stack"><div className="br-row br-between"><h2>Active campaigns</h2><BrandLink href={brandHref('campaigns')}>View campaigns</BrandLink></div>
           <ListState list={{ ...campaigns,rows:campaigns.rows.filter(row=>row.status==='active') }} empty="No active campaigns.">{rows=>
             <ul className="br-list">{rows.map(row=><li key={row.id}><span>{row.name}</span><small>{row.ends_on ?? 'No end date'}</small></li>)}</ul>}</ListState></section>

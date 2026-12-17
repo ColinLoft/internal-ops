@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, GripVertical, History, Settings2, Target, Flag, AlertTriangle, Inbox } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, CalendarDays, CheckCircle2, Clock3, Eye, EyeOff, Flame, GripVertical, History, Settings2, Target, Flag, AlertTriangle, Inbox } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink, navigate as go } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
 import { EmptyState, Skeleton } from '../common/Feedback';
 import { parseTaskDate } from '../programs/taskFields';
 import { useActiveTicketCount } from '../../lib/useActiveTicketCount';
-import { workspaceDestinations } from '../navigation/workspaceDestinations';
+import { workspaceApps } from '../navigation/workspaceDestinations';
 import { CLOSED_GRANT_STAGES, OVERDUE_GRANT_FOLLOW_UPS } from '../finance/grantShared';
 import { buildAttention, type AttentionItem, type AttentionSources, type AttentionTone, attentionSummary } from './needsAttention';
 import './home.css';
@@ -72,7 +72,7 @@ const loadConfig = (): { order: WidgetId[]; hidden: WidgetId[] } => {
 };
 
 export const HomePage: React.FC = () => {
-  const { currentUser, users, calendarEvents, isWorkspaceLoading, workspaceLoadError, setActiveTab, setIsAddEventOpen } = useWorkspace();
+  const { currentUser, users, calendarEvents, setActiveTab, setIsAddEventOpen } = useWorkspace();
   const [myTasks, setMyTasks] = useState<MyTask[]>([]);
   const [taskCount, setTaskCount] = useState<number | null>(null);
   const [overdueCount, setOverdueCount] = useState<number | null>(null);
@@ -177,8 +177,9 @@ export const HomePage: React.FC = () => {
 
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
-  const statusPending = loading || isWorkspaceLoading || (openSupport === null && !ticketCountError);
-  const statusIssue = Boolean(sourceErrors.length || workspaceLoadError || ticketCountError);
+  const firstName = currentUser.name?.trim().split(/\s+/)[0] || '';
+  const quickLinks = [...workspaceApps.map(({ path, label, icon }) => ({ path, label, icon })), { path: OPERATIONS_PATH, label: 'Stations', icon: Flame }];
+  const nextDeadline = allDeadlines.find((item) => item.date >= today);
   const userName = (id: string | null) => users.find((user) => user.id === id)?.name || 'Someone';
 
   const goGrants = () => go(GRANTS_PATH);
@@ -264,44 +265,15 @@ export const HomePage: React.FC = () => {
     <main data-onboarding-target="home-overview" className="flown-home min-w-0 flex-1 overflow-y-auto">
       <div className="flown-home-frame">
         <header className="flown-home-welcome">
-          <h1>{greeting},</h1>
-          <p className="flown-home-welcome-line">Welcome back to Flown.</p>
-          <p className="flown-home-welcome-copy">Stay connected, get things done, and keep operations moving.</p>
-        </header>
-
-        <nav aria-label="Workspace shortcuts" className="flown-home-shortcuts">
-          {workspaceDestinations.map(({ path, label, description, icon: Icon }) => {
-            const home = path === '/home';
-            const href = home ? '#needs-attention-title' : path;
-            return (
-              <a key={path} href={href} className="flown-home-shortcut" aria-labelledby={`home-shortcut-${label}`} onClick={home ? undefined : (event) => followWorkspaceLink(event, path)}>
-                <span className="flown-home-shortcut-icon"><Icon aria-hidden="true" strokeWidth={1.75} /></span>
-                <span id={`home-shortcut-${label}`} className="flown-home-shortcut-title">{label}</span>
-                <span className="flown-home-shortcut-copy">{description}</span>
-                <span className="flown-home-shortcut-arrow"><ArrowRight aria-hidden="true" strokeWidth={1.75} /></span>
+          <h1>{firstName ? `${greeting}, ${firstName}` : greeting}</h1>
+          <nav aria-label="Workspace shortcuts" className="flown-home-quicklinks">
+            {quickLinks.map(({ path, label, icon: Icon }) => (
+              <a key={path} href={path} className="flown-home-quicklink text-[color:var(--home-secondary)]" onClick={(event) => followWorkspaceLink(event, path)}>
+                <Icon aria-hidden="true" strokeWidth={1.75} />{label}
               </a>
-            );
-          })}
-        </nav>
-
-        <section aria-labelledby="operations-title" className="flown-home-operations">
-          <div className="flown-home-operations-photo">
-            <img src="/bradeen-hill-fire.jpg" alt="Smoke rising behind the hills during the Bradeen Hill Fire" width="960" height="720" />
-          </div>
-          <div className="flown-home-operations-copy">
-            <p className="flown-home-status" data-state={statusIssue ? 'issue' : statusPending ? 'pending' : 'ready'}>
-              {statusIssue ? 'Some data unavailable' : statusPending ? 'Checking workspace' : 'Workspace online'}
-            </p>
-            <h2 id="operations-title"><a className="flown-home-operations-link" href={OPERATIONS_PATH} aria-describedby="home-operations-destination" onClick={(event) => followWorkspaceLink(event, OPERATIONS_PATH)}>Flown Operations</a></h2>
-            <p>Wildfire detection and response.</p>
-          </div>
-          <div className="flown-home-motto">
-            <p>Detect. Respond. Protect.</p>
-            <a href="https://commons.wikimedia.org/wiki/File:Bradeen_Hill_Fire_smoke_plume_7-25-2026.jpg" target="_blank" rel="noreferrer">Photo: U.S. Forest Service</a>
-          </div>
-          <ArrowRight className="flown-home-operations-arrow" aria-hidden="true" />
-          <span id="home-operations-destination" className="sr-only">Open station deployments</span>
-        </section>
+            ))}
+          </nav>
+        </header>
 
         <section aria-labelledby="needs-attention-title" className="flown-home-attention rounded-xl border border-slate-200 bg-white">
           <header className="flown-home-attention-head">
@@ -337,7 +309,7 @@ export const HomePage: React.FC = () => {
           ) : (
             <div className="flown-home-attention-clear">
               {sourceErrors.length ? <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-500" /> : <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0 text-emerald-500" />}
-              <p className="flex-1 text-sm text-slate-700">{sourceErrors.length ? 'Attention items could not be verified. See the loading errors below.' : 'You’re all clear.'}</p>
+              <p className="flex-1 text-sm text-slate-700">{sourceErrors.length ? 'Attention items could not be verified. See the loading errors below.' : nextDeadline ? <>You’re all clear. Next deadline: <b className="font-semibold">{nextDeadline.title}</b>, {parseTaskDate(nextDeadline.date)?.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.</> : 'You’re all clear. No upcoming deadlines.'}</p>
               {!sourceErrors.length && <>
                 <button type="button" onClick={goTasks} className="text-sm font-semibold text-brand-700 hover:underline">Open tasks</button>
                 <button type="button" onClick={goGrants} className="text-sm font-semibold text-brand-700 hover:underline">Review grants</button>
