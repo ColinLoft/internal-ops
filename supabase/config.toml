@@ -78,3 +78,6 @@ verify_jwt = false
 
 [functions.brand]
 verify_jwt = false
+
+[functions.finance-stripe]
+verify_jwt = false

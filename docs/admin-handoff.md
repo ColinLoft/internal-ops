@@ -116,7 +116,7 @@ These are schema-only updates; no grant, CRM, Make or message records were seede
 
 Finance is built on Flown's own Stripe account. The fiscal sponsor module has been removed, and its records are deleted by the migration below.
 
-1. Apply `20261217160000_finance_stripe.sql`. It removes the fiscal sponsor module and adds the organization profile (legal name, EIN, address), the private `finance-files` bucket, reimbursements, check deposits, versioned documents and the Stripe action log.
+1. Apply `20261217221226_finance_stripe.sql` and `20261217221255_finance_lock_helpers.sql` (both applied to production). They remove the fiscal sponsor module and add the organization profile (legal name, EIN, address), the private `finance-files` bucket, reimbursements, check deposits, versioned documents and the Stripe action log.
 2. In Stripe, create a restricted key with read access to Balance, Charges, Customers, Invoices, Issuing cards, cardholders and transactions, and Treasury financial accounts and transactions, plus write access to Invoices, Customers, Issuing cards and Treasury outbound payments. Add it as the Edge Function secret `STRIPE_SECRET_KEY`. If the account has more than one Treasury financial account, set `STRIPE_FINANCIAL_ACCOUNT` to the one Flown should use. Never put the key in source or browser configuration.
 3. Deploy `supabase/functions/finance-stripe`. It checks the caller's Finance access for every action (view to read, edit to draft invoices, manage to send invoices, freeze cards and pay reimbursements) and records every Stripe write in `finance_stripe_actions`.
 
