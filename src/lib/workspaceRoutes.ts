@@ -1,6 +1,8 @@
 export const isKnownWorkspacePath = (pathname: string) =>
-  !/^\/company\/automation(?:\/|$)/.test(pathname)
-  && /^\/?(|home|assistant|agent(?:\/[^/]+)?|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)*|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
+  /^\/brand(?:\/[^/]+){0,2}\/?$/.test(pathname) || (
+    !/^\/company\/automation(?:\/|$)/.test(pathname)
+    && /^\/?(|home|assistant|agent(?:\/[^/]+)?|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)*|make(?:\/[^/]+){0,3}|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)*|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname)
+  );
 
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {
@@ -19,7 +21,12 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
     params.set('discipline', discipline[1]);
     return `/programs/tasks?${params}`;
   }
-  if (path === '/engineering/review') return '/programs/tasks?status=in_review';
+  if (path === '/engineering' || path === '/engineering/projects' || path === '/products') return `/make/projects${search}`;
+  if (path === '/engineering/inventory') return `/make/inventory${search}`;
+  const review = path.match(/^\/engineering\/review(?:\/([^/]+))?$/);
+  if (review) return `/make/reviews${review[1] ? `/${review[1]}` : ''}${search}`;
+  const engineeringProject = path.match(/^\/(?:engineering|products)\/(?:software|mechanical|electrical|systems)\/([^/]+)$/);
+  if (engineeringProject) return `/make/projects/${engineeringProject[1]}/history${search}`;
   if (['/customers', '/customers/contacts', '/customers/companies'].includes(path)) return `/customers/organizations${search}`;
   const legacyForm = path.match(/^\/forms(?:\/([^/]+))?$/);
   if (legacyForm) return `/company/forms${legacyForm[1] ? `?form=${encodeURIComponent(legacyForm[1])}` : ''}`;
@@ -27,7 +34,6 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
   const legacyTask = path.match(/^\/tasks\/([^/]+)$/);
   if (legacyTask) return `/programs/task/${legacyTask[1]}`;
   if (path === '/programs/calendar') return `/calendar${search}`;
-  if (path === '/products') return '/engineering/projects';
   const legacyProduct = path.match(/^\/products\/(.+)$/);
   if (legacyProduct) return `/engineering/${legacyProduct[1]}${search}`;
   if (path === '/wildfire' || path === '/wildfire/overview') return '/wildfire/opportunities';
@@ -35,7 +41,7 @@ export const legacyWorkspaceRedirect = (pathname: string, search = ''): string |
   if (path === '/messages' || path === '/channels') return `/chat${search}`;
   return null;
 };
-export type WorkspaceTab = 'home' | 'assistant' | 'chat' | 'calendar' | 'admin' | 'customers' | 'company' | 'engineering' | 'settings' | 'insights' | 'programs' | 'wildfire' | 'systems';
+export type WorkspaceTab = 'home' | 'assistant' | 'chat' | 'calendar' | 'admin' | 'customers' | 'company' | 'engineering' | 'settings' | 'insights' | 'programs' | 'wildfire' | 'systems' | 'brand';
 
 export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
   const canonical = legacyWorkspaceRedirect(pathname)?.split('?')[0] ?? pathname;
@@ -46,6 +52,8 @@ export function workspaceTabFromPath(pathname: string): WorkspaceTab | null {
   if (segment === 'chat') return 'chat';
   if (['company', 'finance', 'legal', 'gtm', 'forms'].includes(segment)) return 'company';
   if (segment === 'admin') return 'settings';
+  if (segment === 'make') return 'engineering';
+  if (segment === 'brand') return 'brand';
   if (['customers', 'engineering', 'wildfire', 'insights', 'programs', 'calendar', 'systems', 'settings'].includes(segment)) return segment as WorkspaceTab;
   return null;
 }

@@ -17,7 +17,7 @@ type Filter = 'open' | 'decided' | 'all';
 
 const statusText = (review: EngReview) => (review.status === 'decided' ? review.outcome || 'Decided' : review.status === 'in_review' ? 'In review' : 'Needs reviewers');
 
-export const ReviewPage: React.FC<{ reviewId: string | null }> = ({ reviewId }) => (reviewId ? <ReviewDetail key={reviewId} reviewId={reviewId} /> : <ReviewQueue />);
+export const ReviewPage: React.FC<{ reviewId: string | null; makeRelease?: boolean }> = ({ reviewId, makeRelease }) => (reviewId ? <ReviewDetail key={reviewId} reviewId={reviewId} makeRelease={makeRelease} /> : <ReviewQueue />);
 
 const ReviewQueue: React.FC = () => {
   const { users, currentUser } = useWorkspace();
@@ -132,7 +132,7 @@ const ReviewTeam: React.FC<{ team: Reviewer[]; isAdmin: boolean; users: ReturnTy
   );
 };
 
-const ReviewDetail: React.FC<{ reviewId: string }> = ({ reviewId }) => {
+const ReviewDetail: React.FC<{ reviewId: string; makeRelease?: boolean }> = ({ reviewId, makeRelease }) => {
   const { users, currentUser } = useWorkspace();
   const isAdmin = currentUser.systemRole === 'admin';
   const [review, setReview] = useState<EngReview | null>(null);
@@ -174,8 +174,12 @@ const ReviewDetail: React.FC<{ reviewId: string }> = ({ reviewId }) => {
   if (!review || !project) return <main className="flex-1 p-8 text-xs text-slate-400">{error || 'Loading…'}</main>;
 
   const person = (id: string | null) => (id === currentUser.id ? 'You' : users.find((user) => user.id === id)?.name || 'Unknown');
-  const isReviewer = isAdmin || team.some((member) => member.user_id === currentUser.id && member.discipline === project.discipline);
-  const canDecide = review.submitted_by === currentUser.id || project.owner_id === currentUser.id || project.created_by === currentUser.id || isAdmin;
+  const isReviewer = makeRelease === undefined
+    ? isAdmin || team.some((member) => member.user_id === currentUser.id && member.discipline === project.discipline)
+    : makeRelease && review.submitted_by !== currentUser.id;
+  const canDecide = makeRelease === undefined
+    ? review.submitted_by === currentUser.id || project.owner_id === currentUser.id || project.created_by === currentUser.id || isAdmin
+    : makeRelease && review.submitted_by !== currentUser.id;
   const teamSize = team.filter((member) => member.discipline === project.discipline).length;
   const required = Math.max(1, Math.min(MIN_VOTES, teamSize || 1));
   const closed = review.status === 'decided';
@@ -191,9 +195,9 @@ const ReviewDetail: React.FC<{ reviewId: string }> = ({ reviewId }) => {
     if (voteError) setError(voteError.message); else { setError(''); await load(); }
   };
   const decide = async () => {
-    const { error: decideError } = await supabase.from('eng_reviews').update({ status: 'decided', outcome, decision_note: note.trim() || null, decided_by: currentUser.id, decided_at: new Date().toISOString() }).eq('id', review.id);
+    const { error: decideError } = await supabase.from('eng_reviews').update({ status: 'decided', outcome, decision_note: note.trim() || null, decided_by: currentUser.id, decided_at: new Date().toISOString() }).eq('id', review.id).select('id').single();
     if (decideError) { setError(decideError.message); return; }
-    await supabase.from('eng_project_entries').insert({ project_id: project.id, author_id: currentUser.id, kind: 'decision', body: `${review.title}: ${outcome}${note.trim() ? `. ${note.trim()}` : ''}` });
+    if (makeRelease === undefined) await supabase.from('eng_project_entries').insert({ project_id: project.id, author_id: currentUser.id, kind: 'decision', body: `${review.title}: ${outcome}${note.trim() ? `. ${note.trim()}` : ''}` });
     await load();
   };
   const reopen = async () => {
@@ -255,7 +259,7 @@ const ReviewDetail: React.FC<{ reviewId: string }> = ({ reviewId }) => {
           <section className="rounded-2xl border border-slate-200 bg-white p-4">
             <h2 className="text-sm font-bold text-slate-900">Decision</h2>
             {closed ? (
-              <div className="mt-2 space-y-2 text-sm"><p className={`inline-block rounded-md px-2.5 py-1 text-xs font-bold ${outcomeTone(review.outcome)}`}>{review.outcome}</p>{review.decision_note && <p className="text-slate-700">{review.decision_note}</p>}<p className="text-xs text-slate-400">By {person(review.decided_by)}{review.decided_at ? ` ${ago(review.decided_at)}` : ''}</p>{canDecide && <button type="button" onClick={() => void reopen()} className="text-xs font-bold text-brand-600">Reopen review</button>}</div>
+              <div className="mt-2 space-y-2 text-sm"><p className={`inline-block rounded-md px-2.5 py-1 text-xs font-bold ${outcomeTone(review.outcome)}`}>{review.outcome}</p>{review.decision_note && <p className="text-slate-700">{review.decision_note}</p>}<p className="text-xs text-slate-400">By {person(review.decided_by)}{review.decided_at ? ` ${ago(review.decided_at)}` : ''}</p>{makeRelease === undefined && canDecide && <button type="button" onClick={() => void reopen()} className="text-xs font-bold text-brand-600">Reopen review</button>}</div>
             ) : canDecide ? (
               <div className="mt-2 space-y-2">
                 <p className="text-xs text-slate-500">{votes.length >= required ? 'Enough reviewers have responded. Record the outcome.' : `Waiting for ${required - votes.length} more reviewer vote${required - votes.length === 1 ? '' : 's'} before you can decide.`}</p>
@@ -263,7 +267,7 @@ const ReviewDetail: React.FC<{ reviewId: string }> = ({ reviewId }) => {
                 <textarea value={note} onChange={(event) => setNote(event.target.value)} disabled={votes.length < required} placeholder="Decision note (optional)" className={`${inputClass} min-h-16`} />
                 <button type="button" onClick={() => void decide()} disabled={votes.length < required} className="w-full rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Record decision</button>
               </div>
-            ) : <p className="mt-2 text-xs text-slate-500">The submitter, project owner or an admin records the final outcome once {required} reviewer{required === 1 ? ' has' : 's have'} voted ({votes.length} so far).</p>}
+            ) : <p className="mt-2 text-xs text-slate-500">{makeRelease === undefined ? 'The submitter, project owner or an admin' : 'A separate authorized engineering reviewer'} records the final outcome once {required} reviewer{required === 1 ? ' has' : 's have'} voted ({votes.length} so far).</p>}
           </section>
         </aside>
       </div>

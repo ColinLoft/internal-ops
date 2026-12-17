@@ -69,6 +69,13 @@ last time. "Send today’s reminders now" proves delivery on demand.
 - No contract template text ships with Legal. Add templates in Contracts, then Templates, once a lawyer has approved the wording.
 - Content search covers text from PDF and text uploads. Scanned images are not read (no OCR).
 
+### Make
+
+- Make lives at `/make`. It uses the existing engineering project, review, task and inventory records; their older entry points redirect to Make. Apply `20261217140000_flown_make.sql` before deploying the frontend. The migration is not applied yet.
+- Active staff can read Make by default; guests cannot. Assign write roles in **Make → Manage Make Access**. Make roles do not restrict access to individual projects. A separate authorized reviewer must approve submitted design/BOM revisions and purchase requests. Production jobs pin an approved BOM revision; production completion requires a passed inspection.
+- Upload files from a Make file record. Uploads are limited to 50 MB and live in the private `make-files` bucket. Registered versions are readable by active staff and cannot be replaced from the app. Existing Flown Files links keep their original permissions. STL preview supports files up to 12 MB; PDF and selected images can also be previewed, while other formats download only. An upload that succeeds before its version registration fails may leave an unlinked object; reconcile those in storage before removing anything.
+- Work orders track work and sign-off; Make never sends machine or aircraft commands. Calendar links to the original Make job, work order, test or maintenance record. BOM and record exports support CSV and the browser's print-to-PDF workflow. Engineering Assistant currently offers record search, not AI.
+
 ## Deploying
 
 1. Run `npm run check`. Types, lint, tests and the build must all pass.
@@ -93,3 +100,13 @@ last time. "Send today’s reminders now" proves delivery on demand.
 - **GitHub:** code
 - **Onshape:** CAD
 - **One shared password manager:** team logins
+## Brand setup
+
+Brand opens at `/brand`. Active members and admins can work on drafts, approve a publish or schedule action, and reply. Only active admins can authorize or disconnect providers. The app does not create test accounts or publish on connection.
+
+1. Apply `20261217150000_flown_brand.sql` and deploy the `brand` Edge Function using the repository configuration. Its public OAuth callback is `https://<project-ref>.supabase.co/functions/v1/brand` unless `BRAND_REDIRECT_URI` is supplied. The function validates authenticated callers itself and validates one-time callback state for OAuth.
+2. Register each provider's developer app and add the exact callback URI. Set `BRAND_TOKEN_KEY` to a base64-encoded random 32-byte key and each provider's `BRAND_<PROVIDER>_CLIENT_ID` and `BRAND_<PROVIDER>_CLIENT_SECRET` in Edge Function secrets, not in source or browser configuration. Keep a secure backup of the encryption key; replacing it without migrating ciphertext requires reconnecting accounts. Set `SITE_URL` to the intended Flown deployment.
+3. Configure X OAuth 2.0 user authorization with read/write and `offline.access`; enable the YouTube Data API and authorize a channel owner; configure LinkedIn Community Management and set `BRAND_LINKEDIN_ORGANIZATION_ID` and `BRAND_LINKEDIN_API_VERSION`; configure Instagram Login for a professional account and set `BRAND_INSTAGRAM_API_VERSION`. Confirm the actual scopes and access tier in each provider console before connecting. Keep `BRAND_YOUTUBE_PUBLIC_UPLOADS` off until the Google project is approved for the intended visibility.
+4. To enable scheduled publishing, configure a recurring HTTPS `POST` to the function with JSON `{"action":"worker"}` and the `x-brand-worker-secret` header. Store the secret in the scheduler credential store and as `BRAND_WORKER_SECRET` on the function, and set `BRAND_SCHEDULING_ENABLED=true`. Each invocation claims at most one due delivery. Run at least once per minute and monitor backlog and failures. Future schedules require a worker heartbeat within three minutes. A timed-out send is marked uncertain rather than retried; verify the original platform before making a replacement post.
+
+Current scope: X and LinkedIn text/links, Instagram JPEG feed posts, and YouTube MP4 uploads subject to privacy settings. The private Brand media bucket accepts JPEG, PNG, WebP, MP4, and PDF up to 20 MiB; only the formats above are sent to providers. Manual account refresh covers available X, YouTube, and Instagram snapshots and comments on up to five recent Brand-published YouTube or Instagram posts (up to 50 comments each). No pre-Brand history, DMs, likes/moderation, X/LinkedIn inbox, LinkedIn analytics, AI writing, or weekly digests are included. Delivery alerts are limited to failures detected during a publishing attempt; check delivery history for worker timeouts. Contacts use existing CRM permissions. Provider setup and real sends must be validated before rollout.

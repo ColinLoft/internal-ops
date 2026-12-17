@@ -93,7 +93,11 @@ async function fetchRows<T>(table: string): Promise<T[]> {
   }
 }
 
-export const InventoryPage: React.FC = () => {
+type InventoryAccess = { design: boolean; stock: boolean; buy: boolean; profileId: string };
+export const InventoryPage: React.FC<{ initialTab?: 'parts' | 'purchases' | 'suppliers'; makeAccess?: InventoryAccess }> = ({
+  initialTab = 'parts', makeAccess,
+}) => {
+  const can = (area: 'design' | 'stock' | 'buy') => makeAccess?.[area] ?? true;
   const [snapshot, setSnapshot] = useState<Snapshot>(empty);
   const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('part'));
   const [query, setQuery] = useState('');
@@ -104,7 +108,7 @@ export const InventoryPage: React.FC = () => {
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
-  const [tab, setTab] = useState<'parts' | 'purchases' | 'suppliers'>('parts');
+  const [tab, setTab] = useState<'parts' | 'purchases' | 'suppliers'>(initialTab);
   const [receivingRequest, setReceivingRequest] = useState<PurchaseRequest | null>(null);
   const selected = snapshot.parts.find((part) => part.id === selectedId) ?? null;
 
@@ -311,8 +315,8 @@ export const InventoryPage: React.FC = () => {
                 <button type="button" aria-pressed={tab === 'suppliers'} className={button} onClick={() => setTab('suppliers')}>Suppliers {snapshot.suppliers.length}</button>
               </>
             )}
-            {selected ? <button type="button" className={button} onClick={() => setDialog('purchase')}><Plus size={15} />Request purchase</button>
-              : <button type="button" className={primary} onClick={() => setDialog('part')}><Plus size={15} />Add part</button>}
+            {selected ? can('buy') && <button type="button" className={button} onClick={() => setDialog('purchase')}><Plus size={15} />Request purchase</button>
+              : can('design') && <button type="button" className={primary} onClick={() => setDialog('part')}><Plus size={15} />Add part</button>}
           </div>
         </header>
 
@@ -331,10 +335,10 @@ export const InventoryPage: React.FC = () => {
             <section className="rounded-xl bg-[#111] p-4 sm:p-5">
               <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div><h2 className="text-base font-medium">Stock by location</h2><p className="mt-1 text-sm text-[#949494]">Counts are recorded as an auditable movement history.</p></div>
-                <div className="flex gap-2">
+                {can('stock') && <div className="flex gap-2">
                   <button type="button" className={button} onClick={() => setDialog('location')}><Plus size={15} />Add location</button>
                   <button type="button" className={primary} onClick={() => setDialog('movement')}><Plus size={15} />Record stock</button>
-                </div>
+                </div>}
               </div>
               {snapshot.locations.length === 0 ? <EmptyState>Set up a location before recording stock.</EmptyState>
                 : <div className="divide-y divide-[#242424]">
@@ -356,7 +360,7 @@ export const InventoryPage: React.FC = () => {
                 <Field label="Datasheet" value={selected.datasheet_url || 'Not linked'} href={selected.datasheet_url} />
                 <Field label="Status" value={selected.active ? 'Active' : 'Obsolete'} />
               </dl>
-              <button type="button" className={`${button} mt-4`} disabled={busy} onClick={() => togglePartActive(selected)}>{selected.active ? 'Mark obsolete' : 'Reactivate part'}</button>
+              {can('design') && <button type="button" className={`${button} mt-4`} disabled={busy} onClick={() => togglePartActive(selected)}>{selected.active ? 'Mark obsolete' : 'Reactivate part'}</button>}
             </section>
             <section className="rounded-xl bg-[#111] p-4 sm:p-5">
               <h2 className="mb-3 text-base font-medium">Recent stock history</h2>
@@ -426,10 +430,10 @@ export const InventoryPage: React.FC = () => {
                 return <div key={request.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0">
                   <div className="min-w-0"><p className="text-sm font-medium">{part?.name ?? 'Part unavailable'} · {quantityText(Number(request.quantity))}</p><p className="mt-1 text-xs text-[#949494]">{supplier?.name || 'Supplier not selected'} · {moneyText(request.expected_unit_price === null ? null : Number(request.expected_unit_price), request.currency)} · {dateText(request.created_at)}</p></div>
                   <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-[#b4b4b4]">{statusNames[request.status] || request.status}</span>
-                    {request.status === 'requested' && <><button type="button" className={button} disabled={busy} onClick={() => void updatePurchase(request, 'declined')}>Decline</button><button type="button" className={primary} disabled={busy} onClick={() => void updatePurchase(request, 'approved')}>Approve</button></>}
-                    {request.status === 'approved' && <button type="button" className={button} disabled={busy} onClick={() => void updatePurchase(request, 'ordered')}>Mark ordered</button>}
-                    {request.status === 'ordered' && <button type="button" className={button} disabled={busy} onClick={() => void updatePurchase(request, 'shipped')}>Mark shipped</button>}
-                            {request.status === 'shipped' && <button type="button" className={primary} disabled={busy} onClick={() => setReceivingRequest(request)}>Receive stock</button>}
+                    {can('buy') && request.status === 'requested' && <><button type="button" className={button} disabled={busy} onClick={() => void updatePurchase(request, 'declined')}>Decline</button>{(!makeAccess || request.requested_by !== makeAccess.profileId) && <button type="button" className={primary} disabled={busy} onClick={() => void updatePurchase(request, 'approved')}>Approve</button>}</>}
+                    {can('buy') && request.status === 'approved' && <button type="button" className={button} disabled={busy} onClick={() => void updatePurchase(request, 'ordered')}>Mark ordered</button>}
+                    {can('buy') && request.status === 'ordered' && <button type="button" className={button} disabled={busy} onClick={() => void updatePurchase(request, 'shipped')}>Mark shipped</button>}
+                    {can('stock') && request.status === 'shipped' && <button type="button" className={primary} disabled={busy} onClick={() => setReceivingRequest(request)}>Receive stock</button>}
                   </div>
                 </div>;
               })}</div>}
@@ -437,7 +441,7 @@ export const InventoryPage: React.FC = () => {
         )}
 
         {!loading && !loadError && !selected && tab === 'suppliers' && (
-          <SuppliersPanel suppliers={snapshot.suppliers} parts={snapshot.parts} quotes={snapshot.quotes} busy={busy} onSave={(action, message) => void mutate(action, message)} />
+          <SuppliersPanel suppliers={snapshot.suppliers} parts={snapshot.parts} quotes={snapshot.quotes} busy={busy} canEdit={can('buy')} onSave={(action, message) => void mutate(action, message)} />
         )}
       </div>
       {dialog && <DialogShell title={dialogTitle(dialog)} onClose={() => setDialog(null)}>
@@ -490,14 +494,14 @@ export const InventoryPage: React.FC = () => {
   );
 };
 
-function SuppliersPanel({ suppliers, parts, quotes, busy, onSave }: {
-  suppliers: Supplier[]; parts: Part[]; quotes: Quote[]; busy: boolean;
+function SuppliersPanel({ suppliers, parts, quotes, busy, canEdit, onSave }: {
+  suppliers: Supplier[]; parts: Part[]; quotes: Quote[]; busy: boolean; canEdit: boolean;
   onSave: (action: () => Promise<void>, message: string) => void;
 }) {
   return <section className="grid gap-5 lg:grid-cols-2">
     <div className="rounded-xl bg-[#111] p-4 sm:p-5">
       <h2 className="mb-3 text-base font-medium">Suppliers</h2>
-      <form className="mb-5 grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={(event) => {
+      {canEdit && <form className="mb-5 grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         onSave(async () => {
@@ -510,12 +514,12 @@ function SuppliersPanel({ suppliers, parts, quotes, busy, onSave }: {
         <button type="submit" className={primary} disabled={busy}><Plus size={15} />Add supplier</button>
         <input className={input} name="website" type="url" aria-label="Supplier website" placeholder="Website (optional)" />
         <input className={input} name="email" type="email" aria-label="Supplier email" placeholder="Email (optional)" />
-      </form>
+      </form>}
       {suppliers.length === 0 ? <EmptyState>No suppliers added.</EmptyState> : <div className="divide-y divide-[#242424]">{suppliers.map((supplier) => <div key={supplier.id} className="py-3 first:pt-0"><p className="text-sm">{supplier.name}</p><p className="mt-1 text-xs text-[#949494]">{supplier.contact_email || 'No email recorded'}{supplier.website_url ? <> · <a href={supplier.website_url} target="_blank" rel="noreferrer" className="underline">{supplier.website_url}</a></> : ''}</p></div>)}</div>}
     </div>
     <div className="rounded-xl bg-[#111] p-4 sm:p-5">
       <h2 className="mb-3 text-base font-medium">Supplier quotes</h2>
-      <form className="space-y-2" onSubmit={(event) => {
+      {canEdit && <form className="space-y-2" onSubmit={(event) => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         onSave(async () => {
@@ -536,7 +540,7 @@ function SuppliersPanel({ suppliers, parts, quotes, busy, onSave }: {
         <div className="grid grid-cols-2 gap-2"><FormField name="unit_price" label="Unit price (USD)" type="number" min="0" step="0.01" /><FormField name="lead_time_days" label="Lead time (days)" type="number" min="0" step="1" /></div>
         <div className="grid grid-cols-2 gap-2"><FormField name="quote_url" label="Quote link" type="url" /><FormField name="quoted_at" label="Quoted on" type="date" /></div>
         <button type="submit" className={primary} disabled={busy || parts.length === 0 || suppliers.length === 0}><Plus size={15} />Save quote</button>
-      </form>
+      </form>}
       {quotes.length > 0 && <div className="mt-4 divide-y divide-[#242424]">{quotes.map((quote) => <div key={quote.id} className="py-2 text-sm"><span>{parts.find((part) => part.id === quote.part_id)?.part_number ?? 'Part unavailable'}</span><span className="float-right tabular-nums">{moneyText(quote.unit_price === null ? null : Number(quote.unit_price), quote.currency)}</span></div>)}</div>}
     </div>
   </section>;

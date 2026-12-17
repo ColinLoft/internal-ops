@@ -1,4 +1,6 @@
 import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, pinnedFlownItems } from './flownAreas';
+import { makeHref, PAGES as makePages } from '../make/makeModel';
+import { BRAND_PAGES, brandHref } from '../brand/brandModel';
 
 export type PageEntry = { path: string; label: string; area: string };
 
@@ -20,6 +22,8 @@ export function allowedPages(access: Record<string, number> | null, isVisible: (
   pinnedFlownItems.filter((page) => page.path === '/home' || flownItemAllowed(page, access, isVisible))
     .forEach((page) => add({ path: page.path, label: page.label, area: 'Home' }));
   railPages.forEach(add);
+  makePages.forEach(([key, label]) => add({ path: makeHref(key), label: key ? label : 'Make dashboard', area: 'Make' }));
+  BRAND_PAGES.forEach(([key,label]) => add({ path:brandHref(key),label:key ? label : 'Brand dashboard',area:'Brand' }));
   if ((access?.finance ?? 0) >= 1) add({ path: '/finance', label: 'Finance overview', area: 'Finance' });
   if ((access?.customers ?? 0) >= 1) {
     add({ path: '/crm', label: 'CRM overview', area: 'CRM' });

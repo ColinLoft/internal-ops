@@ -37,6 +37,8 @@ const CompanyPage = lazy(() => import('./components/company/CompanyPage').then(m
 const InsightsPage = lazy(() => import('./components/insights/InsightsPage').then(module => ({ default: module.InsightsPage })));
 const ProgramsPage = lazy(() => import('./components/programs/ProgramsPage').then(module => ({ default: module.ProgramsPage })));
 const EngineeringPage = lazy(() => import('./components/engineering/EngineeringPage').then(module => ({ default: module.EngineeringPage })));
+const MakeWorkspace = lazy(() => import('./components/make/MakeWorkspace'));
+const BrandWorkspace = lazy(() => import('./components/brand/BrandWorkspace'));
 const WildfirePage = lazy(() => import('./components/wildfire/WildfirePage').then(module => ({ default: module.WildfirePage })));
 const SystemsPage = lazy(() => import('./components/systems').then(module => ({ default: module.SystemsPage })));
 const MeetingsPage = lazy(() => import('./components/meetings/MeetingsPage').then(module => ({ default: module.MeetingsPage })));
@@ -94,7 +96,8 @@ const WorkspaceShell: React.FC = () => {
   const crmWorkspace = /^\/crm(?:\/|$)/.test(routePath);
   const agentWorkspace = /^\/agent(?:\/|$)/.test(routePath);
   const legalWorkspace = /^\/legal(?:\/|$)/.test(routePath);
-  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace || legalWorkspace;
+  const makeWorkspace = /^\/make(?:\/|$)/.test(routePath);
+  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace || legalWorkspace || makeWorkspace || activeTab === 'brand';
   const topBarMode = railMode || topBarOnly;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
@@ -210,7 +213,8 @@ const WorkspaceShell: React.FC = () => {
           {activeTab === 'programs' && <ProgramsPage />}
           {activeTab === 'settings' && <SettingsPage />}
           {activeTab === 'systems' && <SystemsPage />}
-          {activeTab === 'engineering' && <EngineeringPage />}
+          {activeTab === 'engineering' && (makeWorkspace ? <MakeWorkspace key={currentUser.id} routePath={routePath} /> : <EngineeringPage />)}
+          {activeTab === 'brand' && <BrandWorkspace key={currentUser.id} routePath={routePath} />}
           {activeTab === 'wildfire' && <WildfirePage />}
           {activeTab === 'calendar' && (workspaceLoadError ? <section className="flex-1 p-6"><p role="alert" className="text-sm text-slate-400">{workspaceLoadError}</p><button type="button" className="mt-4 text-brand-500 underline" onClick={() => window.location.reload()}>Reload calendar</button></section> : isWorkspaceLoading ? <div className="flex-1 p-6"><TableSkeleton /></div> : null)}
           {activeTab === 'calendar' && !isWorkspaceLoading && !workspaceLoadError && <CalendarView />}

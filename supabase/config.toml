@@ -75,3 +75,6 @@ verify_jwt = false
 
 [functions.agent]
 verify_jwt = false
+
+[functions.brand]
+verify_jwt = false

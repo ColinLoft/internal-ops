@@ -1,4 +1,4 @@
-import { Bot, Landmark, ListChecks, Scale, Users, Wrench, type LucideIcon } from 'lucide-react';
+import { Bot, Landmark, ListChecks, Megaphone, Scale, Users, Wrench, type LucideIcon } from 'lucide-react';
 import { FLOWN_AREAS, flownAreaItems, flownItemAllowed, isFlownItemSelected, pinnedFlownItems } from './flownAreas';
 import { workspaceApps } from './workspaceDestinations';
 
@@ -34,7 +34,9 @@ export const APP_GROUPS: AppGroup[] = [
     { path: flown('space-legal'), label: 'Space and legal items' },
   ] },
   { id: 'make', label: 'Make', icon: Wrench, members: [
-    { path: flown('station-designs'), label: 'Designs' }, { path: '/engineering/inventory', label: 'Parts' },
+    { path: '/make', label: 'Dashboard', workspaceWide: true },
+    { path: '/make/projects', label: 'Projects', workspaceWide: true }, { path: '/make/inventory', label: 'Inventory', workspaceWide: true },
+    { path: flown('station-designs'), label: 'Station designs' }, { path: '/engineering/inventory', label: 'Parts' },
     { path: flown('build-jobs'), label: 'Builds' }, { path: flown('machines'), label: 'Machines' },
     { path: '/wildfire/deployments', label: 'Stations' }, { path: flown('monitoring'), label: 'Monitoring' },
     { path: flown('field-tests'), label: 'Field tests' }, { path: flown('aircraft'), label: 'Aircraft' },
@@ -43,6 +45,7 @@ export const APP_GROUPS: AppGroup[] = [
   { id: 'agent', label: 'Agent', icon: Bot, members: [
     { path: '/agent', label: 'Agent', workspaceWide: true },
   ] },
+  { id: 'brand', label: 'Brand', icon: Megaphone, members: [{ path:'/brand',label:'Dashboard',workspaceWide:true }] },
 ];
 
 const navItems: NavItem[] = [...pinnedFlownItems, ...FLOWN_AREAS.flatMap((area) => flownAreaItems(area))];

@@ -2,11 +2,12 @@
 import React, { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LegalDeadline, TaskDeadline } from './taskEvents';
+import type { LegalDeadline, MakeDeadline, TaskDeadline } from './taskEvents';
 
 const mock = vi.hoisted(() => ({
   tasks: [] as TaskDeadline[],
   legal: [] as LegalDeadline[],
+  make: [] as MakeDeadline[],
   error: null as null | { message: string },
   refresh: undefined as undefined | (() => Promise<void>),
   navigate: vi.fn(),
@@ -32,6 +33,10 @@ vi.mock('../../lib/supabase', () => ({
       const legal = { select: () => legal, eq: () => legal, order: () => legal, limit: async () => ({ data: mock.legal, error: null }) };
       return legal;
     }
+    if (table === 'make_calendar_deadlines') {
+      const make = { select: () => make, order: () => make, limit: async () => ({ data: mock.make, error: null }) };
+      return make;
+    }
     const query = { select: () => query, not: () => query, order: () => query,
       range: async (start: number, end: number) => ({ data: mock.tasks.slice(start, end + 1), error: mock.error }) };
     return query;
@@ -55,6 +60,7 @@ describe('task deadlines in Calendar', () => {
     vi.clearAllMocks();
     mock.tasks = [{ id: 'task-1', title: 'Review release', due_date: today(), notes: null, assigned_ids: ['me'], assignee_id: null }];
     mock.legal = [];
+    mock.make = [];
     mock.error = null;
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -114,5 +120,19 @@ describe('task deadlines in Calendar', () => {
     expect(dialog.textContent).not.toContain('Delete');
     await click('Open in Legal');
     expect(mock.navigate).toHaveBeenCalledWith('/legal/deadlines?focus=d1');
+  });
+
+  it('links shop deadlines to Make without offering calendar deletion', async () => {
+    mock.tasks = [];
+    mock.legal = [];
+    mock.make = [{ id: 'm1', title: 'Inspect fixture', section: 'work-orders', due_date: today(), owner_id: null }];
+    await act(async () => root.render(<CalendarView />));
+    await click('Day');
+    await act(async () => container.querySelector<HTMLElement>('[role="button"]')!.click());
+    const dialog = container.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Make deadline');
+    expect(dialog.textContent).not.toContain('Delete');
+    await click('Open in Make');
+    expect(mock.navigate).toHaveBeenCalledWith('/make/work-orders/m1');
   });
 });

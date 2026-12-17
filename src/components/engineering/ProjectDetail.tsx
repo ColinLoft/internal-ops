@@ -34,7 +34,7 @@ export const openEngFile = async (path: string) => {
   return '';
 };
 
-export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) => {
+export const ProjectDetail: React.FC<{ projectId: string; makeAccess?: { project: boolean; files: boolean; design: boolean } }> = ({ projectId, makeAccess }) => {
   const { users, currentUser } = useWorkspace();
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [project, setProject] = useState<EngProject | null>(null);
@@ -70,7 +70,9 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
   useLiveRefresh(load, ['eng_projects', 'eng_project_entries', 'eng_project_files', 'program_tasks', 'eng_reviews']);
 
   const name = (id: string | null) => (id === currentUser.id ? 'You' : users.find((user) => user.id === id)?.name || 'Unknown');
-  const canManage = !!project && (project.created_by === currentUser.id || project.owner_id === currentUser.id || currentUser.systemRole === 'admin');
+  const canWrite = makeAccess?.project ?? true;
+  const canReview = makeAccess?.design ?? true;
+  const canManage = canWrite && !!project && (project.created_by === currentUser.id || project.owner_id === currentUser.id || currentUser.systemRole === 'admin');
 
   const patch = async (values: Partial<EngProject>, note?: string) => {
     if (!project) return;
@@ -111,8 +113,8 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
             {project.description && <p className="mt-1 max-w-3xl text-xs text-slate-500">{project.description}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => setRequesting(null)} className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white hover:bg-brand-700 md:min-h-0 md:py-2"><Send className="h-3.5 w-3.5" />Request review</button>
-            {canManage && <button type="button" onClick={() => void remove()} aria-label="Delete project" className="flex min-h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:text-rose-600 md:min-h-0 md:h-8 md:w-8"><Trash2 className="h-4 w-4" /></button>}
+            {canReview && <button type="button" onClick={() => setRequesting(null)} className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-brand-600 px-3 text-xs font-bold text-white hover:bg-brand-700 md:min-h-0 md:py-2"><Send className="h-3.5 w-3.5" />Request review</button>}
+            {canManage && !makeAccess && <button type="button" onClick={() => void remove()} aria-label="Delete project" className="flex min-h-11 w-11 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:text-rose-600 md:min-h-0 md:h-8 md:w-8"><Trash2 className="h-4 w-4" /></button>}
           </div>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-3 text-xs xl:grid-cols-5">
@@ -130,9 +132,10 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
           {tabs.map((item) => <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} onClick={() => setTab(item.id)} className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-sm font-medium ${tab === item.id ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{item.label} <span className="text-xs text-slate-400">{item.count}</span></button>)}
         </div>
 
-        {tab === 'log' && <LogTab projectId={project.id} entries={entries} name={name} onChanged={load} onError={setError} />}
-        {tab === 'tasks' && <TasksTab projectId={project.id} tasks={tasks} onChanged={load} onError={setError} />}
-        {tab === 'files' && <FilesTab project={project} files={files} name={name} onChanged={load} onError={setError} onRequest={(fileId) => setRequesting(fileId)} />}
+        {tab === 'log' && <LogTab projectId={project.id} entries={entries} name={name} onChanged={load} onError={setError} canWrite={canWrite} />}
+        {tab === 'tasks' && <TasksTab projectId={project.id} tasks={tasks} onChanged={load} onError={setError} canWrite={canWrite} />}
+        {tab === 'files' && <FilesTab project={project} files={files} name={name} onChanged={load} onError={setError}
+          canWrite={makeAccess?.files ?? true} onRequest={canReview ? setRequesting : undefined} />}
         {tab === 'reviews' && (
           <div className="space-y-2">
             {reviews.map((review) => (
@@ -141,7 +144,7 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
                 <span className={`rounded-md px-2 py-1 text-xs font-bold ${review.status === 'decided' ? outcomeTone(review.outcome) : 'bg-amber-50 text-amber-700'}`}>{review.status === 'decided' ? review.outcome : review.status === 'in_review' ? 'In review' : 'Waiting for reviewers'}</span>
               </button>
             ))}
-            {!reviews.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No reviews yet. Use Request review to send a file to the review team.</p>}
+            {!reviews.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">No reviews yet.{canReview && ' Use Request review to send a file to the review team.'}</p>}
           </div>
         )}
       </div>
@@ -152,7 +155,7 @@ export const ProjectDetail: React.FC<{ projectId: string }> = ({ projectId }) =>
   );
 };
 
-const LogTab: React.FC<{ projectId: string; entries: EngEntry[]; name: (id: string | null) => string; onChanged: () => void; onError: (message: string) => void }> = ({ projectId, entries, name, onChanged, onError }) => {
+const LogTab: React.FC<{ projectId: string; entries: EngEntry[]; name: (id: string | null) => string; onChanged: () => void; onError: (message: string) => void; canWrite: boolean }> = ({ projectId, entries, name, onChanged, onError, canWrite }) => {
   const { currentUser } = useWorkspace();
   const [body, setBody] = useState('');
   const [kind, setKind] = useState('update');
@@ -167,26 +170,26 @@ const LogTab: React.FC<{ projectId: string; entries: EngEntry[]; name: (id: stri
   const kindTone: Record<string, string> = { update: 'bg-slate-100 text-slate-600', decision: 'bg-brand-50 text-brand-700', issue: 'bg-rose-50 text-rose-700', milestone: 'bg-emerald-50 text-emerald-700' };
   return (
     <div className="space-y-3">
-      <div className="rounded-2xl border border-slate-200 bg-white p-3">
+      {canWrite && <div className="rounded-2xl border border-slate-200 bg-white p-3">
         <textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder="What happened? Progress, a decision, a problem, a milestone…" className={`${inputClass} min-h-20`} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
           <div className="flex gap-1">{Object.entries(ENTRY_KINDS).map(([id, label]) => <button key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)} className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${kind === id ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600'}`}>{label}</button>)}</div>
           <button type="button" onClick={() => void add()} disabled={!body.trim()} className="rounded-lg bg-brand-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-40">Post entry</button>
         </div>
-      </div>
+      </div>}
       {entries.map((entry) => (
         <article key={entry.id} className="rounded-2xl border border-slate-200 bg-white p-3">
           <div className="flex items-center justify-between gap-2 text-xs"><span className="flex items-center gap-2"><span className={`rounded-md px-2 py-0.5 font-bold ${kindTone[entry.kind]}`}>{ENTRY_KINDS[entry.kind]}</span><b className="text-slate-700">{name(entry.author_id)}</b><span className="text-slate-400">{ago(entry.created_at)}</span></span>
-            {entry.author_id === currentUser.id && <button type="button" aria-label="Delete entry" onClick={() => void remove(entry.id)} className="p-1 text-slate-300 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>}</div>
+            {canWrite && entry.author_id === currentUser.id && <button type="button" aria-label="Delete entry" onClick={() => void remove(entry.id)} className="p-1 text-slate-300 hover:text-rose-600"><Trash2 className="h-3.5 w-3.5" /></button>}</div>
           <p className="mt-2 whitespace-pre-wrap text-sm text-slate-700">{entry.body}</p>
         </article>
       ))}
-      {!entries.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">The project log is empty. Post the first update.</p>}
+      {!entries.length && <p className="flown-empty rounded-xl bg-slate-50 px-6 py-8 text-center text-sm text-slate-600">The project log is empty.</p>}
     </div>
   );
 };
 
-const TasksTab: React.FC<{ projectId: string; tasks: TaskRow[]; onChanged: () => void; onError: (message: string) => void }> = ({ projectId, tasks, onChanged, onError }) => {
+const TasksTab: React.FC<{ projectId: string; tasks: TaskRow[]; onChanged: () => void; onError: (message: string) => void; canWrite: boolean }> = ({ projectId, tasks, onChanged, onError, canWrite }) => {
   const { users, currentUser } = useWorkspace();
   const [title, setTitle] = useState('');
   const [assigned, setAssigned] = useState<string[]>([]);
@@ -212,16 +215,16 @@ const TasksTab: React.FC<{ projectId: string; tasks: TaskRow[]; onChanged: () =>
   const statusLabel: Record<string, string> = { not_started: 'Not started', in_progress: 'In progress', blocked: 'Blocked', completed: 'Done' };
   return (
     <div className="space-y-3">
-      <form onSubmit={(event) => void add(event)} className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-3">
+      {canWrite && <form onSubmit={(event) => void add(event)} className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-3">
         <input value={title} onChange={(event) => setTitle(event.target.value)} placeholder="New task for this project" aria-label="Task title" className={`${inputClass} min-w-48 flex-1`} />
         <AssignedField value={assigned} onChange={setAssigned} />
         <TaskDateField value={due || null} onChange={(date) => setDue(date || '')} />
         <button type="submit" disabled={!title.trim()} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-600 px-4 text-xs font-bold text-white disabled:opacity-40 md:min-h-0"><Plus className="h-3.5 w-3.5" />Add</button>
-      </form>
+      </form>}
       <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
         {tasks.map((task) => (
           <div key={task.id} className="flex items-center gap-3 px-3 py-2.5">
-            <input type="checkbox" checked={task.status === 'completed'} onChange={() => void toggle(task)} aria-label={`Mark ${task.title} ${task.status === 'completed' ? 'open' : 'done'}`} className="h-4 w-4 shrink-0" />
+            <input type="checkbox" disabled={!canWrite} checked={task.status === 'completed'} onChange={() => void toggle(task)} aria-label={`Mark ${task.title} ${task.status === 'completed' ? 'open' : 'done'}`} className="h-4 w-4 shrink-0" />
             <button type="button" onClick={() => navigate(`/programs/task/${task.id}`)} className={`min-w-0 flex-1 truncate text-left text-sm font-medium ${task.status === 'completed' ? 'text-slate-400 line-through' : 'text-slate-800 hover:text-brand-600'}`}>{task.title}</button>
             <span className="hidden text-xs text-slate-400 sm:block">{person(task)}</span>
             <span className={`text-xs ${task.due_date && task.due_date < today() && task.status !== 'completed' ? 'font-semibold text-rose-600' : 'text-slate-400'}`}>{formatTaskDate(task.due_date)}</span>
@@ -234,7 +237,7 @@ const TasksTab: React.FC<{ projectId: string; tasks: TaskRow[]; onChanged: () =>
   );
 };
 
-const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: string | null) => string; onChanged: () => void; onError: (message: string) => void; onRequest: (fileId: string) => void }> = ({ project, files, name, onChanged, onError, onRequest }) => {
+const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: string | null) => string; onChanged: () => void; onError: (message: string) => void; onRequest?: (fileId: string) => void; canWrite: boolean }> = ({ project, files, name, onChanged, onError, onRequest, canWrite }) => {
   const { currentUser } = useWorkspace();
   const { confirm, dialog: confirmDialog } = useConfirm();
   const [busy, setBusy] = useState(false);
@@ -263,18 +266,18 @@ const FilesTab: React.FC<{ project: EngProject; files: EngFile[]; name: (id: str
   };
   return (
     <div className="space-y-3">
-      <label className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 text-center hover:border-brand-400 ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+      {canWrite && <label className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 text-center hover:border-brand-400 ${busy ? 'pointer-events-none opacity-60' : ''}`}>
         <FileUp className="h-5 w-5 text-brand-600" /><span className="text-sm font-semibold text-slate-700">{busy ? 'Uploading…' : 'Upload files'}</span><span className="text-xs text-slate-400">3D models (STL, STEP, 3MF), PCB packages, code archives and documents, up to 50 MB each</span>
         <input type="file" multiple onChange={(event) => void upload(event)} className="sr-only" />
-      </label>
+      </label>}
       <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-white">
         {files.map((file) => (
           <div key={file.id} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
             <span className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-bold text-brand-700">{FILE_KINDS[file.kind]}</span>
             <span className="min-w-0 flex-1"><b className="block truncate text-sm text-slate-800">{file.name}</b><span className="text-xs text-slate-400">{fileSize(file.size_bytes)} · {name(file.uploaded_by)} · {ago(file.created_at)}</span></span>
             <button type="button" onClick={() => void openEngFile(file.storage_path).then((message) => message && onError(message))} className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 md:min-h-0 md:py-1.5"><Download className="h-3.5 w-3.5" />Open</button>
-            <button type="button" onClick={() => onRequest(file.id)} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 md:min-h-0 md:py-1.5"><Send className="h-3.5 w-3.5" />Request review</button>
-            {(file.uploaded_by === currentUser.id || currentUser.systemRole === 'admin') && <button type="button" aria-label={`Delete ${file.name}`} onClick={() => void remove(file)} className="p-1.5 text-slate-300 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>}
+            {onRequest && <button type="button" onClick={() => onRequest(file.id)} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-50 px-2.5 text-xs font-semibold text-brand-700 md:min-h-0 md:py-1.5"><Send className="h-3.5 w-3.5" />Request review</button>}
+            {canWrite && (file.uploaded_by === currentUser.id || currentUser.systemRole === 'admin') && <button type="button" aria-label={`Delete ${file.name}`} onClick={() => void remove(file)} className="p-1.5 text-slate-300 hover:text-rose-600"><Trash2 className="h-4 w-4" /></button>}
           </div>
         ))}
         {!files.length && <p className="p-8 text-center text-xs text-slate-500">No files yet.</p>}
