@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Copy, Download, FileText, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
+import { CheckCheck, Copy, Download, FileText, Image, MessageSquare, MoreHorizontal, Pencil, Pin, PinOff, SmilePlus, Trash2 } from 'lucide-react';
 import type { Attachment, Message } from '../../types/chat';
 import { ChatPopover } from './ChatPopover';
 import { ChatMessageText } from './ChatMessageText';
+import { canPreviewChatImage, previewChatImage } from './chatAttachments';
 
 const emojiChoices = ['👍', '❤️', '😂', '🎉', '👀', '🙌']; // taste-skill-ignore: These are the reaction values users can send.
 export const chatAIName = 'Instinct AI';
@@ -37,8 +38,34 @@ export const isFlownAI = (name: string, role?: string, id?: string) =>
   || /^(ai|bot)$/i.test(role ?? '')
   || /^(flown[-_](ai|assistant)|instinct[-_]ai)$/i.test(id ?? '');
 
-export function ChatMessage({ message, grouped, userId, avatar, replyCount, pinned, onPin, onThread, onReact, onCopy, onEdit, onDelete, onDownload }: {
-  message: Message; grouped?: boolean; userId: string; avatar?: string; replyCount?: number; pinned: boolean; onPin: () => void;
+function MessageFile({ attachment, onDownload }: { attachment: Attachment; onDownload: () => void }) {
+  const [preview, setPreview] = useState<{ url?: string; error?: string; loading?: boolean }>();
+  const previewable = canPreviewChatImage(attachment);
+  const image = previewable || attachment.type === 'image';
+  const togglePreview = async () => {
+    if (preview?.url) { setPreview(undefined); return; }
+    setPreview({ loading: true });
+    try { setPreview({ url: await previewChatImage(attachment) }); }
+    catch (error) { setPreview({ error: `Image preview unavailable: ${error instanceof Error ? error.message : 'Unknown error'}` }); }
+  };
+  return <li>
+    <span className="chat-file-controls">
+      <button type="button" onClick={onDownload} className="chat-file-button">
+        {image ? <Image aria-hidden="true" /> : <FileText aria-hidden="true" />}
+        <span className="chat-file-label"><span className="truncate">{attachment.name}</span><small>{[image ? 'Image' : 'Attachment', attachment.size].filter(Boolean).join(' · ')}</small></span>
+        <Download aria-hidden="true" />
+      </button>
+      {previewable && <button type="button" className="chat-text-button" aria-expanded={!!preview?.url} disabled={preview?.loading}
+        onClick={() => void togglePreview()}>{preview?.loading ? 'Loading…' : preview?.url ? 'Hide preview' : 'Preview image'}</button>}
+    </span>
+    {preview?.url && <img className="chat-file-image" alt={attachment.name} src={preview.url}
+      onError={() => setPreview({ error: 'Image preview could not be displayed.' })} />}
+    {preview?.error && <p role="status" className="chat-meta">{preview.error}</p>}
+  </li>;
+}
+
+export function ChatMessage({ message, grouped, userId, avatar, replyCount, readerCount = 0, pinned, onPin, onThread, onReact, onCopy, onEdit, onDelete, onDownload }: {
+  message: Message; grouped?: boolean; userId: string; avatar?: string; replyCount?: number; readerCount?: number; pinned: boolean; onPin: () => void;
   onThread?: () => void; onReact: (emoji: string) => void; onCopy: () => void; onEdit: (text: string) => Promise<boolean>;
   onDelete: () => void; onDownload: (attachment: Attachment) => void;
 }) {
@@ -71,15 +98,18 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, pinn
         {!message.text && !message.attachments?.length && !message.poll && <p className="chat-message-text">{message.isCallRecord ? `Call${message.callDuration ? ` · ${message.callDuration}` : ''}` : 'Message content unavailable'}</p>}
         {message.poll?.question && <p className="chat-message-text">{message.poll.question}</p>}
       </div>}
-      {!!message.attachments?.length && <ul aria-label="Attachments" className="chat-message-files">{message.attachments.map((attachment) => <li key={attachment.id}>
-        <button type="button" onClick={() => onDownload(attachment)} className="chat-file-button"><FileText aria-hidden="true" /><span className="truncate">{attachment.name}</span><Download aria-hidden="true" /></button>
-      </li>)}</ul>}
+      {!!message.attachments?.length && <ul aria-label="Attachments" className="chat-message-files">{message.attachments.map((attachment) =>
+        <MessageFile key={attachment.id} attachment={attachment} onDownload={() => onDownload(attachment)} />
+      )}</ul>}
       {!message.isDeleted && !!message.reactions.length && <div className="chat-reactions">{message.reactions.map(({ emoji, users }) =>
         <button type="button" key={emoji} aria-label={`${emoji}, ${users.length} ${users.length === 1 ? 'reaction' : 'reactions'}`} aria-pressed={users.includes(userId)} onClick={() => onReact(emoji)}><span>{emoji}</span><span>{users.length}</span></button>
       )}</div>}
       {!!replyCount && onThread && <button type="button" className="chat-thread-link" onClick={onThread}><MessageSquare aria-hidden="true" />{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</button>}
+      {own && readerCount > 0 && <span className="chat-receipt"><CheckCheck aria-hidden="true" />{readerCount === 1 ? 'Seen' : `Seen by ${readerCount}`}</span>}
     </div>
     {!message.isDeleted && edit === undefined && <div className="chat-message-actions" data-open={popover ? '' : undefined} aria-label="Message actions">
+      {onThread && <button type="button" className="chat-control chat-message-quick" aria-label="Reply to message" title="Reply in thread" onClick={onThread}><MessageSquare /></button>}
+      <button type="button" className="chat-control chat-message-quick" aria-label="React to message" title="React to message" aria-expanded={popover?.kind === 'react'} onClick={(event) => setPopover(popover?.anchor === event.currentTarget ? undefined : { kind: 'react', anchor: event.currentTarget })}><SmilePlus /></button>
       <button type="button" className="chat-control" aria-label="More message actions" title="More message actions" aria-expanded={popover?.kind === 'more'} onClick={(event) => setPopover(popover?.kind === 'more' ? undefined : { kind: 'more', anchor: event.currentTarget })}><MoreHorizontal /></button>
     </div>}
     {popover && <ChatPopover anchor={popover.anchor} label={popover.kind === 'react' ? 'Choose a reaction' : 'More message actions'} onClose={close}>

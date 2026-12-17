@@ -124,8 +124,43 @@ describe('ChatPage', () => {
     expect(container.textContent).toContain('Field observations');
     expect(container.textContent).toContain('Weather station setup is ready.');
     expect(container.textContent).toContain('Taylor Kim');
-    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('field-notes');
+    const current = container.querySelector('[aria-current="page"]');
+    expect(current?.querySelector('.chat-row-name')?.textContent).toBe('field-notes');
+    expect(current?.querySelector('.chat-row-detail')?.textContent).toBe(messageRow.text);
+    expect(current?.querySelector('time')?.dateTime).toBe(messageRow.created_at);
     expect(container.querySelector('[aria-label="3 unread"]')?.textContent).toBe('3');
+  });
+
+  it('filters conversation names without changing the selected channel or collapse preferences', async () => {
+    await act(async () => root.render(<ChatPage />));
+    const field = container.querySelector<HTMLInputElement>('[aria-label="Find a conversation"]')!;
+    const setFilter = (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const names = () => [...container.querySelectorAll('.chat-row-name')].map((node) => node.textContent);
+    const group = container.querySelector<HTMLDetailsElement>('.chat-nav-group:last-child')!;
+    await act(async () => { group.open = false; group.dispatchEvent(new Event('toggle')); });
+    await setFilter('#SHOP');
+    expect(names()).toEqual(['shop']);
+    expect(container.querySelector('h1')?.textContent).toBe('field-notes');
+    await setFilter('nothing matches');
+    expect(container.textContent).toContain('No conversations match.');
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Clear conversation filter"]')!.click());
+    expect(container.querySelector<HTMLDetailsElement>('.chat-nav-group:last-child')?.open).toBe(false);
+  });
+
+  it('marks the unread boundary and links only web URLs in message text', async () => {
+    const original = mock.from.getMockImplementation()!;
+    mock.from.mockImplementation((table: string) => table === 'messages'
+      ? thenableQuery({ data: [{ ...messageRow, text: 'Read https://example.test/log/_field_. `https://example.test/code`' }], error: null })
+      : original(table));
+    await act(async () => root.render(<ChatPage />));
+    const article = container.querySelector('#chat-msg-one')!;
+    expect(article.previousElementSibling?.textContent).toBe('New messages');
+    expect(article.querySelectorAll('a')).toHaveLength(1);
+    expect(article.querySelector('a')?.getAttribute('href')).toBe('https://example.test/log/_field_');
+    expect(article.querySelector('code')?.textContent).toBe('https://example.test/code');
   });
 
   it('shows a retry for failed unread counts and recovers in place without changing the channel', async () => {
@@ -142,7 +177,7 @@ describe('ChatPage', () => {
     await act(async () => retry!.click());
     expect(container.querySelector('[aria-label="Unread counts unavailable. Refresh"]')).toBeNull();
     expect(container.querySelector('[aria-label="2 unread"]')?.textContent).toBe('2');
-    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('field-notes');
+    expect(container.querySelector('[aria-current="page"] .chat-row-name')?.textContent).toBe('field-notes');
     expect(new URLSearchParams(location.search).get('c')).toBe('chan-one');
     expect(container.textContent).toContain(messageRow.text);
   });

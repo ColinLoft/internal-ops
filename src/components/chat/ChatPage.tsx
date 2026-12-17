@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, ChevronRight, Code, Hash, Info, Italic, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Pin, PinOff, Plus, RefreshCw, Search, Star, Users, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
@@ -16,6 +16,13 @@ import './chat.css';
 
 const messageColumns = 'id,conversation_id,sender_id,sender_name,sender_avatar,sender_role,text,timestamp,created_at,seen_by,reactions,parent_id,deleted_at,attachments,is_call_record,call_duration,poll';
 const dateLabel = new Intl.DateTimeFormat(undefined, { dateStyle: 'long' });
+const previewDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const previewText = (message: Message) => message.text.trim().replace(/\s+/g, ' ')
+  || message.poll?.question || (message.attachments?.length ? message.attachments[0].name : message.isCallRecord ? 'Call' : '');
+const previewTime = (message: Message) => {
+  const day = messageDay(message);
+  return !day || day === new Date().toDateString() ? message.timestamp : previewDate.format(new Date(day));
+};
 const emptyFiles: File[] = [];
 const historyPageSize = 75;
 const postgrestValue = (value: string) => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
@@ -125,6 +132,11 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   const [replyCountsError, setReplyCountsError] = useState('');
   const [unread, setUnread] = useState<Record<string, number>>();
   const [unreadError, setUnreadError] = useState('');
+  const [sidebarSearch, setSidebarSearch] = useState('');
+  const [recentMessages, setRecentMessages] = useState<Record<string, Message>>({});
+  const [previewError, setPreviewError] = useState(false);
+  const [previewRevision, setPreviewRevision] = useState(0);
+  const [unreadStart, setUnreadStart] = useState<{ view: string; id: string }>();
   const [historyError, setHistoryError] = useState('');
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -275,6 +287,29 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
 
   useEffect(() => { void load(); }, [load]);
 
+  const previewTargets = useMemo(() => [...channels, ...conversations].map(({ id }) => id).join('\n'), [channels, conversations]);
+  useEffect(() => {
+    if (!previewTargets) return;
+    let active = true;
+    const targets = new Set(previewTargets.split('\n'));
+    void supabase.from('messages').select('id,conversation_id,sender_id,sender_name,text,timestamp,created_at,attachments,deleted_at,parent_id,is_call_record,poll')
+      .in('conversation_id', [...targets]).is('parent_id', null).is('deleted_at', null)
+      .order('created_at', { ascending: false, nullsFirst: false }).order('id', { ascending: false }).limit(120)
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) { setPreviewError(true); return; }
+        const next: Record<string, Message> = {};
+        for (const row of (data ?? []) as MessageRow[]) {
+          if (targets.has(row.conversation_id) && !row.deleted_at && !row.parent_id && !next[row.conversation_id]) {
+            next[row.conversation_id] = messageFromRow(row);
+          }
+        }
+        setRecentMessages(next);
+        setPreviewError(false);
+      });
+    return () => { active = false; };
+  }, [previewTargets, previewRevision]);
+
   const refreshUnread = useCallback(async () => {
     const request = ++unreadGeneration.current;
     const { data, error } = await supabase.rpc('chat_unread_counts');
@@ -290,13 +325,21 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
+    let previewTimer: ReturnType<typeof setTimeout>;
     const schedule = () => { clearTimeout(timer); timer = setTimeout(() => { void refreshUnread(); }, 160); };
+    const schedulePreviews = () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => setPreviewRevision((value) => value + 1), 160);
+    };
     void refreshUnread();
     const subscription = supabase.channel('flown-chat-messages')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (event) => {
         schedule();
         const row = event.new as Partial<MessageRow>;
         const id = (event.old as Partial<MessageRow>).id;
+        if (event.eventType === 'DELETE' || (row.conversation_id && !row.parent_id && (
+          event.eventType === 'INSERT' || row.conversation_id !== targetRef.current || row.deleted_at
+        ))) schedulePreviews();
         if (event.eventType === 'DELETE' && id) {
           setMessages((previous) => previous.filter((message) => message.id !== id));
           setReplies((previous) => previous.filter((message) => message.id !== id));
@@ -311,8 +354,8 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
           setChange((value) => value + 1);
         }
       })
-      .subscribe((status) => { if (status === 'SUBSCRIBED') { schedule(); setChange((value) => value + 1); } });
-    return () => { clearTimeout(timer); unreadGeneration.current++; void supabase.removeChannel(subscription); };
+      .subscribe((status) => { if (status === 'SUBSCRIBED') { schedule(); schedulePreviews(); setChange((value) => value + 1); } });
+    return () => { clearTimeout(timer); clearTimeout(previewTimer); unreadGeneration.current++; void supabase.removeChannel(subscription); };
   }, [refreshUnread]);
 
   useEffect(() => {
@@ -408,6 +451,12 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
 
   const unreadVisible = (threadId ? replies : visibleMessages).filter((message) => !message.isDeleted
     && message.senderId !== currentUser.id && !message.seenBy.includes(currentUser.id)).map((message) => message.id).join('\n');
+  const unreadView = threadId || selectedId;
+  useLayoutEffect(() => {
+    if (unreadView && unreadVisible && (!mobile || mobileShowingConversation)) {
+      setUnreadStart((current) => current?.view === unreadView ? current : { view: unreadView, id: unreadVisible.split('\n')[0] });
+    }
+  }, [unreadView, unreadVisible, mobile, mobileShowingConversation]);
   useEffect(() => {
     if (!selectedId || !unreadVisible || !activeDocument || !atLatest || (mobile && !mobileShowingConversation) || loadedTarget !== selectedId) return;
     const timer = setTimeout(() => { void markRead(selectedId, threadId ?? null, unreadVisible.split('\n')); }, 250);
@@ -433,7 +482,24 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     const latest = list.scrollHeight - list.clientHeight - list.scrollTop < 56;
     stickToLatest.current = latest;
     setAtLatest(latest);
-  }, [messages, replies, mobileShowingConversation, threadId, loadedTarget]);
+  }, [messages, replies, mobileShowingConversation, threadId, loadedTarget, unreadStart]);
+
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      if (stickToLatest.current && list.clientHeight) list.scrollTop = list.scrollHeight;
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const field = composerRef.current;
+    if (!field || window.CSS?.supports('field-sizing', 'content')) return;
+    field.style.height = 'auto';
+    field.style.height = `${field.scrollHeight}px`;
+  }, [composerKey, draft, mobileShowingConversation]);
 
   const jumpToLatest = () => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -474,6 +540,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     setPinsPanel(undefined);
     setFormatAnchor(undefined);
     if (id !== targetRef.current) {
+      setUnreadStart(undefined);
       viewGeneration.current++;
       setThread(undefined);
       threadRef.current = undefined;
@@ -900,13 +967,23 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
   };
   const targetPerson = (item: Channel | Conversation) => 'participants' in item && item.type === 'direct'
     ? users.find((user) => user.id !== currentUser.id && item.participants.includes(user.id)) : undefined;
+  const targetName = (item: Channel | Conversation) => {
+    const person = targetPerson(item);
+    return person && isFlownAI(person.name, person.role, person.id) ? chatAIName : person?.name || item.name;
+  };
+  const filterQuery = sidebarSearch.trim().toLocaleLowerCase().replace(/^#/, '');
+  const filteredTargets = filterQuery ? [...conversations, ...orderedChannels].filter((item) =>
+    targetName(item).toLocaleLowerCase().includes(filterQuery)) : null;
+  const latestMessage = visibleMessages.reduce<Message | undefined>((last, message) => message.isDeleted ? last : message, undefined);
   const renderTarget = (item: Channel | Conversation, kind: 'channel' | 'conversation') => {
     const channel = 'isPrivate' in item ? item : undefined;
     const dm = targetPerson(item);
     const ai = !!dm && isFlownAI(dm.name, dm.role, dm.id);
-    const name = ai ? chatAIName : dm?.name || item.name;
+    const name = targetName(item);
     const count = unread?.[item.id] ?? 0;
     const active = item.id === selectedId;
+    const preview = loadedTarget === item.id ? latestMessage : recentMessages[item.id];
+    const excerpt = preview && previewText(preview);
     const Icon = channel ? channel.isPrivate ? LockKeyhole : Hash : Users;
     return <div className="chat-target" key={item.id} data-kind={kind} data-selected={active ? '' : undefined} data-unread={count ? '' : undefined}>
       <button type="button" onClick={() => selectTarget(item.id, kind)} aria-current={active ? 'page' : undefined} className="chat-row">
@@ -914,16 +991,24 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
           {channel.imageUrl ? <ChatAvatar name={name} src={channel.imageUrl} fallback={<Icon />} /> : <Icon />}
           {channel.imageUrl && channel.isPrivate && <LockKeyhole className="chat-channel-lock" />}
         </span> : <ChatAvatar name={name} src={dm?.avatar} ai={ai} online={dm?.status ? dm.status === 'online' : undefined} fallback={!dm ? <Icon /> : undefined} />}
-        <span className="chat-row-copy"><span className="truncate">{name}</span>{!channel && <span className="chat-row-detail">{ai ? 'Flown assistant' : dm?.status === 'online' ? 'Online now' : dm ? 'Direct message' : 'Group message'}</span>}</span>
-        {!!count && <span className="chat-unread" aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>}
+        <span className="chat-row-copy">
+          <span className="chat-row-name truncate">{name}</span>
+          {(excerpt || !channel) && <span className="chat-row-detail truncate">{excerpt ? (preview?.senderId === currentUser.id ? `You: ${excerpt}` : excerpt) : ai ? 'Flown assistant' : dm ? 'Direct message' : 'Group message'}</span>}
+        </span>
+        {(preview || count > 0) && <span className="chat-row-meta">
+          {preview && <time dateTime={preview.createdAt}>{previewTime(preview)}</time>}
+          {count > 0 && <span className="chat-unread" aria-label={`${count} unread`}>{count > 99 ? '99+' : count}</span>}
+        </span>}
       </button>
       <button id={`chat-target-menu-${item.id}`} type="button" className="chat-control chat-target-menu" aria-label={`More options for ${name}`} title={`More options for ${name}`} aria-expanded={chatMenu?.anchor.id === `chat-target-menu-${item.id}`}
         onClick={(event) => setChatMenu(chatMenu?.anchor === event.currentTarget ? undefined : { id: item.id, kind, name, anchor: event.currentTarget })}><MoreHorizontal /></button>
     </div>;
   };
   const displayed = threadParent ? replies : visibleMessages;
+  const lastOwn = displayed.reduce<Message | undefined>((last, message) => message.senderId === currentUser.id && !message.isDeleted ? message : last, undefined);
   const renderMessage = (message: Message, previous?: Message, enableThread = false) => <ChatMessage
     key={message.id} message={message} grouped={continuesGroup(previous, message)} userId={currentUser.id}
+    readerCount={lastOwn?.id === message.id ? new Set(message.seenBy.filter((id) => id !== currentUser.id)).size : 0}
     avatar={users.find((user) => user.id === message.senderId)?.avatar} replyCount={enableThread ? replyCounts[message.id] : undefined}
     pinned={pinnedMessageIds.includes(message.id)} onPin={() => toggleMessagePin(message.id)}
     onThread={enableThread && (!message.isDeleted || replyCounts[message.id] > 0) ? () => openThread(message) : undefined}
@@ -952,11 +1037,20 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
             </ChatPopover>}
           </div>
         </header>
+        <div className="chat-sidebar-find">
+          <Search aria-hidden="true" />
+          <input type="search" aria-label="Find a conversation" placeholder="Find a conversation" value={sidebarSearch} onChange={(event) => { setSidebarSearch(event.target.value); setChatMenu(undefined); }} />
+          {sidebarSearch && <button type="button" className="chat-control" aria-label="Clear conversation filter" onClick={() => setSidebarSearch('')}><X /></button>}
+        </div>
         <nav aria-label="Channels and direct messages" className="chat-scroll chat-nav min-h-0 flex-1 overflow-y-auto">
           {loading && <p role="status" className="px-2 py-4 text-sm text-[var(--text-muted)]">Loading chat…</p>}
           {loadError && <p role="alert" className="px-2 py-3 text-sm text-[var(--chat-error)]">{loadError}</p>}
           {sidebarError && <p role="alert" className="px-2 py-2 text-xs text-[var(--chat-error)]">{sidebarError}</p>}
-          {!loading && !loadError && <>
+          {previewError && <p role="status" className="chat-sidebar-note">Message previews unavailable.</p>}
+          {!loading && !loadError && (filteredTargets ? <>
+            {filteredTargets.map((item) => renderTarget(item, 'isPrivate' in item ? 'channel' : 'conversation'))}
+            {filteredTargets.length === 0 && <p role="status" className="chat-sidebar-note">No conversations match.</p>}
+          </> : <>
             {pinnedChats.length > 0 && <section className="chat-pins" aria-label="Pinned chats">
               <h2>Pinned</h2>
               <div className="chat-pin-strip">{pinnedChats.map((conversation) => {
@@ -999,7 +1093,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
                 {!!channels.length && !publicChannels.length && !privateChannels.length && <p className="px-2 py-2 text-xs text-[var(--text-muted)]">All channels are in Favorites.</p>}
               </div>
             </details>
-          </>}
+          </>)}
         </nav>
       </aside>
       {chatMenu && <ChatPopover anchor={chatMenu.anchor} label={`Options for ${chatMenu.name}`} onClose={() => setChatMenu(undefined)}>
@@ -1034,6 +1128,13 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
             {selectedId && <p className="chat-conversation-summary truncate">{threadParent ? `In ${selectedChannel ? '#' : ''}${title}` : description}</p>}
           </div>
           {selectedId && <div className="chat-header-actions">
+            {!threadParent && selectedConversation?.type === 'group' && people.length > 0 && <button type="button" className="chat-people"
+              aria-label={`View ${people.length} group members`} aria-expanded={showDetails} onClick={() => {
+                setShowSearch(false); setChatMenu(undefined); setShowDetails((open) => !open);
+              }}>
+              {people.slice(0, 3).map((person) => <ChatAvatar key={person.id} name={person.name} src={person.avatar} />)}
+              {people.length > 3 && <span>+{people.length - 3}</span>}
+            </button>}
             {pinnedMessageIds.length > 0 && <button type="button" className="chat-control" aria-label="Pinned messages" title="Pinned messages" aria-expanded={!!pinsPanel} onClick={(event) => void openPins(event.currentTarget)}><Pin /></button>}
             <button ref={searchRef} type="button" className="chat-control" aria-label="Search conversation" title="Search conversation" aria-expanded={showSearch} onClick={() => { setShowDetails(false); setShowSearch((open) => !open); }}><Search /></button>
             <button ref={detailsRef} type="button" className="chat-control" aria-label="Conversation settings" title="Conversation settings" aria-expanded={showDetails || chatMenu?.anchor.dataset.chatHeaderMenu !== undefined} data-chat-header-menu onClick={(event) => {
@@ -1106,9 +1207,11 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
             {displayed.map((message, index) => {
               const day = messageDay(message);
               const previous = displayed[index - 1];
+              const startsUnread = unreadStart?.view === unreadView && unreadStart.id === message.id;
               return <React.Fragment key={message.id}>
                 {day !== messageDay(previous) && day && <div className="chat-date"><time dateTime={message.createdAt}>{dateLabel.format(new Date(day))}</time></div>}
-                {renderMessage(message, previous, !threadParent)}
+                {startsUnread && <div className="chat-date chat-new-messages">New messages</div>}
+                {renderMessage(message, startsUnread ? undefined : previous, !threadParent)}
               </React.Fragment>;
             })}
           </div>
