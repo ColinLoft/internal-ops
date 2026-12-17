@@ -15,7 +15,6 @@ vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ curren
 vi.mock('../../lib/useAppAccess', () => ({ useAppAccess: (app: string) => ({ canView: app === 'customers', canEdit: true, canManage: true }) }));
 vi.mock('../../hooks/useLiveRefresh', () => ({ useLiveRefresh: () => {} }));
 vi.mock('../support/SupportPage', () => ({ SupportPage: () => null }));
-vi.mock('../customers/ContractSuite', () => ({ ContractSuite: () => <p>Contract suite</p> }));
 vi.mock('../../lib/supabase', () => ({
   supabase: { from: (table: string) => {
     const write = { table, op: 'select', values: undefined as unknown, filters: [] as [string, unknown][] };
@@ -106,11 +105,10 @@ describe('CRM workspace', () => {
     expect(container.textContent).toContain('CRM needs a database update');
   });
 
-  it('keeps Contracts inside the CRM', async () => {
-    await render('/crm/contracts');
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
-    expect(container.textContent).toContain('Contract suite');
-    expect(container.querySelector('a[aria-current="page"]')?.textContent).toBe('Contracts');
+  it('sends old CRM contract links to Legal', async () => {
+    await render('/crm/contracts?contract=c1');
+    expect(location.pathname).toBe('/legal/contracts/c1');
+    expect([...container.querySelectorAll('nav a')].map((link) => link.textContent)).not.toContain('Contracts');
   });
 });
 

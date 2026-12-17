@@ -1,6 +1,6 @@
 export const isKnownWorkspacePath = (pathname: string) =>
   !/^\/company\/automation(?:\/|$)/.test(pathname)
-  && /^\/?(|home|assistant|agent(?:\/[^/]+)?|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)?|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
+  && /^\/?(|home|assistant|agent(?:\/[^/]+)?|chat|customers(?:\/[^/]+)*|crm(?:\/[^/]+)*|company(?:\/[^/]+)*|finance(?:\/[^/]+)*|operations(?:\/[^/]+)?|legal(?:\/[^/]+)*|engineering(?:\/[^/]+){0,2}|wildfire(?:\/[^/]+)*|help|settings|contact|insights(?:\/[^/]+)?|organization(?:\/[^/]+)?|programs(?:\/[^/]+)*|gtm(?:\/[^/]+)?|calendar|meetings|email|inbox|admin(?:\/[^/]+)?|systems|drive|docs(?:\/[^/]+)?|slides(?:\/[^/]+)?|sheets(?:\/[^/]+)?|forms(?:\/[^/]+)?)\/?$/.test(pathname);
 
 // Old or moved URLs that should land on their current page instead of a 404.
 export const legacyWorkspaceRedirect = (pathname: string, search = ''): string | null => {

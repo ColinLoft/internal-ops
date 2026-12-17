@@ -24,8 +24,11 @@ export function allowedPages(access: Record<string, number> | null, isVisible: (
   if ((access?.customers ?? 0) >= 1) {
     add({ path: '/crm', label: 'CRM overview', area: 'CRM' });
     add({ path: '/crm/opportunities', label: 'CRM opportunities', area: 'CRM' });
-    add({ path: '/crm/contracts', label: 'Contracts', area: 'CRM' });
   }
+  [['/legal', 'Legal dashboard'], ['/legal/contracts', 'Contracts'], ['/legal/compliance', 'Regulatory compliance'], ['/legal/deadlines', 'Legal deadlines'],
+    ['/legal/governance', 'Organization & governance'], ['/legal/insurance', 'Insurance & risk'], ['/legal/matters', 'Incidents & legal matters'],
+    ['/legal/ip', 'Intellectual property'], ['/legal/people', 'People & personnel'], ['/legal/documents', 'Legal documents'], ['/legal/assistant', 'Legal Assistant'],
+    ['/legal/audit', 'Legal audit log']].forEach(([path, label]) => add({ path, label, area: 'Legal' }));
   FLOWN_AREAS.forEach((area) => flownAreaItems(area)
     .filter((page) => flownItemAllowed(page, access, isVisible))
     .forEach((page) => add({ path: page.path, label: page.label, area })));

@@ -123,11 +123,8 @@ serveWithCors(async (request: Request) => {
       const { data: { user }, error: authError } = await caller.auth.getUser();
       if (authError || !user) return json({ error: 'Authentication required.' }, 401);
       const minimum = action === 'staff-details' ? 'view' : 'edit';
-      const { data: hasAccess, error: accessError } = await caller.rpc('has_app_access', {
-        p_app: 'customers',
-        p_min: minimum,
-      });
-      if (accessError || hasAccess !== true) return json({ error: `Customer ${minimum} access is required.` }, 403);
+      const { data: hasAccess, error: accessError } = await caller.rpc('legal_contract_access', { p_min: minimum });
+      if (accessError || hasAccess !== true) return json({ error: `Legal or CRM ${minimum} access is required.` }, 403);
 
       if (action === 'staff-details') {
         const contractId = typeof body.contractId === 'string' ? body.contractId : '';

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Activity as ActivityIcon, Building2, ChevronDown, FileSignature, LayoutDashboard, LifeBuoy, Target, Users } from 'lucide-react';
+import { Activity as ActivityIcon, Building2, ChevronDown, LayoutDashboard, LifeBuoy, Target, Users } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppAccess } from '../../lib/useAppAccess';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -13,7 +13,6 @@ import { Activity, Companies, CompanyDrawer, ContactDrawer, Contacts, Opportunit
 import { PIPELINES, crmRoute, stageOutcome, type CrmContract, type CrmSection, type Pipeline } from './crmModel';
 import './crmWorkspace.css';
 
-const ContractSuite = lazy(() => import('../customers/ContractSuite').then((module) => ({ default: module.ContractSuite })));
 const SupportPage = lazy(() => import('../support/SupportPage').then((module) => ({ default: module.SupportPage })));
 
 const NAV: { id: CrmSection; label: string; icon: typeof Users; href: string }[] = [
@@ -22,7 +21,6 @@ const NAV: { id: CrmSection; label: string; icon: typeof Users; href: string }[]
   { id: 'companies', label: 'Companies', icon: Building2, href: '/crm/companies' },
   { id: 'opportunities', label: 'Opportunities', icon: Target, href: '/crm/opportunities' },
   { id: 'activity', label: 'Activity', icon: ActivityIcon, href: '/crm/activity' },
-  { id: 'contracts', label: 'Contracts', icon: FileSignature, href: '/crm/contracts' },
   { id: 'support', label: 'Support', icon: LifeBuoy, href: '/crm/support' },
 ];
 const EMPTY: CrmData = { orgs: [], contacts: [], opportunities: [], stakeholders: [], activity: [], contracts: [], support: null, grants: null };
@@ -50,7 +48,15 @@ export function CrmWorkspace({ routePath }: { routePath: string }) {
   const [search, setSearch] = useState(() => location.search);
   const mobileNav = useRef<HTMLDetailsElement>(null);
   const canvas = useRef<HTMLElement>(null);
-  const embedded = route.section === 'contracts' || route.section === 'support';
+  const embedded = route.section === 'support';
+
+  // Contracts moved to Legal; keep old links working.
+  useEffect(() => {
+    if (route.section !== 'contracts') return;
+    const id = new URLSearchParams(location.search).get('contract');
+    window.history.replaceState(window.history.state, '', id ? `/legal/contracts/${id}` : '/legal/contracts');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, [route.section]);
 
   useEffect(() => {
     const sync = () => setSearch(location.search);
@@ -257,7 +263,7 @@ export function CrmWorkspace({ routePath }: { routePath: string }) {
 
   let body: ReactNode;
   if (!route.section) body = <div className="crm-missing"><h1>CRM page not found</h1><p>Choose a section from the CRM menu.</p></div>;
-  else if (route.section === 'contracts') body = <Suspense fallback={<p className="crm-empty">Loading contracts…</p>}><ContractSuite /></Suspense>;
+  else if (route.section === 'contracts') body = <p className="crm-empty">Contracts are now in Legal. Opening…</p>;
   else if (route.section === 'support') body = supportAccess.canView ? <Suspense fallback={<p className="crm-empty">Loading support…</p>}><SupportPage /></Suspense>
     : <div className="crm-missing"><h1>Support</h1><p>You don’t have access to Support. Ask an admin for access.</p></div>;
   else if (setupNeeded) body = <div className="crm-missing" role="alert"><h1>CRM needs a database update</h1><p>Apply the latest migration (<code>20261217090000_crm_pipelines.sql</code>) to turn on opportunities, stakeholders and lead status.</p></div>;

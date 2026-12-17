@@ -48,11 +48,9 @@ serveWithCors(async (request: Request) => {
     const caller = createClient(url, anonKey, { global: { headers: { Authorization: authorization } } });
     const { data: { user }, error: authError } = await caller.auth.getUser();
     if (authError || !user) return json({ error: 'Authentication required.' }, 401);
-    const { data: canEdit, error: accessError } = await caller.rpc('has_app_access', {
-      p_app: 'customers',
-      p_min: 'edit',
-    });
-    if (accessError || canEdit !== true) return json({ error: 'Customer edit access is required.' }, 403);
+    // Contracts live in Legal; Legal members and CRM editors may send them for signature.
+    const { data: canEdit, error: accessError } = await caller.rpc('legal_contract_access', { p_min: 'edit' });
+    if (accessError || canEdit !== true) return json({ error: 'Legal or CRM edit access is required.' }, 403);
     const admin = createClient(url, serviceKey);
     const body = await request.json() as Record<string, unknown>;
     const action = typeof body.action === 'string' ? body.action : 'create';

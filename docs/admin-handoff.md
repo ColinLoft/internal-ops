@@ -27,6 +27,7 @@ English transcription uses the local Whisper Tiny model in a web worker. `npm ru
 | `flown-daily-housekeeping` | daily | Empties trash older than 30 days and expires lapsed gates |
 | `flown-nightly-check` | nightly | Writes record counts to Backup status |
 | `flown-slack-reminders` | 15:00 UTC (7:00 Pacific) | Posts overdue grant follow-ups and due tasks to Slack |
+| `legal-deadline-reminders` | 15:00 UTC (7:00 Pacific) | Sends in-app notices for legal deadlines at each record's reminder days, and when overdue |
 
 If Slack goes quiet, open Settings, then Slack reminders. It shows whether a webhook is set and what Slack answered
 last time. "Send today’s reminders now" proves delivery on demand.
@@ -56,6 +57,18 @@ last time. "Send today’s reminders now" proves delivery on demand.
 - Recording is off until you set the Edge Function secrets `RECORDING_S3_ACCESS_KEY` and `RECORDING_S3_SECRET_KEY` (Supabase Storage S3 access keys). `RECORDING_S3_REGION` and `RECORDING_S3_ENDPOINT` are optional.
 - Before joining, open **Advanced device settings** to test speaker output or choose a camera background. Output selection requires browser support; the speaker test uses system output by default. Camera effects run locally through the LiveKit background processor and require a compatible browser. The room's connection indicator reflects LiveKit's local connection rating, not a guarantee of other attendees' connections. Live captions are not configured.
 
+## Legal
+
+- Legal lives at `/legal` and uses migration `20261217020000_flown_legal.sql` (applied). Every active staff member is a Legal member; guest accounts are refused by `legal_member()` (migration `20261217021000_legal_exclude_guests.sql`, applied). Restricted documents are visible only to their owner, people they grant, and admins; this is enforced by row-level security and storage policies, not by the screen.
+- Files go in the private `legal-documents` bucket (50 MB per file). "Link from Files" points at an existing Files item instead of storing a second copy.
+- Contracts moved from the CRM. `customer_contracts` is still the table, `/crm/contracts` redirects to `/legal/contracts`, and the in-house e-signature suite does the signing. `create-contract-signature-link` and `sign-contract-public` check access with `legal_contract_access()`. No outside e-signature service or credentials are needed.
+- Compliance is never marked compliant automatically. Only `legal_review_requirement()` can set it, and it records who verified it and when. IP disclosure steps, held records (which cannot be deleted while a hold is active) and hold release reasons are enforced by triggers.
+- The audit log is append-only and hash-chained. Activity & Audit Log, then "Verify integrity", checks the chain. Audit labels can show the title of a restricted document to other Legal members.
+- Legal deadlines appear in the main Calendar as their own layer, and in Insights.
+- The Legal Assistant is the `legal-assistant` Edge Function (deployed with `--no-verify-jwt`; it checks Legal membership itself). It uses the existing `AZURE_OPENAI_*` secrets, reads only what the caller can read, sends restricted documents only when the person attaches them and confirms, and logs that access. Its answers are labelled Verified, From internal records or AI suggestion. It cannot approve, sign, certify or file anything, and the general Agent cannot read Legal records.
+- No contract template text ships with Legal. Add templates in Contracts, then Templates, once a lawyer has approved the wording.
+- Content search covers text from PDF and text uploads. Scanned images are not read (no OCR).
+
 ## Deploying
 
 1. Run `npm run check`. Types, lint, tests and the build must all pass.
@@ -65,7 +78,7 @@ last time. "Send today’s reminders now" proves delivery on demand.
    - **Agent:** open `/agent`, start a chat, refresh and check that its history remains. Verify chat responses with the configured Azure deployment. Image generation and live voice require their respective Azure deployments above; confirm unavailable capabilities are identified instead of appearing to succeed.
    - **Navigation:** The Flown logo opens Home. The app selector lists Chat, Meetings, and Calendar separately, but not Home. Help and bug reporting are in the top-bar profile menu.
    - **Finance:** Finance in the app selector opens `/finance` for users with Finance access. The new accounts, cards, ledger, invoices, bills, reports, and tax prep are UI demos; balances are samples and drafts never submit anything or persist after leaving Finance. The Grants, Budget records, and Donations links open their existing workspace modules when visible. No Stripe, bank, or filing service is connected.
-   - **CRM:** CRM in the app selector opens `/crm` for users with Customers access. It needs migration `20261217090000_crm_pipelines.sql`; until it is applied the CRM shows a database-update notice. It keeps using the existing companies, contacts and activity, and adds opportunities in four pipelines (customers and pilot sites, sponsors and in-kind, grant funders, partners), each with its own stages, a stage stepper, pipeline-specific details and stakeholders. Stage changes are logged to activity automatically. Converting a lead makes it an active contact and the primary contact on a new opportunity. Grant opportunities can link to a grant record; contracts can link to the opportunity they close, and Contracts and Support open inside the CRM. Edit needs Customers edit; deleting companies needs manage. The old `/customers/organizations` and `/wildfire/opportunities` pages still work by URL.
+   - **CRM:** CRM in the app selector opens `/crm` for users with Customers access. It needs migration `20261217090000_crm_pipelines.sql`; until it is applied the CRM shows a database-update notice. It keeps using the existing companies, contacts and activity, and adds opportunities in four pipelines (customers and pilot sites, sponsors and in-kind, grant funders, partners), each with its own stages, a stage stepper, pipeline-specific details and stakeholders. Stage changes are logged to activity automatically. Converting a lead makes it an active contact and the primary contact on a new opportunity. Grant opportunities can link to a grant record; contracts can link to the opportunity they close. Support opens inside the CRM; Contracts moved to Legal. Edit needs Customers edit; deleting companies needs manage. The old `/customers/organizations` and `/wildfire/opportunities` pages still work by URL.
    - **Home:** The Operations banner opens station deployments. Needs attention puts overdue items first and shows the owner and next step. The grant count opens Grants; the overdue follow-up count opens its filtered list.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.

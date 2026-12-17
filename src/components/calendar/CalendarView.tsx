@@ -17,7 +17,7 @@ import { supabase } from '../../lib/supabase';
 import { userFacingError } from '../../lib/userFacingError';
 import { navigate } from '../../lib/navigate';
 import { useLiveRefresh } from '../../hooks/useLiveRefresh';
-import { taskCalendarEntries, type CalendarEntry, type TaskDeadline } from './taskEvents';
+import { legalCalendarEntries, taskCalendarEntries, type CalendarEntry, type LegalDeadline, type TaskDeadline } from './taskEvents';
 import './calendar.css';
 
 const toLocalDateStr = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -31,7 +31,8 @@ const shortTime = (time: string) => {
 const EVERYONE_COLOR = '#2563EB';
 const PERSONAL_COLOR = '#8B5CF6';
 const MEETING_COLOR = '#0EA5E9';
-const eventGroup = (evt: CalendarEntry) => evt.taskId ? { key: 'task', label: 'Task due', color: EVERYONE_COLOR } : evt.scope === 'personal'
+const LEGAL_COLOR = '#B45309';
+const eventGroup = (evt: CalendarEntry) => evt.legalHref ? { key: 'legal', label: 'Legal deadline', color: LEGAL_COLOR } : evt.taskId ? { key: 'task', label: 'Task due', color: EVERYONE_COLOR } : evt.scope === 'personal'
   ? { key: 'personal', label: 'Only me', color: PERSONAL_COLOR }
   : evt.scope === 'invited' ? { key: 'meeting', label: 'Meeting', color: MEETING_COLOR }
   : { key: 'everyone', label: 'Everyone', color: EVERYONE_COLOR };
@@ -73,9 +74,17 @@ export const CalendarView: React.FC = () => {
   }, []);
   useLiveRefresh(loadTasks, ['program_tasks']);
   useEffect(() => () => { generation.current++; }, []);
+  const [legalEvents, setLegalEvents] = useState<CalendarEntry[]>([]);
+  const loadLegal = useCallback(async () => {
+    const { data, error } = await supabase.from('legal_deadlines').select('id,title,kind,due_on,owner_id,notes').eq('status', 'open').order('due_on').limit(1000);
+    // Legal deadlines are an optional layer; people without Legal access simply see none.
+    setLegalEvents(error ? [] : legalCalendarEntries((data || []) as LegalDeadline[]));
+  }, []);
+  useLiveRefresh(loadLegal, ['legal_deadlines']);
   useEffect(() => {
-    setSelectedEvent((event) => event?.taskId ? taskEvents.find((task) => task.id === event.id) || null : event);
-  }, [taskEvents]);
+    setSelectedEvent((event) => event?.taskId ? taskEvents.find((task) => task.id === event.id) || null
+      : event?.legalHref ? legalEvents.find((item) => item.id === event.id) || null : event);
+  }, [taskEvents, legalEvents]);
   const [search] = useState('');
 
   const formatTime = (time: string) => {
@@ -90,7 +99,7 @@ export const CalendarView: React.FC = () => {
   const todayStr = toLocalDateStr(new Date());
 
   // Filter events
-  const filteredEvents = [...calendarEvents, ...taskEvents].filter((evt) => {
+  const filteredEvents = [...calendarEvents, ...taskEvents, ...legalEvents].filter((evt) => {
     const matchesSearch =
       evt.title.toLowerCase().includes(search.toLowerCase()) ||
       (evt.description && evt.description.toLowerCase().includes(search.toLowerCase()));
@@ -434,7 +443,7 @@ export const CalendarView: React.FC = () => {
         const group = eventGroup(evt);
         const creator = users.find((user) => user.id === evt.createdBy);
         const attendees = (evt.attendees || []).map((id) => users.find((user) => user.id === id)).filter(Boolean);
-        const canDelete = !evt.taskId && (evt.createdBy === currentUser.id || currentUser.systemRole === 'admin');
+        const canDelete = !evt.taskId && !evt.legalHref && (evt.createdBy === currentUser.id || currentUser.systemRole === 'admin');
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-2 backdrop-blur-sm md:p-4" onClick={() => setSelectedEvent(null)}>
             <div role="dialog" aria-label="Event details" onClick={(e) => e.stopPropagation()} className="max-h-[calc(100dvh-1rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-slate-200/80 bg-white shadow-2xl">
@@ -458,7 +467,7 @@ export const CalendarView: React.FC = () => {
                 {evt.description && <p className="whitespace-pre-wrap rounded-2xl bg-slate-50 p-3 text-xs text-slate-700">{evt.description}</p>}
                 {attendees.length > 0 && evt.scope !== 'personal' && (
                   <div>
-                    <p className="mb-1.5 text-xs font-bold text-slate-700">{evt.taskId ? 'Assigned' : 'Invited'} ({attendees.length})</p>
+                    <p className="mb-1.5 text-xs font-bold text-slate-700">{evt.taskId ? 'Assigned' : evt.legalHref ? 'Responsible' : 'Invited'} ({attendees.length})</p>
                     <div className="flex flex-wrap gap-1.5">
                       {attendees.map((user) => user && <span key={user.id} className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 py-0.5 pl-0.5 pr-2 text-xs text-slate-700"><img src={user.avatar} alt="" className="h-5 w-5 rounded-full object-cover" />{user.name}</span>)}
                     </div>
@@ -466,6 +475,7 @@ export const CalendarView: React.FC = () => {
                 )}
                 <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
                   {evt.taskId && <button type="button" onClick={() => navigate(`/programs/task/${evt.taskId}`)} className="workspace-control bg-brand-600 px-4 text-sm font-semibold text-white">Open task</button>}
+                  {evt.legalHref && <button type="button" onClick={() => navigate(evt.legalHref!)} className="workspace-control bg-brand-600 px-4 text-sm font-semibold text-white">Open in Legal</button>}
                   {canDelete ? (
                     <button type="button" onClick={() => { void deleteCalendarEvent(evt.id); setSelectedEvent(null); }} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 text-xs font-semibold text-rose-600 hover:bg-rose-50 md:min-h-0 md:py-2"><Trash2 className="h-4 w-4" />Delete</button>
                   ) : <span />}

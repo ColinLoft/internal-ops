@@ -10,8 +10,12 @@ import { isPdfHeader, sha256Hex } from '../../lib/pdfFiles';
 import { ContractFieldEditor } from './ContractFieldEditor';
 import { canCountersign, validateContractFields, type ContractField, type ContractSigningStatus } from './contractSigning';
 
-type ContractStatus = 'draft' | 'pending_signature' | 'active' | 'renewal_due' | 'ended' | 'expired';
-type ContractType = 'service' | 'partnership' | 'grant' | 'nda' | 'vendor' | 'other';
+export type ContractStatus = 'draft' | 'internal_review' | 'legal_review' | 'pending_signature' | 'active' | 'renewal_due' | 'ended' | 'expired';
+export const CONTRACT_TYPES = ['partnership', 'vendor', 'sponsorship', 'grant', 'nda', 'mou', 'service', 'equipment_loan', 'software_license',
+  'contractor', 'employment', 'volunteer', 'property_access', 'research_development', 'other'] as const;
+type ContractType = typeof CONTRACT_TYPES[number];
+const TYPE_LABEL: Partial<Record<ContractType, string>> = { nda: 'Non-disclosure', mou: 'Memorandum of understanding', software_license: 'Software licence', research_development: 'Research and development' };
+const SIGNABLE: ContractStatus[] = ['draft', 'internal_review', 'legal_review', 'pending_signature'];
 type FileKind = 'document' | 'original_pdf' | 'signed_copy' | 'amendment' | 'other';
 type Contract = {
   id: string;
@@ -58,9 +62,11 @@ type StaffSigningStatus = {
 };
 type FormValues = Pick<Contract, 'organization_id' | 'contact_id' | 'name' | 'contract_type' | 'description' | 'value' | 'currency' | 'start_date' | 'end_date' | 'renewal_date' | 'auto_renew' | 'counterparty_name' | 'counterparty_email' | 'counter_signer_id' | 'owner_id'>;
 
-const statuses: ContractStatus[] = ['draft', 'pending_signature', 'active', 'renewal_due', 'ended', 'expired'];
+const statuses: ContractStatus[] = ['draft', 'internal_review', 'legal_review', 'pending_signature', 'active', 'renewal_due', 'ended', 'expired'];
 const statusClass: Record<ContractStatus, string> = {
   draft: 'bg-slate-800 text-slate-300',
+  internal_review: 'bg-sky-950 text-sky-300',
+  legal_review: 'bg-sky-950 text-sky-300',
   pending_signature: 'bg-amber-950 text-amber-300',
   active: 'bg-emerald-950 text-emerald-300',
   renewal_due: 'bg-orange-950 text-orange-300',
@@ -81,10 +87,20 @@ const blankForm = (): FormValues => ({
   counterparty_name: '', counterparty_email: '', counter_signer_id: null, owner_id: null,
 });
 
-export const ContractSuite: React.FC = () => {
+type SuiteProps = {
+  /** Show one contract's signing and files section only, for hosts such as Legal that render their own record page. */
+  contractId?: string;
+  canEditOverride?: boolean;
+  onEditDetails?: () => void;
+  onChanged?: () => void;
+};
+
+export const ContractSuite: React.FC<SuiteProps> = ({ contractId, canEditOverride, onEditDetails, onChanged }) => {
   const { currentUser, users } = useWorkspace();
   const { confirm, dialog: confirmDialog } = useConfirm();
-  const { canEdit } = useAppAccess('customers');
+  const appAccess = useAppAccess('customers');
+  const canEdit = canEditOverride ?? appAccess.canEdit;
+  const embedded = !!contractId;
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [orgs, setOrgs] = useState<Org[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -99,7 +115,8 @@ export const ContractSuite: React.FC = () => {
   const [signerName, setSignerName] = useState('');
   const [signatureImages, setSignatureImages] = useState<Record<string, string>>({});
   const sendAttempt = useRef<{ requestId: string; contractId: string; fileId: string; fields: ContractField[] } | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('contract'));
+  const [selectedId, setSelectedId] = useState<string | null>(() => contractId ?? new URLSearchParams(window.location.search).get('contract'));
+  useEffect(() => { if (contractId) setSelectedId(contractId); }, [contractId]);
   const selectedIdRef = useRef(selectedId);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ContractStatus | 'all'>('all');
@@ -111,7 +128,7 @@ export const ContractSuite: React.FC = () => {
   const load = useCallback(async () => {
     setLoading(true);
     const [contractResult, orgResult, contactResult] = await Promise.all([
-      supabase.from('customer_contracts').select('*').order('updated_at', { ascending: false }),
+      contractId ? supabase.from('customer_contracts').select('*').eq('id', contractId) : supabase.from('customer_contracts').select('*').order('updated_at', { ascending: false }),
       supabase.from('crm_organizations').select('id,name').order('name'),
       supabase.from('crm_contacts').select('id,organization_id,name,email').order('name'),
     ]);
@@ -122,9 +139,10 @@ export const ContractSuite: React.FC = () => {
     setContracts(rows);
     setOrgs((orgResult.data || []) as Org[]);
     setContacts((contactResult.data || []) as Contact[]);
-    if (selectedId && !rows.some((row) => row.id === selectedId)) setSelectedId(null);
+    if (selectedId && !rows.some((row) => row.id === selectedId) && !contractId) setSelectedId(null);
     setLoading(false);
-  }, [selectedId]);
+    onChanged?.();
+  }, [selectedId, contractId, onChanged]);
 
   useEffect(() => { void load(); }, [load]);
   const selected = contracts.find((contract) => contract.id === selectedId) || null;
@@ -233,12 +251,12 @@ export const ContractSuite: React.FC = () => {
     if (!original) { setError('Upload the original agreement PDF before sending for signature.'); return; }
     if (!contract.counterparty_name.trim() || !isValidEmail(contract.counterparty_email)) {
       setError('Add a recipient name and valid email address before sending.');
-      setEditing(contract);
+      editContract(contract);
       return;
     }
     if (!contract.counter_signer_id) {
       setError('Select the Flown staff member who will countersign before sending.');
-      setEditing(contract);
+      editContract(contract);
       return;
     }
     setBusy(true);
@@ -435,66 +453,25 @@ export const ContractSuite: React.FC = () => {
   };
 
   const openCreate = () => setEditing(null);
+  const editContract = (contract: Contract) => { if (onEditDetails) onEditDetails(); else setEditing(contract); };
 
-  return (
-    <main className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-[#090b0f] text-slate-100">
-      <header className="workspace-page-header flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-[#0d1016]">
-        <div>
-          <h1 className="text-xl font-semibold text-white">Contracts</h1>
-        </div>
-        {canEdit && <button type="button" onClick={openCreate} className={button}><Plus className="h-4 w-4" />New contract</button>}
-      </header>
-
-      <div className="workspace-page-body mx-auto w-full max-w-[1600px] flex-1">
-        {error && <p role="alert" className="mb-4 rounded-lg border border-rose-900 bg-rose-950/60 px-4 py-3 text-sm text-rose-200">{userFacingError(error)}</p>}
-        {signingStatusError && <p role="alert" className="mb-4 rounded-lg bg-rose-950/60 px-4 py-3 text-sm text-rose-200">{signingStatusError}</p>}
-
-        <details className="mb-4"><summary className="cursor-pointer text-sm font-medium text-slate-400">Contract overview</summary><section aria-label="Contract summary" className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {[['All contracts', contracts.length], ['Active', active], ['Awaiting signature', pending], ['Renewal in 45 days', renewalsSoon]].map(([title, count]) => (
-            <div key={title} className="py-2">
-              <p className="text-xs font-medium text-slate-400">{title}</p><p className="mt-1 text-2xl font-semibold tabular-nums text-white">{count}</p>
-            </div>
-          ))}
-        </section></details>
-
-        <section className="grid items-start gap-4 xl:grid-cols-[minmax(280px,0.65fr)_minmax(0,1.4fr)]">
-          <div className={`${selected ? 'hidden xl:block' : ''} overflow-hidden rounded-xl border border-slate-800 bg-[#0d1016]`}>
-            <div className="space-y-3 border-b border-slate-800 p-4">
-              <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search contracts" aria-label="Search contracts" className={`${input} pl-9`} /></div>
-              <CustomSelect aria-label="Contract status" value={filter} onChange={(event) => setFilter(event.target.value as ContractStatus | 'all')} className={input}>{(['all', ...statuses] as const).map((value) => <option key={value} value={value}>{value === 'all' ? 'All contracts' : label(value)}</option>)}</CustomSelect>
-            </div>
-            <div className="divide-y divide-slate-800">
-              {loading ? <p className="p-5 text-sm text-slate-400">Loading contracts…</p> : filtered.length ? filtered.map((contract) => (
-                <button key={contract.id} type="button" onClick={() => setSelectedId(contract.id)} className={`flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-slate-900 ${contract.id === selectedId ? 'bg-slate-900' : ''}`}>
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold text-slate-100">{contract.name}</span><ChevronRight className="h-4 w-4 shrink-0 text-slate-600" /></span>
-                    <span className="mt-1 block truncate text-xs text-slate-400">{orgs.find((org) => org.id === contract.organization_id)?.name || contract.counterparty_name || 'No counterparty'}</span>
-                    <span className="mt-2 flex flex-wrap items-center gap-2"><span className={`rounded px-2 py-0.5 text-[11px] ${statusClass[contract.status]}`}>{label(contract.status)}</span><span className="text-xs text-slate-500">{contract.end_date ? `Ends ${fmt(contract.end_date)}` : label(contract.contract_type)}</span></span>
-                  </span>
-                </button>
-              )) : <div className="p-6 text-center"><FileText className="mx-auto h-6 w-6 text-slate-600" /><p className="mt-2 text-sm font-medium text-slate-300">{contracts.length ? 'No matching contracts' : 'No contracts yet'}</p><p className="mt-1 text-xs text-slate-500">{contracts.length ? 'Try another search or status.' : 'Create the first agreement to track it here.'}</p>{!contracts.length && canEdit && <button type="button" className={`${button} mt-4`} onClick={openCreate}><Plus className="h-4 w-4" />New contract</button>}</div>}
-            </div>
-          </div>
-
-          <div className={`${selected ? '' : 'hidden xl:block'} min-w-0 rounded-xl border border-slate-800 bg-[#0d1016]`}>
-            {selected ? (
+  const detailView = selected ? (
               <>
                 <div className="border-b border-slate-800 p-5 sm:p-6">
-                  <button type="button" aria-label="Back to contracts" onClick={() => setSelectedId(null)} className="workspace-control mb-4 inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 text-sm text-slate-300 xl:hidden"><ArrowLeft className="h-4 w-4" />All contracts</button>
+                  {!embedded && <button type="button" aria-label="Back to contracts" onClick={() => setSelectedId(null)} className="workspace-control mb-4 inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3 text-sm text-slate-300 xl:hidden"><ArrowLeft className="h-4 w-4" />All contracts</button>}
                   <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2"><h2 className="text-lg font-semibold text-white">{selected.name}</h2><span className={`rounded px-2 py-0.5 text-xs ${statusClass[selected.status]}`}>{label(selected.status)}</span></div>
                       <p className="mt-1 text-sm text-slate-400">{orgs.find((org) => org.id === selected.organization_id)?.name || selected.counterparty_name || 'No counterparty'} · {label(selected.contract_type)}</p>
                     </div>
                     {canEdit && <div className="flex flex-wrap gap-2">
-                      <button type="button" onClick={() => setEditing(selected)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800">Edit details</button>
-                      {['draft', 'pending_signature'].includes(selected.status) && files.some(file => isPdfFile(file) && ['original_pdf', 'document'].includes(file.file_kind)) && <button type="button" disabled={busy || !signingStatusLoaded} onClick={() => void openPlacement(selected)} className={button}><Send className="h-4 w-4" />{signatureStatus?.flowVersion === 2 && signatureStatus.status === 'draft' ? 'Retry invitation' : selected.status === 'draft' ? 'Place fields and send' : 'Replace signing request'}</button>}
+                      <button type="button" onClick={() => editContract(selected)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800">Edit details</button>
+                      {SIGNABLE.includes(selected.status) && files.some(file => isPdfFile(file) && ['original_pdf', 'document'].includes(file.file_kind)) && <button type="button" disabled={busy || !signingStatusLoaded} onClick={() => void openPlacement(selected)} className={button}><Send className="h-4 w-4" />{signatureStatus?.flowVersion === 2 && signatureStatus.status === 'draft' ? 'Retry invitation' : selected.status !== 'pending_signature' ? 'Place fields and send' : 'Replace signing request'}</button>}
                       {selected.status === 'pending_signature' && signingStatusLoaded && signatureStatus?.flowVersion !== 2 && <button type="button" disabled={busy} onClick={() => void markSigned(selected)} className={button}><Check className="h-4 w-4" />Mark signed</button>}
                       {signatureStatus?.status === 'recipient_signed' && signatureStatus.flowVersion === 2 && canCountersign(signatureStatus.status, signatureStatus.counterSignerId, currentUser.id) && <button type="button" disabled={busy} onClick={() => void openCounterSigning(selected)} className={button}><Check className="h-4 w-4" />Review and countersign</button>}
                       {signatureStatus?.status === 'completed' && signatureStatus.flowVersion === 2 && signatureStatus.confirmationDeliveryStatus !== 'sent' && <button type="button" disabled={busy} onClick={() => void retryConfirmation()} className={button}><RefreshCw className="h-4 w-4" />Retry confirmation email</button>}
                       {['active', 'renewal_due'].includes(selected.status) && <button type="button" disabled={busy} onClick={() => void terminate(selected)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-300 hover:border-rose-800 hover:text-rose-300">End contract</button>}
-                      {['active', 'renewal_due'].includes(selected.status) && (selected.renewal_date || selected.end_date) && daysUntil((selected.renewal_date || selected.end_date)!) <= 45 && <button type="button" onClick={() => setEditing(selected)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"><RefreshCw className="h-4 w-4" />Renewal terms</button>}
+                      {['active', 'renewal_due'].includes(selected.status) && (selected.renewal_date || selected.end_date) && daysUntil((selected.renewal_date || selected.end_date)!) <= 45 && <button type="button" onClick={() => editContract(selected)} className="rounded-lg border border-slate-700 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"><RefreshCw className="h-4 w-4" />Renewal terms</button>}
                     </div>}
                   </div>
                   <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -549,7 +526,93 @@ export const ContractSuite: React.FC = () => {
                   </details>
                 </div>
               </>
-            ) : (
+  ) : null;
+
+  if (embedded) return (
+    <div className="contract-suite-embedded min-w-0 overflow-hidden rounded-xl border border-slate-800 bg-[#0d1016] text-slate-100">
+      {error && <p role="alert" className="m-4 rounded-lg bg-rose-950/60 px-4 py-3 text-sm text-rose-200">{userFacingError(error)}</p>}
+      {signingStatusError && <p role="alert" className="m-4 rounded-lg bg-rose-950/60 px-4 py-3 text-sm text-rose-200">{signingStatusError}</p>}
+      {loading && !selected ? <p className="p-5 text-sm text-slate-400">Loading signing…</p> : detailView ?? <p className="p-5 text-sm text-slate-400">This contract could not be loaded.</p>}
+      {editing !== false && <ContractForm initial={editing || undefined} organizations={orgs} contacts={contacts} users={users.filter((user) => user.accountStatus !== 'removed')} currentUserId={currentUser.id} busy={busy} onClose={() => setEditing(false)} onSave={(values) => save(values, editing?.id)} />}
+      {placement && <div className="fixed inset-0 z-[85] flex items-center justify-center bg-black/75 p-3" onClick={() => { setPlacement(null); setCounterSigning(false); }}>
+        <section role="dialog" aria-modal="true" aria-label={counterSigning ? 'Countersign agreement' : 'Place signature fields'} onClick={(event) => event.stopPropagation()} className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-[#0d1016]">
+          <header className="flex items-start justify-between gap-4 border-b border-slate-800 p-4 sm:p-5">
+            <div><h2 className="text-lg font-semibold text-white">{counterSigning ? 'Countersign agreement' : 'Place fields and send'}</h2><p className="mt-1 text-sm text-slate-400">{placement.contract.name} · {counterSigning ? 'Your turn to countersign' : `To ${placement.contract.counterparty_name} · ${placement.contract.counterparty_email}`}</p></div>
+            <button type="button" aria-label="Close dialog" onClick={() => { setPlacement(null); setCounterSigning(false); }} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800"><X className="h-4 w-4" /></button>
+          </header>
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5">
+            {counterSigning && <div className="mb-4 grid gap-3 sm:grid-cols-2">
+              <label className="text-sm font-medium text-slate-300">Your authenticated Flown profile<input readOnly value={signerName} maxLength={200} className={`${input} mt-1`} /></label>
+              <label className="flex items-start gap-2 self-end rounded-lg bg-slate-900 p-3 text-xs leading-5 text-slate-300"><input type="checkbox" checked={counterAcknowledged} onChange={(event) => setCounterAcknowledged(event.target.checked)} className="mt-1" /><span>I reviewed the recipient-signed agreement and approve this countersignature.</span></label>
+            </div>}
+            <ContractFieldEditor
+              fileUrl={placement.url}
+              fields={placement.fields}
+              onChange={(fields) => {
+                if (sendAttempt.current && JSON.stringify(sendAttempt.current.fields) !== JSON.stringify(fields)) sendAttempt.current = null;
+                setPlacement((current) => current ? { ...current, fields } : current);
+              }}
+              mode={counterSigning ? 'sign' : 'place'}
+              signer="countersigner"
+              nameValue={signerName}
+              onSignaturesChange={handleSignaturesChange}
+            />
+          </div>
+          <footer className="flex flex-wrap justify-end gap-2 border-t border-slate-800 p-4">
+            <button type="button" onClick={() => { setPlacement(null); setCounterSigning(false); }} className="rounded-lg px-4 py-2 text-sm text-slate-300 hover:bg-slate-800">Cancel</button>
+            <button type="button" disabled={busy || (counterSigning && !counterAcknowledged)} onClick={() => void (counterSigning ? completeCounterSigning() : sendSigningRequest())} className={button}>
+              {counterSigning ? <><Check className="h-4 w-4" />{busy ? 'Completing…' : 'Countersign and send copy'}</> : <><Send className="h-4 w-4" />{busy ? 'Sending…' : `Email ${placement.contract.counterparty_email}`}</>}
+            </button>
+          </footer>
+        </section>
+      </div>}
+      {confirmDialog}
+    </div>
+  );
+
+  return (
+    <main className="flex min-w-0 flex-1 flex-col overflow-y-auto bg-[#090b0f] text-slate-100">
+      <header className="workspace-page-header flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-[#0d1016]">
+        <div>
+          <h1 className="text-xl font-semibold text-white">Contracts</h1>
+        </div>
+        {canEdit && <button type="button" onClick={openCreate} className={button}><Plus className="h-4 w-4" />New contract</button>}
+      </header>
+
+      <div className="workspace-page-body mx-auto w-full max-w-[1600px] flex-1">
+        {error && <p role="alert" className="mb-4 rounded-lg border border-rose-900 bg-rose-950/60 px-4 py-3 text-sm text-rose-200">{userFacingError(error)}</p>}
+        {signingStatusError && <p role="alert" className="mb-4 rounded-lg bg-rose-950/60 px-4 py-3 text-sm text-rose-200">{signingStatusError}</p>}
+
+        <details className="mb-4"><summary className="cursor-pointer text-sm font-medium text-slate-400">Contract overview</summary><section aria-label="Contract summary" className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[['All contracts', contracts.length], ['Active', active], ['Awaiting signature', pending], ['Renewal in 45 days', renewalsSoon]].map(([title, count]) => (
+            <div key={title} className="py-2">
+              <p className="text-xs font-medium text-slate-400">{title}</p><p className="mt-1 text-2xl font-semibold tabular-nums text-white">{count}</p>
+            </div>
+          ))}
+        </section></details>
+
+        <section className="grid items-start gap-4 xl:grid-cols-[minmax(280px,0.65fr)_minmax(0,1.4fr)]">
+          <div className={`${selected ? 'hidden xl:block' : ''} overflow-hidden rounded-xl border border-slate-800 bg-[#0d1016]`}>
+            <div className="space-y-3 border-b border-slate-800 p-4">
+              <div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search contracts" aria-label="Search contracts" className={`${input} pl-9`} /></div>
+              <CustomSelect aria-label="Contract status" value={filter} onChange={(event) => setFilter(event.target.value as ContractStatus | 'all')} className={input}>{(['all', ...statuses] as const).map((value) => <option key={value} value={value}>{value === 'all' ? 'All contracts' : label(value)}</option>)}</CustomSelect>
+            </div>
+            <div className="divide-y divide-slate-800">
+              {loading ? <p className="p-5 text-sm text-slate-400">Loading contracts…</p> : filtered.length ? filtered.map((contract) => (
+                <button key={contract.id} type="button" onClick={() => setSelectedId(contract.id)} className={`flex w-full items-start gap-3 px-4 py-4 text-left transition-colors hover:bg-slate-900 ${contract.id === selectedId ? 'bg-slate-900' : ''}`}>
+                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center justify-between gap-2"><span className="truncate text-sm font-semibold text-slate-100">{contract.name}</span><ChevronRight className="h-4 w-4 shrink-0 text-slate-600" /></span>
+                    <span className="mt-1 block truncate text-xs text-slate-400">{orgs.find((org) => org.id === contract.organization_id)?.name || contract.counterparty_name || 'No counterparty'}</span>
+                    <span className="mt-2 flex flex-wrap items-center gap-2"><span className={`rounded px-2 py-0.5 text-[11px] ${statusClass[contract.status]}`}>{label(contract.status)}</span><span className="text-xs text-slate-500">{contract.end_date ? `Ends ${fmt(contract.end_date)}` : label(contract.contract_type)}</span></span>
+                  </span>
+                </button>
+              )) : <div className="p-6 text-center"><FileText className="mx-auto h-6 w-6 text-slate-600" /><p className="mt-2 text-sm font-medium text-slate-300">{contracts.length ? 'No matching contracts' : 'No contracts yet'}</p><p className="mt-1 text-xs text-slate-500">{contracts.length ? 'Try another search or status.' : 'Create the first agreement to track it here.'}</p>{!contracts.length && canEdit && <button type="button" className={`${button} mt-4`} onClick={openCreate}><Plus className="h-4 w-4" />New contract</button>}</div>}
+            </div>
+          </div>
+
+          <div className={`${selected ? '' : 'hidden xl:block'} min-w-0 rounded-xl border border-slate-800 bg-[#0d1016]`}>
+            {detailView ?? (
               <div className="flex min-h-64 flex-col items-center justify-center px-6 text-center">
                 <CalendarClock className="h-7 w-7 text-slate-500" /><h2 className="mt-3 text-base font-semibold text-white">Select a contract</h2>
               </div>
@@ -640,7 +703,7 @@ const ContractForm: React.FC<{
           <Field label="Flown countersigner"><CustomSelect value={form.counter_signer_id || ''} onChange={(event) => set('counter_signer_id', event.target.value || null)} className={input}><option value="">Select a staff member</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</CustomSelect></Field>
         </div>
         <details className="mt-5"><summary className="cursor-pointer text-sm font-medium text-slate-400">Company, dates & other details</summary><div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label="Type"><CustomSelect value={form.contract_type} onChange={(event) => set('contract_type', event.target.value as ContractType)} className={input}>{(['service', 'partnership', 'grant', 'nda', 'vendor', 'other'] as const).map((type) => <option key={type} value={type}>{label(type)}</option>)}</CustomSelect></Field>
+          <Field label="Type"><CustomSelect value={form.contract_type} onChange={(event) => set('contract_type', event.target.value as ContractType)} className={input}>{CONTRACT_TYPES.map((type) => <option key={type} value={type}>{TYPE_LABEL[type] ?? label(type)}</option>)}</CustomSelect></Field>
           <Field label="Company"><CustomSelect value={form.organization_id || ''} onChange={(event) => { const id = event.target.value || null; set('organization_id', id); if (form.contact_id && !contacts.some((contact) => contact.id === form.contact_id && (!id || contact.organization_id === id))) set('contact_id', null); }} className={input}><option value="">No company linked</option>{organizations.map((org) => <option key={org.id} value={org.id}>{org.name}</option>)}</CustomSelect></Field>
           <Field label="Contact"><CustomSelect value={form.contact_id || ''} onChange={(event) => set('contact_id', event.target.value || null)} className={input}><option value="">No contact linked</option>{availableContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name}{contact.email ? ` · ${contact.email}` : ''}</option>)}</CustomSelect></Field>
           <Field label="Contract owner"><CustomSelect value={form.owner_id || ''} onChange={(event) => set('owner_id', event.target.value || null)} className={input}><option value="">Unassigned</option>{users.map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</CustomSelect></Field>

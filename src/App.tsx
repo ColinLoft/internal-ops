@@ -45,6 +45,7 @@ const AgentWorkspace = lazy(() => import('./components/agent/AgentWorkspace').th
 const ChatPage = lazy(() => import('./components/chat/ChatPage').then(module => ({ default: module.ChatPage })));
 const CrmWorkspace = lazy(() => import('./components/crm/CrmWorkspace').then(module => ({ default: module.CrmWorkspace })));
 const FinanceWorkspace = lazy(() => import('./components/finance/FinanceWorkspace').then(module => ({ default: module.FinanceWorkspace })));
+const LegalWorkspace = lazy(() => import('./components/legal/LegalWorkspace').then(module => ({ default: module.LegalWorkspace })));
 
 const PublicChatPage = lazy(async () => ({
   default: (await import('./components/support/PublicChatPage')).PublicChatPage,
@@ -92,7 +93,8 @@ const WorkspaceShell: React.FC = () => {
   const financeWorkspace = /^\/finance(?:\/|$)/.test(routePath);
   const crmWorkspace = /^\/crm(?:\/|$)/.test(routePath);
   const agentWorkspace = /^\/agent(?:\/|$)/.test(routePath);
-  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace;
+  const legalWorkspace = /^\/legal(?:\/|$)/.test(routePath);
+  const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace || legalWorkspace;
   const topBarMode = railMode || topBarOnly;
   const [isNavOpen, setIsNavOpen] = useState(false);
 
@@ -199,7 +201,9 @@ const WorkspaceShell: React.FC = () => {
             : <AssistantPage />)}
           {activeTab === 'chat' && <ChatPage />}
           {activeTab === 'customers' && <AccessGate app="customers" name={crmWorkspace ? 'CRM' : 'Customers'}>{crmWorkspace ? <CrmWorkspace key={currentUser.id} routePath={routePath} /> : <CustomerPage />}</AccessGate>}
-          {activeTab === 'company' && (financeWorkspace
+          {activeTab === 'company' && (legalWorkspace
+            ? <LegalWorkspace key={currentUser.id} routePath={routePath} />
+            : financeWorkspace
             ? <AccessGate app="finance" name="Finance"><FinanceWorkspace key={currentUser.id} routePath={routePath} /></AccessGate>
             : <CompanyPage />)}
           {activeTab === 'insights' && <InsightsPage />}

@@ -147,7 +147,7 @@ export function upcomingDates(rows: CrmOpportunity[], contracts: CrmContract[] =
   for (const contract of contracts) {
     if (!OPEN_CONTRACT.includes(contract.status)) continue;
     const date = contract.renewal_date ?? contract.end_date;
-    if (date) items.push({ id: `contract-${contract.id}`, label: contract.renewal_date ? 'Contract renewal' : 'Contract ends', date, title: contract.name, href: `/crm/contracts?contract=${contract.id}` });
+    if (date) items.push({ id: `contract-${contract.id}`, label: contract.renewal_date ? 'Contract renewal' : 'Contract ends', date, title: contract.name, href: `/legal/contracts/${contract.id}` });
   }
   return items.sort((a, b) => a.date.localeCompare(b.date));
 }

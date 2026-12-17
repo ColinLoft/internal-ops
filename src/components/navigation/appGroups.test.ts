@@ -7,7 +7,8 @@ describe('launcher app groups', () => {
     expect(groups.map((group) => group.label)).toEqual(['Chat', 'Meetings', 'Calendar', 'Tasks', 'Finance', 'CRM', 'Legal', 'Make', 'Agent']);
     expect(groups.find((group) => group.id === 'tasks')?.members.map((member) => member.label)).toEqual(['Tasks']);
     expect(groups.find((group) => group.id === 'finance')?.href).toBe('/engineering/flown/budget-expenses');
-    expect(groups.find((group) => group.id === 'crm')?.members.map((member) => member.label)).toEqual(['Overview', 'Contacts', 'Companies', 'Opportunities', 'Contracts']);
+    expect(groups.find((group) => group.id === 'crm')?.members.map((member) => member.label)).toEqual(['Overview', 'Contacts', 'Companies', 'Opportunities']);
+    expect(groups.find((group) => group.id === 'legal')?.href).toBe('/legal');
     expect(groups.find((group) => group.id === 'crm')?.href).toBe('/crm');
     expect(groups.find((group) => group.id === 'agent')?.href).toBe('/agent');
   });
@@ -20,6 +21,8 @@ describe('launcher app groups', () => {
     expect(appGroupForPath('/calendar')?.id).toBe('calendar');
     expect(appGroupForPath('/crm/opportunities/abc')?.id).toBe('crm');
     expect(appGroupForPath('/agent')?.id).toBe('agent');
+    expect(appGroupForPath('/legal/contracts/abc')?.id).toBe('legal');
+    expect(appGroupForPath('/legal/matters/holds')?.id).toBe('legal');
     expect(appGroupForPath('/agent/conversation-id')?.id).toBe('agent');
     expect(appGroupForPath('/home')).toBeNull();
   });
@@ -31,6 +34,6 @@ describe('launcher app groups', () => {
 
   it('preserves access to the former rail destinations without legacy app permissions', () => {
     const groups = allowedAppGroups({}, () => false);
-    expect(groups.map(({ href, members }) => [href, members.length])).toEqual([['/chat', 1], ['/meetings', 1], ['/calendar', 1], ['/agent', 1]]);
+    expect(groups.map(({ href, members }) => [href, members.length])).toEqual([['/chat', 1], ['/meetings', 1], ['/calendar', 1], ['/legal', 4], ['/agent', 1]]);
   });
 });

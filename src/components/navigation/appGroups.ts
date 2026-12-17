@@ -26,9 +26,13 @@ export const APP_GROUPS: AppGroup[] = [
   { id: 'crm', label: 'CRM', icon: Users, members: [
     { path: '/crm', label: 'Overview', requiredAccess: 'customers' }, { path: '/crm/contacts', label: 'Contacts', requiredAccess: 'customers' },
     { path: '/crm/companies', label: 'Companies', requiredAccess: 'customers' }, { path: '/crm/opportunities', label: 'Opportunities', requiredAccess: 'customers' },
-    { path: '/crm/contracts', label: 'Contracts', requiredAccess: 'customers' }, { path: '/crm/support', label: 'Support', requiredAccess: 'support' },
+    { path: '/crm/support', label: 'Support', requiredAccess: 'support' },
   ] },
-  { id: 'legal', label: 'Legal', icon: Scale, members: [{ path: flown('space-legal'), label: 'Legal' }] },
+  { id: 'legal', label: 'Legal', icon: Scale, members: [
+    { path: '/legal', label: 'Dashboard', workspaceWide: true }, { path: '/legal/contracts', label: 'Contracts', workspaceWide: true },
+    { path: '/legal/compliance', label: 'Compliance', workspaceWide: true }, { path: '/legal/documents', label: 'Documents', workspaceWide: true },
+    { path: flown('space-legal'), label: 'Space and legal items' },
+  ] },
   { id: 'make', label: 'Make', icon: Wrench, members: [
     { path: flown('station-designs'), label: 'Designs' }, { path: '/engineering/inventory', label: 'Parts' },
     { path: flown('build-jobs'), label: 'Builds' }, { path: flown('machines'), label: 'Machines' },

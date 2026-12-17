@@ -13,6 +13,9 @@ verify_jwt = false
 [functions.invite-user]
 verify_jwt = false
 
+[functions.legal-assistant]
+verify_jwt = false
+
 [functions.livekit-token]
 verify_jwt = false
 

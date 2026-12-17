@@ -323,7 +323,7 @@ export function CompanyDrawer({ id }: { id: string }) {
 function ContractRows({ rows, onUnlink }: { rows: { id: string; name: string; status: string; value: number | null; currency: string; renewal_date: string | null; end_date: string | null }[]; onUnlink?: (id: string) => void }) {
   if (!rows.length) return <Empty>No contracts yet.</Empty>;
   return <ul className="crm-list">{rows.map((row) => <li key={row.id}>
-    <CrmLink href={`/crm/contracts?contract=${row.id}`}><span><strong>{row.name}</strong><small>{humanize(row.status)} · {formatMoney(row.value, row.currency)}{row.renewal_date ? ` · renews ${formatDate(row.renewal_date)}` : row.end_date ? ` · ends ${formatDate(row.end_date)}` : ''}</small></span><ArrowRight /></CrmLink>
+    <CrmLink href={`/legal/contracts/${row.id}`}><span><strong>{row.name}</strong><small>{humanize(row.status)} · {formatMoney(row.value, row.currency)}{row.renewal_date ? ` · renews ${formatDate(row.renewal_date)}` : row.end_date ? ` · ends ${formatDate(row.end_date)}` : ''}</small></span><ArrowRight /></CrmLink>
     {onUnlink && <button type="button" className="crm-icon-button" aria-label={`Unlink ${row.name}`} onClick={() => onUnlink(row.id)}><X /></button>}
   </li>)}</ul>;
 }
@@ -428,7 +428,7 @@ export function OpportunityPage({ id }: { id: string }) {
           <ContractRows rows={contracts} onUnlink={canEdit ? (contractId) => { const item = contracts.find((entry) => entry.id === contractId); if (item) void unlinkContract(item); } : undefined} />
           <div className="crm-row-actions">
             {canEdit && <button type="button" className="crm-button" onClick={() => open({ kind: 'contract', opportunity: row })}><Plus /> Link a contract</button>}
-            <CrmLink href="/crm/contracts" className="crm-button">Open contracts <ArrowRight /></CrmLink>
+            <CrmLink href="/legal/contracts" className="crm-button">Open contracts in Legal <ArrowRight /></CrmLink>
           </div>
         </>}
         {tab === 'support' && support && (support.length ? <ul className="crm-list">{support.map((item) => <li key={item.id}><CrmLink href={`/crm/support?conversation=${item.id}`}><span><strong>{item.subject}</strong><small>{humanize(item.status)}</small></span><small>{formatDate(item.at)}</small></CrmLink></li>)}</ul> : <Empty>No support conversations from these contacts.</Empty>)}

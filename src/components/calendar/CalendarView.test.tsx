@@ -2,10 +2,11 @@
 import React, { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TaskDeadline } from './taskEvents';
+import type { LegalDeadline, TaskDeadline } from './taskEvents';
 
 const mock = vi.hoisted(() => ({
   tasks: [] as TaskDeadline[],
+  legal: [] as LegalDeadline[],
   error: null as null | { message: string },
   refresh: undefined as undefined | (() => Promise<void>),
   navigate: vi.fn(),
@@ -20,13 +21,17 @@ vi.mock('../../context/WorkspaceContext', () => ({
 }));
 vi.mock('../../lib/navigate', () => ({ navigate: mock.navigate }));
 vi.mock('../../hooks/useLiveRefresh', () => ({
-  useLiveRefresh(load: () => Promise<void>) {
-    mock.refresh = load;
+  useLiveRefresh(load: () => Promise<void>, tables: string[]) {
+    if (tables.includes('program_tasks')) mock.refresh = load;
     useEffect(() => { void load(); }, [load]);
   },
 }));
 vi.mock('../../lib/supabase', () => ({
-  supabase: { from: () => {
+  supabase: { from: (table: string) => {
+    if (table === 'legal_deadlines') {
+      const legal = { select: () => legal, eq: () => legal, order: () => legal, limit: async () => ({ data: mock.legal, error: null }) };
+      return legal;
+    }
     const query = { select: () => query, not: () => query, order: () => query,
       range: async (start: number, end: number) => ({ data: mock.tasks.slice(start, end + 1), error: mock.error }) };
     return query;
@@ -49,6 +54,7 @@ describe('task deadlines in Calendar', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mock.tasks = [{ id: 'task-1', title: 'Review release', due_date: today(), notes: null, assigned_ids: ['me'], assignee_id: null }];
+    mock.legal = [];
     mock.error = null;
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     container = document.createElement('div'); document.body.append(container); root = createRoot(container);
@@ -94,5 +100,19 @@ describe('task deadlines in Calendar', () => {
     mock.error = { message: 'Permission denied' };
     await act(async () => mock.refresh!());
     expect(container.querySelector('[role="alert"]')?.textContent).toContain('Task deadlines could not be loaded');
+  });
+
+  it('shows open legal deadlines and opens them in Legal instead of offering delete', async () => {
+    mock.tasks = [];
+    mock.legal = [{ id: 'd1', title: 'Renew aviation liability policy', kind: 'insurance_renewal', due_on: today(), owner_id: null, notes: null }];
+    await act(async () => root.render(<CalendarView />));
+    await click('Day');
+    expect(container.textContent).toContain('Renew aviation liability policy');
+    await act(async () => container.querySelector<HTMLElement>('[role="button"]')!.click());
+    const dialog = container.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain('Legal deadline');
+    expect(dialog.textContent).not.toContain('Delete');
+    await click('Open in Legal');
+    expect(mock.navigate).toHaveBeenCalledWith('/legal/deadlines?focus=d1');
   });
 });
