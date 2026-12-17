@@ -131,9 +131,9 @@ describe('ChatPage', () => {
     expect(container.querySelector('[aria-label="3 unread"]')?.textContent).toBe('3');
   });
 
-  it('filters conversation names without changing the selected channel or collapse preferences', async () => {
+  it('filters conversation names and latest messages without changing the selected channel or collapse preferences', async () => {
     await act(async () => root.render(<ChatPage />));
-    const field = container.querySelector<HTMLInputElement>('[aria-label="Find a conversation"]')!;
+    const field = container.querySelector<HTMLInputElement>('[aria-label="Search messages and people"]')!;
     const setFilter = (value: string) => act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field, value);
       field.dispatchEvent(new Event('input', { bubbles: true }));
@@ -144,6 +144,8 @@ describe('ChatPage', () => {
     await setFilter('#SHOP');
     expect(names()).toEqual(['shop']);
     expect(container.querySelector('h1')?.textContent).toBe('field-notes');
+    await setFilter('weather station');
+    expect(names()).toEqual(['field-notes']);
     await setFilter('nothing matches');
     expect(container.textContent).toContain('No conversations match.');
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Clear conversation filter"]')!.click());

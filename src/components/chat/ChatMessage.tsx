@@ -79,7 +79,11 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, read
   const close = () => setPopover(undefined);
   const react = (emoji: string) => { close(); popover?.anchor.focus(); onReact(emoji); };
 
-  return <article id={`chat-${message.id}`} tabIndex={-1} className={`chat-message${grouped ? ' chat-message-grouped' : ''}`} data-own={own ? '' : undefined} aria-label={`${name}${message.timestamp ? `, ${message.timestamp}` : ''}`}>
+  return <article id={`chat-${message.id}`} tabIndex={-1} className={`chat-message${grouped ? ' chat-message-grouped' : ''}`} data-own={own ? '' : undefined} aria-label={`${name}${message.timestamp ? `, ${message.timestamp}` : ''}`}
+    onClick={(event) => {
+      // Touch screens have no hover: tapping the message focuses it so its action toolbar appears.
+      if (!(event.target as HTMLElement).closest('a, button, input, textarea, [role="dialog"]')) event.currentTarget.focus({ preventScroll: true });
+    }}>
     {!own && <div className="chat-message-identity">{!grouped && <ChatAvatar name={name} ai={ai} src={avatar || message.senderAvatar} />}</div>}
     <div className="chat-message-content">
       {!grouped && <p className="chat-byline"><span>{name}</span>{time}</p>}
@@ -106,12 +110,12 @@ export function ChatMessage({ message, grouped, userId, avatar, replyCount, read
       )}</div>}
       {!!replyCount && onThread && <button type="button" className="chat-thread-link" onClick={onThread}><MessageSquare aria-hidden="true" />{replyCount} {replyCount === 1 ? 'reply' : 'replies'}</button>}
       {own && readerCount > 0 && <span className="chat-receipt"><CheckCheck aria-hidden="true" />{readerCount === 1 ? 'Seen' : `Seen by ${readerCount}`}</span>}
+      {!message.isDeleted && edit === undefined && <div className="chat-message-actions" data-open={popover ? '' : undefined} role="group" aria-label="Message actions">
+        {onThread && <button type="button" className="chat-control chat-message-quick" aria-label="Reply to message" title="Reply in thread" onClick={onThread}><MessageSquare /></button>}
+        <button type="button" className="chat-control chat-message-quick" aria-label="React to message" title="React to message" aria-expanded={popover?.kind === 'react'} onClick={(event) => setPopover(popover?.anchor === event.currentTarget ? undefined : { kind: 'react', anchor: event.currentTarget })}><SmilePlus /></button>
+        <button type="button" className="chat-control" aria-label="More message actions" title="More message actions" aria-expanded={popover?.kind === 'more'} onClick={(event) => setPopover(popover?.kind === 'more' ? undefined : { kind: 'more', anchor: event.currentTarget })}><MoreHorizontal /></button>
+      </div>}
     </div>
-    {!message.isDeleted && edit === undefined && <div className="chat-message-actions" data-open={popover ? '' : undefined} aria-label="Message actions">
-      {onThread && <button type="button" className="chat-control chat-message-quick" aria-label="Reply to message" title="Reply in thread" onClick={onThread}><MessageSquare /></button>}
-      <button type="button" className="chat-control chat-message-quick" aria-label="React to message" title="React to message" aria-expanded={popover?.kind === 'react'} onClick={(event) => setPopover(popover?.anchor === event.currentTarget ? undefined : { kind: 'react', anchor: event.currentTarget })}><SmilePlus /></button>
-      <button type="button" className="chat-control" aria-label="More message actions" title="More message actions" aria-expanded={popover?.kind === 'more'} onClick={(event) => setPopover(popover?.kind === 'more' ? undefined : { kind: 'more', anchor: event.currentTarget })}><MoreHorizontal /></button>
-    </div>}
     {popover && <ChatPopover anchor={popover.anchor} label={popover.kind === 'react' ? 'Choose a reaction' : 'More message actions'} onClose={close}>
       {popover.kind === 'react' ? <div className="chat-emoji-picker">{emojiChoices.map((emoji) => <button type="button" key={emoji} className="chat-control" aria-label={`React ${emoji}`} onClick={() => react(emoji)}>{emoji}</button>)}</div> : <>
         {onThread && <button type="button" className="chat-menu-item" onClick={() => { popover.anchor.focus(); close(); onThread(); }}><MessageSquare />Reply in thread</button>}

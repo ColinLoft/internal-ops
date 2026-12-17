@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, ChevronRight, Code, Hash, Info, Italic, Link, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Pin, PinOff, Plus, RefreshCw, Search, Star, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, Bold, Check, ChevronRight, Code, Hash, Info, Italic, Link, Loader2, LockKeyhole, MessageCircle, MessageSquarePlus, Mic, MoreHorizontal, Paperclip, Pin, PinOff, Plus, RefreshCw, Search, Star, Users, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import type { Attachment, Channel, Conversation, Message } from '../../types/chat';
@@ -972,9 +972,14 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     return person && isFlownAI(person.name, person.role, person.id) ? chatAIName : person?.name || item.name;
   };
   const filterQuery = sidebarSearch.trim().toLocaleLowerCase().replace(/^#/, '');
-  const filteredTargets = filterQuery ? [...conversations, ...orderedChannels].filter((item) =>
-    targetName(item).toLocaleLowerCase().includes(filterQuery)) : null;
   const latestMessage = visibleMessages.reduce<Message | undefined>((last, message) => message.isDeleted ? last : message, undefined);
+  const targetPreview = (item: Channel | Conversation) => loadedTarget === item.id ? latestMessage : recentMessages[item.id];
+  // Matches names and each conversation's latest message; full history search lives in the conversation header.
+  const filteredTargets = filterQuery ? [...conversations, ...orderedChannels].filter((item) => {
+    const preview = targetPreview(item);
+    return targetName(item).toLocaleLowerCase().includes(filterQuery)
+      || (!!preview && previewText(preview).toLocaleLowerCase().includes(filterQuery));
+  }) : null;
   const renderTarget = (item: Channel | Conversation, kind: 'channel' | 'conversation') => {
     const channel = 'isPrivate' in item ? item : undefined;
     const dm = targetPerson(item);
@@ -982,7 +987,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
     const name = targetName(item);
     const count = unread?.[item.id] ?? 0;
     const active = item.id === selectedId;
-    const preview = loadedTarget === item.id ? latestMessage : recentMessages[item.id];
+    const preview = targetPreview(item);
     const excerpt = preview && previewText(preview);
     const Icon = channel ? channel.isPrivate ? LockKeyhole : Hash : Users;
     return <div className="chat-target" key={item.id} data-kind={kind} data-selected={active ? '' : undefined} data-unread={count ? '' : undefined}>
@@ -1039,7 +1044,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
         </header>
         <div className="chat-sidebar-find">
           <Search aria-hidden="true" />
-          <input type="search" aria-label="Find a conversation" placeholder="Find a conversation" value={sidebarSearch} onChange={(event) => { setSidebarSearch(event.target.value); setChatMenu(undefined); }} />
+          <input type="search" aria-label="Search messages and people" placeholder="Search messages and people" value={sidebarSearch} onChange={(event) => { setSidebarSearch(event.target.value); setChatMenu(undefined); }} />
           {sidebarSearch && <button type="button" className="chat-control" aria-label="Clear conversation filter" onClick={() => setSidebarSearch('')}><X /></button>}
         </div>
         <nav aria-label="Channels and direct messages" className="chat-scroll chat-nav min-h-0 flex-1 overflow-y-auto">
@@ -1241,7 +1246,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
                     if (key === 'b' || key === 'i') { event.preventDefault(); formatDraft(key === 'b' ? 'bold' : 'italic'); }
                   }
                 }}
-                placeholder={threadParent ? 'Reply to this thread' : `Message ${selectedKind === 'channel' ? `#${title}` : title}`}
+                placeholder={threadParent ? 'Reply to this thread…' : `Message ${selectedKind === 'channel' ? `#${title}` : title}…`}
                 className="block w-full resize-none bg-transparent outline-none placeholder:text-[var(--chat-muted)]" />
               <button type="button" title="Message tools" aria-label="Message tools" aria-expanded={!!formatAnchor} onPointerDown={(event) => event.preventDefault()} onClick={(event) => setFormatAnchor(formatAnchor ? undefined : event.currentTarget)} className="chat-control"><MoreHorizontal /></button>
               {formatAnchor && <ChatPopover anchor={formatAnchor} label="Message tools" onClose={() => setFormatAnchor(undefined)}>
@@ -1254,7 +1259,7 @@ function ChatWorkspace({ currentUser, users }: ChatViewProps) {
                 }} className="chat-menu-item"><Mic />Dictate message</button>
               </ChatPopover>}
               <span id="chat-composer-hint" className="sr-only">Enter to send. Shift+Enter for a new line.</span>
-              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={sending ? 'Sending' : threadParent ? 'Send reply' : 'Send message'} title={threadParent ? 'Send reply' : 'Send message'} className="chat-send"><ArrowUp aria-hidden="true" /></button>
+              <button type="submit" disabled={(!draft.trim() && !files.length) || sending} aria-label={sending ? 'Sending' : threadParent ? 'Send reply' : 'Send message'} title={threadParent ? 'Send reply' : 'Send message'} className="chat-send" data-sending={sending ? '' : undefined}>{sending ? <Loader2 aria-hidden="true" className="chat-send-spinner" /> : <ArrowUp aria-hidden="true" />}</button>
             </div>
           </div>
           </div>
