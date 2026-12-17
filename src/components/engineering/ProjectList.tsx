@@ -20,7 +20,7 @@ export const ProjectList: React.FC<{ discipline: Discipline | 'all' }> = ({ disc
   const [taskError, setTaskError] = useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(() => new URLSearchParams(window.location.search).get('new') === '1');
 
   const load = useCallback(async () => {
     let records = supabase.from('eng_projects').select('*');

@@ -1,0 +1,65 @@
+/*
+ * Flown visual language. One set of tokens for every app and page.
+ * Apps map their own variables (--shell-*, --finance-*, --mk-*, ...) onto these instead of picking colours.
+ *
+ * Depth comes from three surface steps, not shadows: ground → surface → elevated.
+ * Blue is for the primary action, links and the selected state only.
+ */
+:root {
+  /* Surfaces */
+  --flown-ground: #08090c;
+  --flown-surface: #111319;
+  --flown-elevated: #1a1e27;
+  --flown-hover: #1d212b;
+  --flown-pressed: #242936;
+
+  /* Lines: structural on surfaces, stronger on controls */
+  --flown-border: #1f232c;
+  --flown-border-strong: #2c313d;
+
+  /* Text: ink, secondary, meta (all at least 4.5:1 on the surface) */
+  --flown-ink: #f3f4f6;
+  --flown-ink-2: #b3b9c4;
+  --flown-ink-3: #8b919d;
+
+  /* Accent */
+  --flown-accent: #3478f6;
+  --flown-accent-hover: #2a6ae6;
+  --flown-accent-ink: #79a7fa;
+  --flown-accent-soft: rgb(52 120 246 / 0.14);
+
+  /* Status: a hue for the mark, a dark tint for the rare filled pill */
+  --flown-danger: #f06a6a;
+  --flown-danger-soft: rgb(240 106 106 / 0.12);
+  --flown-warning: #e2ad55;
+  --flown-warning-soft: rgb(226 173 85 / 0.12);
+  --flown-success: #4cc38a;
+
+  /* Shape */
+  --flown-radius-panel: 16px;
+  --flown-radius-row: 10px;
+  --flown-radius-control: 999px;
+
+  /* Space on a 4px base */
+  --flown-space-1: 4px;
+  --flown-space-2: 8px;
+  --flown-space-3: 12px;
+  --flown-space-4: 16px;
+  --flown-space-5: 20px;
+  --flown-space-6: 24px;
+  --flown-space-8: 32px;
+  --flown-content-width: 1440px;
+
+  /* Type */
+  --flown-fs-title: 1.625rem;
+  --flown-fs-figure: 1.75rem;
+  --flown-fs-section: 0.9375rem;
+  --flown-fs-body: 0.875rem;
+  --flown-fs-small: 0.8125rem;
+  --flown-fs-meta: 0.75rem;
+
+  /* Motion and focus */
+  --flown-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --flown-quick: 140ms;
+  --flown-float-shadow: 0 16px 40px rgb(0 0 0 / 0.55);
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Grip, Plus } from 'lucide-react';
+import { Bell, ChevronDown, Grip, Plus } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
@@ -16,14 +16,15 @@ const WorkspaceApps: React.FC<{ routePath: string; onNavigate: () => void }> = (
   const access = useAllAppAccess();
   const { isVisible } = useModuleVisibility();
   const readiness = useAppReadiness();
-  const current = appGroupForPath(routePath)?.id;
+  const current = appGroupForPath(routePath);
   return (
     <nav aria-label="Workspace apps" className="workspace-apps">
+      <p className="workspace-apps-heading">Flown apps{current && <span>In {current.label}</span>}</p>
       <ul className="workspace-apps-grid">
         {allowedAppGroups(access, isVisible).map(({ id, label, href, icon: Icon }) => {
           const preview = (id === 'crm' || id === 'make') && readiness[id] === 'preview';
           return <li key={id}>
-            <a href={href} aria-current={id === current ? 'page' : undefined} className="workspace-app" onClick={(event) => {
+            <a href={href} aria-current={id === current?.id ? 'page' : undefined} className="workspace-app" onClick={(event) => {
               followWorkspaceLink(event, href);
               if (event.defaultPrevented) onNavigate();
             }}>
@@ -88,6 +89,7 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
       <div ref={actionsRef} className="workspace-topbar-actions">
         <button ref={triggers.quickadd} type="button" title="Create something new" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-create" onClick={() => toggle('quickadd')}>
           <Plus aria-hidden="true" strokeWidth={2.25} />New
+          <ChevronDown aria-hidden="true" strokeWidth={2} className="workspace-topbar-create-caret" />
         </button>
         {open === 'quickadd' && (
           <div className="workspace-topbar-panel">

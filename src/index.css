@@ -7,8 +7,8 @@
   --radius-pill: 999px;
   --radius-tag: var(--radius-pill);
   --radius-control: var(--radius-pill);
-  --radius-box: 14px;
-  --radius-surface: 20px;
+  --radius-box: var(--flown-radius-row);
+  --radius-surface: var(--flown-radius-panel);
 }
 
 [data-workspace-content] {
@@ -69,8 +69,8 @@
   --brand-300: 147 197 253;
   --brand-400: 86 149 250;
   --brand-500: 86 149 250;
-  --brand-600: 37 105 245;
-  --brand-700: 31 89 209;
+  --brand-600: 52 120 246; /* --flown-accent */
+  --brand-700: 42 106 230; /* --flown-accent-hover */
   --brand-800: 25 72 173;
   --brand-900: 21 59 141;
   --brand-950: 16 43 102;
@@ -177,8 +177,8 @@ html[data-motion='reduced'] .flown-confetti { display: none; }
   }
 
   html[data-theme='dark'] body {
-    background: #000000;
-    color: #eef2fa;
+    background: var(--flown-ground);
+    color: var(--flown-ink);
   }
 }
 
@@ -242,22 +242,22 @@ html[data-theme='dark'] [tabindex]:not([tabindex='-1']):focus-visible {
 html[data-theme='dark'] {
   color-scheme: dark;
   /* Three surface levels: ground, cards and panels, elevated or active. */
-  --surface-canvas: #000000;
-  --surface-raised: #0b0d12;
-  --surface-tint: #111827;
-  --surface-hover: #172033;
-  --line: rgb(140 170 255 / 0.10);
-  --line-control: rgb(140 170 255 / 0.18);
-  --line-brand: rgb(140 170 255 / 0.22);
-  --card-line: rgb(140 170 255 / 0.10);
-  --card-line-hover: rgb(140 170 255 / 0.24);
+  --surface-canvas: var(--flown-ground);
+  --surface-raised: var(--flown-surface);
+  --surface-tint: var(--flown-elevated);
+  --surface-hover: var(--flown-hover);
+  --line: var(--flown-border);
+  --line-control: var(--flown-border-strong);
+  --line-brand: rgb(52 120 246 / 0.3);
+  --card-line: var(--flown-border);
+  --card-line-hover: var(--flown-border-strong);
   --card-shadow: none;
   --active: rgb(var(--accent) / 0.14);
   --row-hover: rgb(var(--accent) / 0.05);
   --info-surface: #142036;
-  --text-strong: #eef2fa;
-  --text-body: #d2d9e6;
-  --text-muted: #939eb4;
+  --text-strong: var(--flown-ink);
+  --text-body: #d5d9e0;
+  --text-muted: var(--flown-ink-3);
   --text-brand: var(--link);
   --danger-surface: #2a1319;
   --danger-text: #fda4af;
@@ -746,7 +746,7 @@ html[data-theme='dark'] #root [class~='bg-brand-600'] {
   color: #ffffff;
 }
 html[data-theme='dark'] #root :is(button, a)[class~='bg-brand-600']:hover:not(:disabled) { background-color: #1d58d6; }
-html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-brand, .workspace-topbar-control, .workspace-apps a, .app-tabs a, .flown-home-shortcut, .flown-home-motto a, .flown-home-operations-link, .flown-home-stat, .flown-home-attention-row, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
+html[data-theme='dark'] #root a:not([class*='bg-'], [class*='text-'], .workspace-rail-brand, .workspace-topbar-control, .workspace-apps a, .app-tabs a, .flown-home a, .auth-help a, .flown-meetings-empty a) { color: var(--link); }
 
 /* Mobile ergonomics */
 @media (max-width: 767px) {

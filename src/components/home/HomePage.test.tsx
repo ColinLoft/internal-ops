@@ -7,28 +7,25 @@ import { attentionSummary, buildAttention } from './needsAttention';
 const data = vi.hoisted(() => ({
   rows: {} as Record<string, Record<string, unknown>[]>,
   failures: [] as string[],
-  overdueGrantCount: undefined as number | null | undefined,
   userName: 'Colin Loftus',
+  events: [] as Record<string, unknown>[],
 }));
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => ({
-    currentUser: { id: 'me', name: data.userName }, users: [{ id: 'lars', name: 'Lars' }], calendarEvents: [],
+    currentUser: { id: 'me', name: data.userName }, users: [{ id: 'lars', name: 'Lars' }], calendarEvents: data.events,
     setActiveTab: vi.fn(), setIsAddEventOpen: vi.fn(),
   }),
 }));
-vi.mock('../../lib/useActiveTicketCount', () => ({ useActiveTicketCount: () => ({ count: 0, error: '' }) }));
 vi.mock('../../lib/supabase', () => ({
   supabase: { from: (table: string) => {
-    let overdueFollowUpQuery = false;
     const query: Record<string, unknown> = {
-      lt: (field: string) => { overdueFollowUpQuery = table === 'grants' && field === 'next_follow_up_at'; return query; },
       then: (resolve: (value: unknown) => void) => resolve({
         data: data.rows[table] || [],
         error: data.failures.includes(table) ? { message: 'unavailable' } : null,
-        count: data.failures.includes(table) ? null : overdueFollowUpQuery && data.overdueGrantCount !== undefined ? data.overdueGrantCount : (data.rows[table] || []).length,
+        count: data.failures.includes(table) ? null : (data.rows[table] || []).length,
       }),
     };
-    ['select', 'or', 'eq', 'not', 'in', 'gte', 'lte', 'order', 'limit', 'is'].forEach((name) => { query[name] = () => query; });
+    ['select', 'or', 'eq', 'not', 'in', 'gte', 'lt', 'lte', 'order', 'limit', 'is'].forEach((name) => { query[name] = () => query; });
     return query;
   } },
 }));
@@ -38,50 +35,77 @@ describe('Home needs attention', () => {
   let host: HTMLDivElement; let root: Root;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    data.rows = {}; data.failures = []; data.overdueGrantCount = undefined; data.userName = 'Colin Loftus';
+    data.rows = {}; data.failures = []; data.userName = 'Colin Loftus'; data.events = [];
     localStorage.clear();
     window.history.replaceState({}, '', '/home');
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
   });
   afterEach(async () => { await act(async () => root.unmount()); host.remove(); });
 
-  it('puts Needs attention right after the greeting with compact links and no Home self-link', async () => {
+  it('leads with the greeting, date, summary and Needs attention, with compact shortcuts', async () => {
     data.rows.grants = [{ id: 'g1', name: 'Prop 4 wildfire grant', owner_id: 'lars', next_action: 'Send the budget sheet', next_follow_up_at: '2020-01-01', decision_due_at: null, term_end: null, stage: 'applied' }];
     data.rows.program_tasks = [{ id: 't1', title: 'Mount camera arm', status: 'blocked', due_date: null, assignee_id: null, assigned_ids: [], notes: null, updated_at: '2026-12-01T10:00:00Z' }];
     await act(async () => root.render(<HomePage />));
-    const section = host.querySelector('[aria-labelledby="needs-attention-title"]')!;
     const frame = host.querySelector('.flown-home-frame')!;
-    expect([...frame.children].map((child) => child.tagName)).toEqual(['HEADER', 'SECTION', 'DIV']);
-    expect(frame.children[1]).toBe(section);
+    expect([...frame.children].map((child) => child.className.split(' ')[0])).toEqual(['home-welcome', 'home-summary', 'home-grid']);
     expect(host.querySelector('h1')?.textContent).toMatch(/^Good (morning|afternoon|evening), Colin$/);
+    expect(host.querySelector('.home-date')?.textContent).toBe(new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }));
     const links = [...host.querySelectorAll<HTMLAnchorElement>('[aria-label="Workspace shortcuts"] a')];
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([['Chat', '/chat'], ['Meetings', '/meetings'], ['Calendar', '/calendar'], ['Stations', '/wildfire/deployments']]);
     expect(host.querySelector('a[href="/home"], a[href^="#"]')).toBeNull();
-    expect(host.querySelector('img')).toBeNull();
-    expect(host.textContent).not.toContain('Workspace online');
     await act(async () => links[3].click());
     expect(location.pathname).toBe('/wildfire/deployments');
-    expect(host.querySelector('[aria-label="At a glance"]')?.textContent).toContain('1 overdue follow-up');
-    expect(section.textContent).toContain('Prop 4 wildfire grant');
+    const section = host.querySelector('[aria-labelledby="needs-attention-title"]')!;
+    expect(host.querySelector('.home-col-main')?.firstElementChild).toBe(section);
     expect(section.textContent).toContain('Follow-up was due Jan 1');
     expect(section.textContent).toContain('Handling: Lars');
     expect(section.textContent).toContain('Send the budget sheet');
+    expect(section.querySelector('a[href="/company/grants/g1"]')?.getAttribute('data-tone')).toBe('overdue');
     expect(section.querySelector('a[href="/company/grants/g1"]')?.textContent).toContain('Follow up');
     expect(section.querySelector('a[href="/programs/task/t1"]')?.textContent).toContain('Unblock');
     expect(section.textContent).toContain('Handling: Nobody yet');
-    expect(section.querySelector('a[href="/company/grants/g1"]')).not.toBeNull();
+    expect(host.textContent).not.toContain('Deadlines');
   });
 
-  it('links the banner and grant counts to the relevant destinations', async () => {
-    data.rows.grants = [{ id: 'g1', name: 'Active grant', owner_id: 'lars', next_follow_up_at: null }];
-    data.overdueGrantCount = 3;
+  it('shows three summary figures and filters Needs attention to overdue from the summary', async () => {
+    data.rows.grants = [{ id: 'g1', name: 'Late grant', owner_id: 'me', next_action: null, next_follow_up_at: '2020-01-01', decision_due_at: null, term_end: null, stage: 'applied' }];
+    data.rows.flown_records = [{ id: 'r1', title: 'Buy filament', created_at: '2026-01-01', created_by: 'lars', due_at: null }];
     await act(async () => root.render(<HomePage />));
-    const counts = host.querySelector('[aria-label="At a glance"]')!;
-    const overdue = counts.querySelector<HTMLAnchorElement>('a[href="/company/grants?followUp=overdue"]')!;
-    expect(overdue.textContent).toBe('3 overdue follow-ups');
-    expect(counts.querySelector('a[href="/company/grants"]')?.textContent).toBe('1 grant');
-    await act(async () => overdue.click());
-    expect(location.search).toBe('?followUp=overdue');
+    const cells = [...host.querySelectorAll<HTMLButtonElement>('.home-summary-cell')];
+    expect(cells.map((cell) => cell.querySelector('.home-summary-label')?.textContent)).toEqual(['Overdue', 'My tasks', 'Upcoming']);
+    expect(cells[0].querySelector('.home-summary-value')?.textContent).toBe('1');
+    expect(cells[0].hasAttribute('data-alert')).toBe(true);
+    const list = () => host.querySelector('#home-attention-items')!;
+    expect(list().children).toHaveLength(2);
+    await act(async () => cells[0].click());
+    expect(cells[0].getAttribute('aria-pressed')).toBe('true');
+    expect(list().children).toHaveLength(1);
+    expect(host.querySelector('[aria-label="Filter attention items"] [aria-pressed="true"]')?.textContent).toContain('Overdue');
+    await act(async () => cells[0].click());
+    expect(list().children).toHaveLength(2);
+    const awaiting = [...host.querySelectorAll<HTMLButtonElement>('.home-filter')].find((button) => button.textContent?.startsWith('Awaiting response'))!;
+    await act(async () => awaiting.click());
+    expect(list().textContent).toContain('Buy filament');
+    expect(list().textContent).not.toContain('Late grant');
+  });
+
+  it('moves deadlines beyond this week to the Upcoming timeline instead of repeating them', async () => {
+    const inDays = (days: number) => { const date = new Date(Date.now() + days * 86400000); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; };
+    data.rows.grant_reports = [
+      { id: 'soon', grant_id: 'g1', title: 'Interim report', due_date: inDays(3) },
+      { id: 'later', grant_id: 'g2', title: 'Final report', due_date: inDays(10) },
+    ];
+    data.events = [{ id: 'e1', title: 'Field test', date: inDays(2), startTime: '15:30', endTime: '17:00', location: 'Ridge Ranch' }];
+    await act(async () => root.render(<HomePage />));
+    const attention = host.querySelector('[aria-labelledby="needs-attention-title"]')!;
+    const upcoming = host.querySelector('[aria-labelledby="home-upcoming-title"]')!;
+    expect(attention.textContent).toContain('Interim report');
+    expect(attention.textContent).not.toContain('Final report');
+    expect(upcoming.textContent).toContain('Final report');
+    expect(upcoming.textContent).not.toContain('Interim report');
+    expect(upcoming.textContent).toContain('3:30 PM');
+    expect(upcoming.textContent).toContain('Ridge Ranch');
+    expect(host.querySelectorAll('.home-summary-value')[2].textContent).toBe('2');
   });
 
   it('drops the trailing comma when the user has no name', async () => {
@@ -91,22 +115,22 @@ describe('Home needs attention', () => {
   });
 
   it('keeps multiple attention records actionable and expands beyond the initial queue', async () => {
-    data.rows.flown_records = Array.from({ length: 9 }, (_, index) => ({
+    data.rows.flown_records = Array.from({ length: 6 }, (_, index) => ({
       id: `r${index}`, title: `Review request ${index}`, created_at: '2026-01-01', created_by: 'lars', due_at: '2026-01-02',
     }));
     data.rows.grant_reports = [{ id: 'report', grant_id: 'g1', title: 'Quarterly report', due_date: '2026-01-02' }];
     await act(async () => root.render(<HomePage />));
     const list = host.querySelector('#home-attention-items')!;
     const showAll = host.querySelector<HTMLButtonElement>('[aria-controls="home-attention-items"]')!;
-    expect(list.children).toHaveLength(8);
-    expect(list.querySelectorAll('a[data-tone="overdue"]')).toHaveLength(8);
+    expect(list.children).toHaveLength(5);
+    expect(list.querySelectorAll('a[data-tone="overdue"]')).toHaveLength(5);
     await act(async () => showAll.click());
-    expect(list.children).toHaveLength(10);
+    expect(list.children).toHaveLength(7);
     expect(list.querySelector('a[href="/company/grants/g1?tab=funding"]')?.getAttribute('data-tone')).toBe('overdue');
     expect(showAll.getAttribute('aria-expanded')).toBe('true');
-    expect(list.querySelector('a[href="/engineering/flown/requests?record=r8"]')?.textContent).toContain('Approve or decline it');
+    expect(list.querySelector('a[href="/engineering/flown/requests?record=r5"]')?.textContent).toContain('Approve or decline it');
     await act(async () => showAll.click());
-    expect(list.children).toHaveLength(8);
+    expect(list.children).toHaveLength(5);
   });
 
   it('does not claim all clear or zero when a source fails', async () => {
@@ -114,32 +138,42 @@ describe('Home needs attention', () => {
     await act(async () => root.render(<HomePage />));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('could not be loaded');
     expect(host.textContent).toContain('may be incomplete');
-    expect(host.textContent).not.toContain('Workspace online');
-    expect(host.textContent).not.toContain('All clear');
-    const glance = host.querySelector('[aria-label="At a glance"]')?.textContent || '';
-    expect(glance).not.toContain('Unknown');
-    expect(glance).not.toMatch(/\b0 /);
+    expect(host.textContent).not.toContain('all clear');
+    const [overdue, tasks] = [...host.querySelectorAll('.home-summary-value')].map((cell) => cell.textContent);
+    expect(overdue).toBe('—');
+    expect(tasks).toBe('—');
+    expect(host.querySelector('[aria-labelledby="home-tasks-title"]')?.textContent).toContain('Count unavailable');
   });
 
-  it('points the empty Deadlines panel at the calendar', async () => {
-    await act(async () => root.render(<HomePage />));
-    const deadlines = [...host.querySelectorAll('article')].find((article) => article.querySelector('h2')?.textContent === 'Deadlines');
-    expect(deadlines?.textContent).toContain('Open calendar');
-    expect(deadlines?.textContent).not.toContain('Open tasks');
-  });
-
-  it('names the next deadline when nothing needs attention', async () => {
-    data.rows.grant_reports = [{ id: 'report', grant_id: 'g1', title: 'Quarterly report', due_date: '2099-01-05', status: 'upcoming' }];
-    await act(async () => root.render(<HomePage />));
-    expect(host.querySelector('.flown-home-attention-clear')?.textContent).toContain('You’re all clear. Next deadline: Quarterly report, Jan 5.');
-  });
-
-  it('keeps zero-count stats out of the way', async () => {
+  it('gives empty sections one clear next step', async () => {
     await act(async () => root.render(<HomePage />));
     expect(host.textContent).toContain('Nothing is overdue, blocked or waiting on anyone.');
-    expect(host.textContent).toContain('You’re all clear. No upcoming deadlines.');
-    expect(host.textContent).toContain('Open tasks');
-    expect(host.querySelector('[aria-label="At a glance"]')).toBeNull();
+    expect(host.querySelector('.home-clear')?.textContent).toContain('You’re all clear. Nothing is scheduled in the next two weeks.');
+    const tasks = host.querySelector('[aria-labelledby="home-tasks-title"]')!;
+    expect(tasks.textContent).toContain('Nothing assigned to you');
+    expect(tasks.querySelector('.home-empty a')?.getAttribute('href')).toBe('/programs/tasks?newTask=');
+    expect(host.querySelector('[aria-labelledby="home-upcoming-title"]')?.textContent).toContain('Add event');
+    expect(host.querySelector('[aria-label="Filter attention items"]')).toBeNull();
+    expect([...host.querySelectorAll('.home-summary-value')].map((cell) => cell.textContent)).toEqual(['0', '0', '0']);
+  });
+
+  it('names the next upcoming item when nothing needs attention', async () => {
+    const date = new Date(Date.now() + 2 * 86400000);
+    const soon = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    data.events = [{ id: 'e1', title: 'Board call', date: soon, startTime: '09:00', endTime: '10:00' }];
+    await act(async () => root.render(<HomePage />));
+    expect(host.querySelector('.home-clear')?.textContent).toContain(`You’re all clear. Next up: Board call, ${date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.`);
+  });
+
+  it('groups recent activity by day and shows attached files as files', async () => {
+    data.rows.entity_activity = [{ id: 'a1', entity_type: 'grant', entity_id: 'g1', action: 'Attached a file', detail: 'invoice_85452.pdf', created_by: 'lars', created_at: new Date().toISOString() }];
+    data.rows.grants = [{ id: 'g1', name: 'Proto-pasta', owner_id: 'lars', next_follow_up_at: null }];
+    await act(async () => root.render(<HomePage />));
+    const feed = host.querySelector('[aria-labelledby="home-activity-title"]')!;
+    expect(feed.querySelector('.home-day-label')?.textContent).toBe('Today');
+    expect(feed.querySelector('.home-file')?.textContent).toBe('invoice_85452.pdf');
+    expect(feed.textContent).toContain('Lars attached a file on Proto-pasta');
+    expect(feed.querySelector('a[href="/company/grants/g1"]')).not.toBeNull();
   });
 });
 
