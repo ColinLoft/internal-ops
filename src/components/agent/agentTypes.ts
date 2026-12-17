@@ -36,7 +36,7 @@ export type AgentMessage = {
   pending?: boolean;
 };
 
-export type AgentConversation = { id: string; title: string; pinned: boolean; created_at: string; updated_at: string };
+export type AgentConversation = { id: string; title: string; pinned: boolean; archived_at?: string | null; created_at: string; updated_at: string };
 
 export type AgentMode = 'ask' | 'research' | 'image' | 'model3d' | 'document';
 

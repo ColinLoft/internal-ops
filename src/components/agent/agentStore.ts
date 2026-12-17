@@ -1,7 +1,7 @@
 import { supabase } from '../../lib/supabase';
 import type { AgentAttachment, AgentBlock, AgentConversation, AgentMessage, Capabilities } from './agentTypes';
 
-const CONVERSATION_COLUMNS = 'id,title,pinned,created_at,updated_at';
+const CONVERSATION_COLUMNS = 'id,title,pinned,created_at,updated_at,archived_at';
 const MESSAGE_COLUMNS = 'id,role,content,blocks,followups,attachments,status,source,created_at';
 
 const asArray = <T,>(value: unknown): T[] => Array.isArray(value) ? value as T[] : [];
@@ -34,7 +34,7 @@ export async function createConversation(title: string) {
   return { data: data as AgentConversation | null, error };
 }
 
-export async function updateConversation(id: string, changes: Partial<Pick<AgentConversation, 'title' | 'pinned'>>) {
+export async function updateConversation(id: string, changes: Partial<Pick<AgentConversation, 'title' | 'pinned' | 'archived_at'>>) {
   const { error } = await supabase.from('agent_conversations').update(changes).eq('id', id);
   return error;
 }

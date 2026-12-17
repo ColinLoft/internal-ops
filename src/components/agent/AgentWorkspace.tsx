@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowUp, AudioLines, Box, Check, Copy, FileText, Image as ImageIcon, LoaderCircle, MessageSquarePlus, PanelLeft,
-  Paperclip, Pin, PinOff, RefreshCw, Search, Sparkles, Trash2, Pencil, X, Telescope,
+  Archive, ArchiveRestore, ArrowUp, AudioLines, Box, Check, ChevronRight, Copy, FileText, Image as ImageIcon, ListChecks, LoaderCircle,
+  MoreHorizontal, PanelLeft, Paperclip, Pin, PinOff, RefreshCw, Search, Sparkles, SquarePen, Trash2, Pencil, X, Telescope,
 } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { navigate } from '../../lib/navigate';
@@ -23,18 +23,18 @@ export const conversationIdFromPath = (path: string) => {
   return UUID.test(id) ? id : null;
 };
 
-const MODES: { id: AgentMode; label: string; icon: typeof Sparkles; placeholder: string }[] = [
-  { id: 'research', label: 'Deep answer', icon: Telescope, placeholder: 'Ask for a thorough, structured answer…' },
-  { id: 'image', label: 'Image', icon: ImageIcon, placeholder: 'Describe the image you want…' },
-  { id: 'model3d', label: '3D model', icon: Box, placeholder: 'Describe the part, with sizes if you know them…' },
-  { id: 'document', label: 'Document', icon: FileText, placeholder: 'Describe the document, sheet or deck…' },
+const MODES: { id: AgentMode; label: string; icon: typeof Sparkles; placeholder: string; tip: string }[] = [
+  { id: 'research', label: 'Deep answer', icon: Telescope, placeholder: 'Ask for a thorough, structured answer…', tip: 'A longer, structured answer that reasons through the question step by step' },
+  { id: 'image', label: 'Image', icon: ImageIcon, placeholder: 'Describe the image you want…', tip: 'Make an image from a description' },
+  { id: 'model3d', label: '3D model', icon: Box, placeholder: 'Describe the part, with sizes if you know them…', tip: 'Build a 3D part you can rotate and download as STL' },
+  { id: 'document', label: 'Document', icon: FileText, placeholder: 'Describe the document, sheet or deck…', tip: 'Write a document, spreadsheet or slide deck you can edit and export' },
 ];
 
-const STARTERS: { mode: AgentMode; text: string }[] = [
-  { mode: 'ask', text: 'What needs my attention this week?' },
-  { mode: 'document', text: 'Draft a one-page sponsor pitch for in-kind sensor donations' },
-  { mode: 'model3d', text: 'Model a weatherproof sensor enclosure, 120 × 80 × 50 mm' },
-  { mode: 'image', text: 'A detection station on a ridge at dusk, photographic' },
+const STARTERS: { mode: AgentMode; icon: typeof Sparkles; title: string; detail: string; text: string }[] = [
+  { mode: 'ask', icon: ListChecks, title: 'Review what needs attention', detail: 'Deadlines, stuck work and follow-ups this week', text: 'What needs my attention this week? Cover deadlines, stuck work and follow-ups.' },
+  { mode: 'document', icon: FileText, title: 'Draft a document', detail: 'A one-page sponsor pitch for in-kind sensors', text: 'Draft a one-page sponsor pitch asking for in-kind sensor donations for our detection stations.' },
+  { mode: 'model3d', icon: Box, title: 'Design a sensor enclosure', detail: 'Weatherproof, 120 × 80 × 50 mm, printable', text: 'Model a weatherproof sensor enclosure, 120 × 80 × 50 mm, that prints on a Prusa Core One+.' },
+  { mode: 'research', icon: Telescope, title: 'Research wildfire detection', detail: 'Compare camera, gas and satellite methods', text: 'Research current wildfire detection technology. Compare camera, gas sensor and satellite approaches for early detection.' },
 ];
 
 const THINKING = ['Reading your workspace', 'Thinking it through', 'Putting it together'];
@@ -52,7 +52,6 @@ const dayGroup = (iso: string) => {
   if (diff <= 0) return 'Today';
   if (diff <= 1) return 'Yesterday';
   if (diff <= 7) return 'Previous 7 days';
-  if (diff <= 30) return 'Previous 30 days';
   return 'Older';
 };
 
@@ -119,6 +118,8 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
   const [query, setQuery] = useState('');
   const [renaming, setRenaming] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState(false);
   const [notice, setNotice] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -346,6 +347,19 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
     if (error) setNotice('The chat could not be renamed.');
   };
 
+  const setArchived = async (conversation: AgentConversation, archived: boolean) => {
+    setMenuFor(null);
+    const archived_at = archived ? new Date().toISOString() : null;
+    setConversations((current) => current.map((item) => item.id === conversation.id ? { ...item, archived_at, pinned: archived ? false : item.pinned } : item));
+    const error = await updateConversation(conversation.id, archived ? { archived_at, pinned: false } : { archived_at });
+    if (error) {
+      setConversations((current) => current.map((item) => item.id === conversation.id ? conversation : item));
+      setNotice(`The chat could not be ${archived ? 'archived' : 'restored'}.`);
+      return;
+    }
+    setNotice(archived ? 'Chat archived. You can find it under Archived at the bottom of the list.' : 'Chat restored.');
+  };
+
   const remove = async (conversation: AgentConversation) => {
     setConfirmDelete(null);
     const error = await deleteConversation(conversation.id);
@@ -381,7 +395,7 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
 
   const groups = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matches = conversations.filter((item) => !q || item.title.toLowerCase().includes(q));
+    const matches = conversations.filter((item) => !item.archived_at && (!q || item.title.toLowerCase().includes(q)));
     const out: { label: string; items: AgentConversation[] }[] = [];
     const pinned = matches.filter((item) => item.pinned);
     if (pinned.length) out.push({ label: 'Pinned', items: pinned });
@@ -392,6 +406,25 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
     }
     return out;
   }, [conversations, query]);
+  const archived = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return conversations.filter((item) => item.archived_at && (!q || item.title.toLowerCase().includes(q)));
+  }, [conversations, query]);
+
+  useEffect(() => {
+    if (!menuFor) return undefined;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return;
+        document.querySelector<HTMLButtonElement>(`[data-menu-trigger="${menuFor}"]`)?.focus();
+      } else if ((event.target as Element | null)?.closest?.('.agent-row-menu, [data-menu-trigger]')) return;
+      setMenuFor(null);
+      setConfirmDelete(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', close); };
+  }, [menuFor]);
 
   const lastAssistant = [...messages].reverse().find((message) => message.role === 'assistant');
   const modeInfo = MODES.find((item) => item.id === mode);
@@ -399,7 +432,7 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
   const canSend = Boolean(prompt.trim() || attachments.length) && !sending && !disabled;
   const empty = !activeId && !messages.length;
 
-  const composer = <form className="agent-composer" data-mode={mode} onSubmit={(event) => { event.preventDefault(); void send(prompt); }}
+  const composer = <form className="agent-composer" data-mode={mode} data-ready={canSend ? '' : undefined} onSubmit={(event) => { event.preventDefault(); void send(prompt); }}
     onDragOver={(event) => { event.preventDefault(); }} onDrop={(event) => { event.preventDefault(); void addFiles(event.dataTransfer.files); }}>
     {attachments.length > 0 && <ul className="agent-attachments" aria-label="Attachments">
       {attachments.map((item, index) => <li key={`${item.name}-${index}`}>
@@ -418,26 +451,94 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
       }} />
     <div className="agent-composer-bar">
       <div className="agent-composer-tools">
-        <button type="button" className="agent-tool" onClick={() => fileRef.current?.click()} disabled={disabled || attachments.length >= 4} aria-label="Attach images or text files" title="Attach images or text files"><Paperclip aria-hidden="true" /></button>
+        <span className="agent-tip-wrap">
+          <button type="button" className="agent-tool" onClick={() => fileRef.current?.click()} disabled={disabled || attachments.length >= 4} aria-label="Attach files" aria-describedby="agent-tip-attach"><Paperclip aria-hidden="true" /></button>
+          <span className="agent-tip" role="tooltip" id="agent-tip-attach">{attachments.length >= 4 ? 'Up to 4 files per message' : 'Attach images or text files'}</span>
+        </span>
         <input ref={fileRef} type="file" hidden multiple accept="image/*,.txt,.md,.csv,.json,.tsv,.html,.xml,.yaml,.yml,.log" onChange={(event) => { void addFiles(event.target.files); }} />
+        <span className="agent-tool-sep" aria-hidden="true" />
         <div className="agent-modes" role="group" aria-label="What to make">
-          {MODES.map(({ id, label, icon: Icon }) => {
+          {MODES.map(({ id, label, icon: Icon, tip }) => {
             const unavailable = id === 'image' && capabilities?.image === false;
-            return <button key={id} type="button" className="agent-chip" aria-pressed={mode === id} disabled={disabled}
-              title={unavailable ? 'Image generation needs setup: an administrator must add an Azure OpenAI image model.' : undefined}
-              onClick={() => setMode((current) => current === id ? 'ask' : id)}>
-              <Icon aria-hidden="true" /><span>{label}</span>
-            </button>;
+            return <span key={id} className="agent-tip-wrap">
+              <button type="button" className="agent-chip" aria-pressed={mode === id} disabled={disabled} aria-describedby={`agent-tip-${id}`}
+                onClick={() => setMode((current) => current === id ? 'ask' : id)}>
+                <Icon aria-hidden="true" /><span>{label}</span>
+              </button>
+              <span className="agent-tip" role="tooltip" id={`agent-tip-${id}`}>{unavailable ? 'Image generation needs setup: an administrator must add an Azure OpenAI image model.' : tip}</span>
+            </span>;
           })}
         </div>
       </div>
       <div className="agent-composer-send">
-        <span className="agent-hint" aria-hidden="true">Enter to send · Shift+Enter for a new line</span>
-        <button type="button" className="agent-tool" data-voice="" onClick={() => setVoice(true)} disabled={listState === 'missing'} aria-label="Start a voice conversation" title="Talk with Agent"><AudioLines aria-hidden="true" /></button>
+        {prompt.includes('\n') || prompt.length > 40 ? <span className="agent-hint" aria-hidden="true">Shift+Enter for a new line</span> : null}
+        <span className="agent-tip-wrap">
+          <button type="button" className="agent-tool agent-voice-start" aria-pressed={voice} onClick={() => setVoice(true)} disabled={listState === 'missing'} aria-label="Start a voice conversation" aria-describedby="agent-tip-voice">
+            {voice ? <span className="agent-rec" aria-hidden="true" /> : <AudioLines aria-hidden="true" />}
+          </button>
+          <span className="agent-tip" role="tooltip" id="agent-tip-voice">{voice ? 'Voice conversation in progress' : 'Talk with Agent out loud'}</span>
+        </span>
         <button type="submit" className="agent-send" disabled={!canSend} aria-label="Send">{sending ? <LoaderCircle className="agent-spin" aria-hidden="true" /> : <ArrowUp aria-hidden="true" />}</button>
       </div>
     </div>
   </form>;
+
+  const openMenu = (id: string) => {
+    setConfirmDelete(null);
+    setMenuFor((current) => current === id ? null : id);
+    window.setTimeout(() => document.querySelector<HTMLElement>(`.agent-row-menu [role="menuitem"]`)?.focus(), 0);
+  };
+
+  const menuKeys = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : (at + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  const row = (item: AgentConversation) => {
+    const open = menuFor === item.id;
+    return <li key={item.id} className="agent-history-row" aria-current={item.id === activeId ? 'page' : undefined} data-menu={open ? '' : undefined}>
+      {renaming === item.id
+        ? <input className="agent-rename" defaultValue={item.title} autoFocus aria-label="Chat name"
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={(event) => { void rename(item, event.target.value); }}
+          onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') setRenaming(null); }} />
+        : <>
+          <a href={`/agent/${item.id}`} title={item.title} onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); navigate(`/agent/${item.id}`); }}>
+            {item.pinned && <Pin className="agent-pin-mark" aria-label="Pinned" />}<span>{item.title}</span>
+          </a>
+          <button type="button" className="agent-row-more" data-menu-trigger={item.id} aria-haspopup="menu" aria-expanded={open}
+            onClick={() => openMenu(item.id)} aria-label={`Options for ${item.title}`}><MoreHorizontal aria-hidden="true" /></button>
+        </>}
+      {open && <div className="agent-row-menu" role="menu" aria-label={`Options for ${item.title}`} onKeyDown={menuKeys}>
+        {confirmDelete === item.id
+          ? <div className="agent-confirm">
+            <p>Delete this chat and its files? This can’t be undone.</p>
+            <span>
+              <button type="button" role="menuitem" className="agent-ghost" onClick={() => { setConfirmDelete(null); setMenuFor(null); }}>Cancel</button>
+              <button type="button" role="menuitem" className="agent-danger" onClick={() => { setMenuFor(null); void remove(item); }}>Delete</button>
+            </span>
+          </div>
+          : <>
+            {!item.archived_at && <button type="button" role="menuitem" onClick={() => { setMenuFor(null); void togglePin(item); }}>
+              {item.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}{item.pinned ? 'Unpin' : 'Pin'}
+            </button>}
+            <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setRenaming(item.id); }}><Pencil aria-hidden="true" />Rename</button>
+            <button type="button" role="menuitem" onClick={() => { void setArchived(item, !item.archived_at); }}>
+              {item.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}{item.archived_at ? 'Restore' : 'Archive'}
+            </button>
+            <button type="button" role="menuitem" data-danger="" onClick={() => {
+              setConfirmDelete(item.id);
+              window.setTimeout(() => document.querySelector<HTMLElement>('.agent-confirm [role="menuitem"]')?.focus(), 0);
+            }}><Trash2 aria-hidden="true" />Delete</button>
+          </>}
+      </div>}
+    </li>;
+  };
 
   const handlersFor = (message: AgentMessage): BlockHandlers => ({
     interactive: message.id === lastAssistant?.id && !sending,
@@ -450,11 +551,11 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
   return <div className="agent-workspace" data-collapsed={collapsed ? '' : undefined} data-panel={artifact ? '' : undefined}>
     <aside className="agent-history" data-open={drawer ? '' : undefined} aria-label="Agent chats">
       <div className="agent-history-head">
-        <h1 className="agent-history-title"><AgentMark size={24} />Agent</h1>
-        <button type="button" className="agent-icon-button agent-only-wide" onClick={() => setCollapsed(true)} aria-label="Hide chats"><PanelLeft aria-hidden="true" /></button>
+        <h1 className="agent-history-title"><AgentMark size={22} />Agent</h1>
+        <button type="button" className="agent-icon-button agent-only-wide" onClick={() => setCollapsed(true)} aria-label="Hide chats" title="Hide chats"><PanelLeft aria-hidden="true" /></button>
         <button type="button" className="agent-icon-button agent-only-narrow" onClick={() => setDrawer(false)} aria-label="Close chats"><X aria-hidden="true" /></button>
       </div>
-      <button type="button" className="agent-new" onClick={startNew}><MessageSquarePlus aria-hidden="true" />New chat</button>
+      <button type="button" className="agent-new" onClick={startNew}><SquarePen aria-hidden="true" />New chat</button>
       <label className="agent-search"><Search aria-hidden="true" /><span className="sr-only">Search chats</span>
         <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search chats" type="search" />
       </label>
@@ -462,43 +563,31 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
         {listState === 'loading' && <p className="agent-history-note">Loading chats…</p>}
         {listState === 'error' && <p className="agent-history-note">Chats could not be loaded. {listError}</p>}
         {listState === 'ready' && !conversations.length && <p className="agent-history-note">Your chats will appear here.</p>}
-        {listState === 'ready' && conversations.length > 0 && !groups.length && <p className="agent-history-note">No chats match “{query}”.</p>}
+        {listState === 'ready' && conversations.length > 0 && !groups.length && !archived.length && <p className="agent-history-note">No chats match “{query}”.</p>}
         {groups.map((group) => <section key={group.label}>
           <h2>{group.label}</h2>
-          <ul>{group.items.map((item) => <li key={item.id} className="agent-history-row" aria-current={item.id === activeId ? 'page' : undefined}>
-            {renaming === item.id
-              ? <input className="agent-rename" defaultValue={item.title} autoFocus aria-label="Chat name"
-                onBlur={(event) => { void rename(item, event.target.value); }}
-                onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); if (event.key === 'Escape') setRenaming(null); }} />
-              : <a href={`/agent/${item.id}`} onClick={(event) => { if (event.metaKey || event.ctrlKey) return; event.preventDefault(); navigate(`/agent/${item.id}`); }}>
-                {item.pinned && <Pin className="agent-pin-mark" aria-label="Pinned" />}<span>{item.title}</span>
-              </a>}
-            {renaming !== item.id && <span className="agent-row-actions">
-              {confirmDelete === item.id
-                ? <>
-                  <button type="button" className="agent-danger" onClick={() => { void remove(item); }}>Delete</button>
-                  <button type="button" className="agent-icon-button" onClick={() => setConfirmDelete(null)} aria-label="Keep chat"><X aria-hidden="true" /></button>
-                </>
-                : <>
-                  <button type="button" className="agent-icon-button" onClick={() => { void togglePin(item); }} aria-label={item.pinned ? `Unpin ${item.title}` : `Pin ${item.title}`}>{item.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}</button>
-                  <button type="button" className="agent-icon-button" onClick={() => setRenaming(item.id)} aria-label={`Rename ${item.title}`}><Pencil aria-hidden="true" /></button>
-                  <button type="button" className="agent-icon-button" onClick={() => setConfirmDelete(item.id)} aria-label={`Delete ${item.title}`}><Trash2 aria-hidden="true" /></button>
-                </>}
-            </span>}
-          </li>)}</ul>
+          <ul>{group.items.map(row)}</ul>
         </section>)}
+        {archived.length > 0 && <section className="agent-archived">
+          <h2>
+            <button type="button" aria-expanded={showArchived || Boolean(query.trim())} onClick={() => setShowArchived((value) => !value)}>
+              <ChevronRight aria-hidden="true" />Archived<span>{archived.length}</span>
+            </button>
+          </h2>
+          {(showArchived || Boolean(query.trim())) && <ul>{archived.map(row)}</ul>}
+        </section>}
       </nav>
     </aside>
     {drawer && <button type="button" className="agent-scrim" aria-label="Close chats" onClick={() => setDrawer(false)} />}
 
-    <main className="agent-main" aria-label={active?.title || 'New chat'}>
+    <main className="agent-main" data-home={empty ? '' : undefined} aria-label={active?.title || 'New chat'}>
       <header className="agent-bar">
         <button type="button" className="agent-icon-button agent-only-narrow" onClick={() => setDrawer(true)} aria-label="Show chats"><PanelLeft aria-hidden="true" /></button>
         {collapsed && <button type="button" className="agent-icon-button agent-only-wide" onClick={() => setCollapsed(false)} aria-label="Show chats"><PanelLeft aria-hidden="true" /></button>}
         <h2 className="agent-bar-title">{active?.title || (activeId && loadingMessages ? 'Loading…' : 'New chat')}</h2>
         <span className="agent-bar-actions">
           {active && <button type="button" className="agent-icon-button" onClick={() => { void togglePin(active); }} aria-label={active.pinned ? 'Unpin chat' : 'Pin chat'} aria-pressed={active.pinned}>{active.pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />}</button>}
-          {(collapsed || activeId) && <button type="button" className="agent-icon-button" onClick={startNew} aria-label="New chat"><MessageSquarePlus aria-hidden="true" /></button>}
+          {(collapsed || activeId) && <button type="button" className="agent-icon-button" onClick={startNew} aria-label="New chat"><SquarePen aria-hidden="true" /></button>}
         </span>
       </header>
 
@@ -506,13 +595,18 @@ export function AgentWorkspace({ routePath }: { routePath: string }) {
       {capabilities?.chat === false && <div className="agent-banner" role="status"><strong>Agent isn’t connected to an AI model yet.</strong> An administrator must set the Azure OpenAI settings for the agent function.</div>}
 
       {empty ? <div className="agent-home">
-        <h2 className="agent-greeting">{greeting(currentUser?.name || '')}</h2>
-        <p className="agent-sub">Ask about your work at Flown, or have Agent write a document, build a 3D part or make an image.</p>
+        <div className="agent-welcome">
+          <AgentMark size={36} />
+          <h2 className="agent-greeting">{greeting(currentUser?.name || '')}</h2>
+          <p className="agent-sub">Ask about your work at Flown, or have Agent write, model or draw it for you.</p>
+        </div>
         {composer}
         <ul className="agent-starters" aria-label="Suggestions">
           {STARTERS.map((starter) => {
-            const Icon = starter.mode === 'ask' ? Sparkles : MODES.find((item) => item.id === starter.mode)!.icon;
-            return <li key={starter.text}><button type="button" disabled={disabled} onClick={() => { void send(starter.text, { mode: starter.mode }); }}><Icon aria-hidden="true" /><span>{starter.text}</span></button></li>;
+            const Icon = starter.icon;
+            return <li key={starter.title}><button type="button" disabled={disabled} onClick={() => { void send(starter.text, { mode: starter.mode }); }}>
+              <Icon aria-hidden="true" /><strong>{starter.title}</strong><span>{starter.detail}</span>
+            </button></li>;
           })}
         </ul>
       </div> : <>
