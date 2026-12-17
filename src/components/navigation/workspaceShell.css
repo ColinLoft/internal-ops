@@ -658,8 +658,9 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
     width: 30px;
     justify-content: center;
     padding: 0;
-    font-size: 0;
   }
+
+  .workspace-search-smart > span { display: none; }
 }
 
 @media (max-width: 639px) {
@@ -709,8 +710,9 @@ html[data-theme='dark'] #root .workspace-core-main [data-workspace-content] > .f
     justify-content: center;
     margin-inline-end: 2px;
     padding: 0;
-    font-size: 0;
   }
+
+  .workspace-topbar-create > span { display: none; }
 
   .workspace-search-input {
     height: 40px;

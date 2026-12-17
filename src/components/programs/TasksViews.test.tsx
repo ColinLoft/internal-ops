@@ -4,25 +4,28 @@ import { act } from 'react-dom/test-utils';
 import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasksViews, TaskRow } from './TasksViews';
+import { ProgramsPage } from './ProgramsPage';
 import { assignedIds, formatTaskDate, plainTaskNotes, TaskDateField } from './taskFields';
 
 const state = vi.hoisted(() => ({
   update: vi.fn(),
   save: vi.fn(),
   celebrate: vi.fn(),
+  tasks: [] as TaskRow[],
 }));
 vi.mock('../../lib/milestones', () => ({ celebrateMilestone: state.celebrate }));
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => ({ currentUser: { id: 'me' }, users: [{ id: 'me', name: 'Me' }, { id: 'other', name: 'Teammate' }] }),
 }));
 vi.mock('../../lib/supabase', () => ({
-  supabase: { from: () => ({
+  supabase: { from: (table: string) => ({
+    select: () => ({ order: async () => ({ data: table === 'program_tasks' ? state.tasks : [], error: null }) }),
     update: (body: unknown) => {
       state.update(body);
       const query = { eq: () => query, select: () => ({ single: state.save }) };
       return query;
     },
-  }) },
+  }), channel: () => ({ on: () => ({ subscribe: () => ({}) }) }), removeChannel: vi.fn() },
 }));
 vi.mock('../common/PanelLayout', () => ({
   PanelLayout: ({ children, right }: { children: React.ReactNode; right: React.ReactNode }) => <div>{children}{right}</div>,
@@ -76,12 +79,40 @@ describe('shared tasks', () => {
     expect(container.textContent).toContain('Claim task');
   });
 
+  it('filters both layouts from summary metrics and reconciles counts with search and assignment', async () => {
+    state.tasks = [
+      { ...task, priority: 'high', assigned_ids: ['me'] },
+      { ...task, id: 'completed', title: 'Send report', priority: 'high', status: 'completed', grant_id: 'g1', grant: { name: 'Ridge grant' } },
+      { ...task, id: 'other', title: 'Print bracket', assigned_ids: ['other'] },
+    ];
+    await act(async () => { root.render(<ProgramsPage />); });
+    const metric = (name: string) => container.querySelector<HTMLButtonElement>(`[data-metric="${name}"]`)!;
+    await act(async () => metric('high_priority').click());
+    expect(container.querySelector('.flown-task-table')?.textContent).toContain(task.title);
+    expect(container.querySelector('.flown-task-table')?.textContent).not.toContain('Send report');
+    await showBoard();
+    expect(column('Not started').textContent).toContain(task.title);
+    expect(column('Completed').textContent).not.toContain('Send report');
+    const search = container.querySelector<HTMLInputElement>('[aria-label="Search tasks"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'ridge grant');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(metric('high_priority').textContent).toContain('0');
+    await act(async () => metric('completed').click());
+    expect(column('Completed').querySelector('a')?.textContent).toBe('Ridge grant');
+    const mine = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Assigned to me')!;
+    await act(async () => mine.click());
+    expect(metric('completed').textContent).toContain('0');
+    expect(container.textContent).toContain('No tasks match this view');
+    expect(container.querySelector('.flown-tasks-results-bar h2 span')).toBeNull();
+  });
+
   it('updates task status from the list and keeps the row current', async () => {
     state.save.mockResolvedValue({ data: { ...task, status: 'in_progress' }, error: null });
     await render();
-    const status = container.querySelector<HTMLButtonElement>('[aria-label="Status for Review deployment"]')!;
-    await act(async () => { status.click(); });
-    await act(async () => { container.querySelector<HTMLButtonElement>('[role="option"]:not([aria-selected="true"])')!.click(); });
+    const status = container.querySelector<HTMLSelectElement>('[aria-label="Status for Review deployment"]')!;
+    await act(async () => { status.value = 'in_progress'; status.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(state.update).toHaveBeenCalledWith({ status: 'in_progress' });
   });
 

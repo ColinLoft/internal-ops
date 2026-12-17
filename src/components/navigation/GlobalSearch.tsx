@@ -121,9 +121,9 @@ export const GlobalSearch: React.FC<{ className?: string; onRequestOpen?: () => 
         className={topbar ? `workspace-search-input${smart ? ' is-smart' : ''}` : 'w-full rounded-xl border border-white/20 bg-white/10 py-2 pl-9 pr-3 text-xs font-medium text-white outline-none transition-colors placeholder:text-white/60 focus:border-white/40 focus:bg-white/20'}
       />
       {topbar && (
-        <button type="button" className="workspace-search-smart" aria-pressed={smart} title={smart ? 'Back to quick search' : 'Smart search: describe what you need and AI finds the records'} onClick={toggleSmart}>
+        <button type="button" className="workspace-search-smart" aria-label="Smart search" aria-pressed={smart} title={smart ? 'Back to quick search' : 'Smart search: describe what you need and AI finds the records'} onClick={toggleSmart}>
           <Sparkles aria-hidden="true" strokeWidth={1.75} />
-          Smart search
+          <span>Smart search</span>
         </button>
       )}
       {!topbar && !searchQuery && <kbd aria-hidden="true" className={topbar ? 'workspace-search-shortcut' : 'pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-semibold text-white/70'}>⌘ K</kbd>}

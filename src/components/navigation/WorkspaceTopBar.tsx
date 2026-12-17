@@ -87,8 +87,8 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
         <GlobalSearch variant="topbar" className="workspace-topbar-search" />
       </div>
       <div ref={actionsRef} className="workspace-topbar-actions">
-        <button ref={triggers.quickadd} type="button" title="Create something new" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-create" onClick={() => toggle('quickadd')}>
-          <Plus aria-hidden="true" strokeWidth={2.25} />New
+        <button ref={triggers.quickadd} type="button" title="Create something new" aria-label="New" aria-haspopup="menu" aria-expanded={open === 'quickadd'} className="workspace-topbar-create" onClick={() => toggle('quickadd')}>
+          <Plus aria-hidden="true" strokeWidth={2.25} /><span>New</span>
           <ChevronDown aria-hidden="true" strokeWidth={2} className="workspace-topbar-create-caret" />
         </button>
         {open === 'quickadd' && (
