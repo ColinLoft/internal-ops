@@ -277,6 +277,6 @@ html[data-theme='dark'] .flown-tasks {
   .flown-task-search { grid-column: 1 / -1; max-width: none; min-width: 0; }
   .flown-task-search input { font-size: 1rem; }
   .flown-tasks-dropdown { width: auto; min-width: 0; }
-  .flown-tasks-filter, .flown-tasks-clear { justify-self: start; }
+  .flown-tasks-toolbar :is(.flown-tasks-filter, .flown-tasks-clear) { justify-self: start; }
   .flown-task-board { grid-template-columns: repeat(5, minmax(175px, 69%)); }
 }
