@@ -49,7 +49,7 @@ const TasksList: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState(() => new URLSearchParams(window.location.search).get('status') || 'all');
   const [disciplineFilter, setDisciplineFilter] = useState(() => new URLSearchParams(window.location.search).get('discipline') || 'all');
   const [projectFilter, setProjectFilter] = useState('all');
-  const [mineOnly, setMineOnly] = useState(false);
+  const [mineOnly, setMineOnly] = useState(() => new URLSearchParams(window.location.search).get('mine') === '1');
   const [taskModal, setTaskModal] = useState<{ title?: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -69,6 +69,7 @@ const TasksList: React.FC = () => {
       const params = new URLSearchParams(window.location.search);
       setDisciplineFilter(params.get('discipline') || 'all');
       setStatusFilter(params.get('status') || 'all');
+      setMineOnly(params.get('mine') === '1');
       const requested = new URLSearchParams(window.location.search).get('newTask');
       if (requested !== null) { setTaskModal({ title: requested }); window.history.replaceState({}, '', window.location.pathname); }
     };

@@ -108,6 +108,17 @@ describe('shared tasks', () => {
     expect(container.querySelector('.flown-tasks-results-bar h2 span')).toBeNull();
   });
 
+  it('opens with Assigned to me on when Home links to my tasks', async () => {
+    window.history.replaceState({}, '', '/programs/tasks?mine=1');
+    state.tasks = [{ ...task, id: 'mine', title: 'Mount camera', assigned_ids: ['me'] }, { ...task, id: 'other', title: 'Print bracket', assigned_ids: ['other'] }];
+    await act(async () => { root.render(<ProgramsPage />); });
+    const mine = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Assigned to me')!;
+    expect(mine.getAttribute('aria-pressed')).toBe('true');
+    expect(container.textContent).toContain('Mount camera');
+    expect(container.textContent).not.toContain('Print bracket');
+    window.history.replaceState({}, '', '/');
+  });
+
   it('updates task status from the list and keeps the row current', async () => {
     state.save.mockResolvedValue({ data: { ...task, status: 'in_progress' }, error: null });
     await render();

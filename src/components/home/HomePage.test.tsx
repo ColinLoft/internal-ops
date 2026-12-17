@@ -9,23 +9,27 @@ const data = vi.hoisted(() => ({
   failures: [] as string[],
   userName: 'Colin Loftus',
   events: [] as Record<string, unknown>[],
+  limits: {} as Record<string, number>,
+  setActiveTab: (_tab: string) => {},
 }));
 vi.mock('../../context/WorkspaceContext', () => ({
   useWorkspace: () => ({
     currentUser: { id: 'me', name: data.userName }, users: [{ id: 'lars', name: 'Lars' }], calendarEvents: data.events,
-    setActiveTab: vi.fn(), setIsAddEventOpen: vi.fn(),
+    setActiveTab: (tab: string) => data.setActiveTab(tab), setIsAddEventOpen: vi.fn(),
   }),
 }));
 vi.mock('../../lib/supabase', () => ({
   supabase: { from: (table: string) => {
+    let limit = Infinity;
     const query: Record<string, unknown> = {
       then: (resolve: (value: unknown) => void) => resolve({
-        data: data.rows[table] || [],
+        data: (data.rows[table] || []).slice(0, limit),
         error: data.failures.includes(table) ? { message: 'unavailable' } : null,
         count: data.failures.includes(table) ? null : (data.rows[table] || []).length,
       }),
     };
-    ['select', 'or', 'eq', 'not', 'in', 'gte', 'lt', 'lte', 'order', 'limit', 'is'].forEach((name) => { query[name] = () => query; });
+    ['select', 'or', 'eq', 'not', 'in', 'gte', 'lt', 'lte', 'order', 'is'].forEach((name) => { query[name] = () => query; });
+    query.limit = (count: number) => { limit = count; data.limits[table] = count; return query; };
     return query;
   } },
 }));
@@ -35,7 +39,7 @@ describe('Home needs attention', () => {
   let host: HTMLDivElement; let root: Root;
   beforeEach(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-    data.rows = {}; data.failures = []; data.userName = 'Colin Loftus'; data.events = [];
+    data.rows = {}; data.failures = []; data.userName = 'Colin Loftus'; data.events = []; data.limits = {}; data.setActiveTab = () => {};
     localStorage.clear();
     window.history.replaceState({}, '', '/home');
     host = document.createElement('div'); document.body.append(host); root = createRoot(host);
@@ -60,9 +64,12 @@ describe('Home needs attention', () => {
     expect(section.textContent).toContain('Follow-up was due Jan 1');
     expect(section.textContent).toContain('Handling: Lars');
     expect(section.textContent).toContain('Send the budget sheet');
-    expect(section.querySelector('a[href="/company/grants/g1"]')?.getAttribute('data-tone')).toBe('overdue');
-    expect(section.querySelector('a[href="/company/grants/g1"]')?.textContent).toContain('Follow up');
-    expect(section.querySelector('a[href="/programs/task/t1"]')?.textContent).toContain('Unblock');
+    const grantRow = section.querySelector('a.home-att-title[href="/company/grants/g1"]')?.closest('.home-att-row');
+    expect(grantRow?.getAttribute('data-tone')).toBe('overdue');
+    expect(grantRow?.querySelector('a.home-att-action')?.getAttribute('href')).toBe('/company/grants/g1');
+    expect(grantRow?.querySelector('a.home-att-action')?.textContent).toContain('Follow up');
+    expect(grantRow?.querySelector('a.home-att-action a, a.home-att-title a')).toBeNull();
+    expect(section.querySelector('a.home-att-action[href="/programs/task/t1"]')?.textContent).toContain('Unblock');
     expect(section.textContent).toContain('Handling: Nobody yet');
     expect(host.textContent).not.toContain('Deadlines');
   });
@@ -87,6 +94,17 @@ describe('Home needs attention', () => {
     await act(async () => awaiting.click());
     expect(list().textContent).toContain('Buy filament');
     expect(list().textContent).not.toContain('Late grant');
+  });
+
+  it('opens my assigned tasks and the calendar from the other summary figures', async () => {
+    const tabs: string[] = [];
+    data.setActiveTab = (tab) => tabs.push(tab);
+    await act(async () => root.render(<HomePage />));
+    const cells = [...host.querySelectorAll<HTMLButtonElement>('.home-summary-cell')];
+    await act(async () => cells[2].click());
+    expect(tabs).toEqual(['calendar']);
+    await act(async () => cells[1].click());
+    expect(location.pathname + location.search).toBe('/programs/tasks?mine=1');
   });
 
   it('moves deadlines beyond this week to the Upcoming timeline instead of repeating them', async () => {
@@ -123,12 +141,12 @@ describe('Home needs attention', () => {
     const list = host.querySelector('#home-attention-items')!;
     const showAll = host.querySelector<HTMLButtonElement>('[aria-controls="home-attention-items"]')!;
     expect(list.children).toHaveLength(5);
-    expect(list.querySelectorAll('a[data-tone="overdue"]')).toHaveLength(5);
+    expect(list.querySelectorAll('.home-att-row[data-tone="overdue"]')).toHaveLength(5);
     await act(async () => showAll.click());
     expect(list.children).toHaveLength(7);
-    expect(list.querySelector('a[href="/company/grants/g1?tab=funding"]')?.getAttribute('data-tone')).toBe('overdue');
+    expect(list.querySelector('a[href="/company/grants/g1?tab=funding"]')?.closest('.home-att-row')?.getAttribute('data-tone')).toBe('overdue');
     expect(showAll.getAttribute('aria-expanded')).toBe('true');
-    expect(list.querySelector('a[href="/engineering/flown/requests?record=r5"]')?.textContent).toContain('Approve or decline it');
+    expect(list.querySelector('a[href="/engineering/flown/requests?record=r5"]')?.closest('.home-att-row')?.textContent).toContain('Approve or decline it');
     await act(async () => showAll.click());
     expect(list.children).toHaveLength(5);
   });
@@ -174,6 +192,20 @@ describe('Home needs attention', () => {
     expect(feed.querySelector('.home-file')?.textContent).toBe('invoice_85452.pdf');
     expect(feed.textContent).toContain('Lars attached a file on Proto-pasta');
     expect(feed.querySelector('a[href="/company/grants/g1"]')).not.toBeNull();
+    expect(feed.textContent).not.toContain('View all');
+  });
+
+  it('loads more activity into the feed from View all', async () => {
+    data.rows.entity_activity = Array.from({ length: 12 }, (_, index) => ({ id: `a${index}`, entity_type: 'note', entity_id: `n${index}`, action: 'Edited', detail: `Change ${index}`, created_by: 'lars', created_at: new Date(Date.now() - index * 60000).toISOString() }));
+    await act(async () => root.render(<HomePage />));
+    const feed = host.querySelector('[aria-labelledby="home-activity-title"]')!;
+    expect(feed.querySelectorAll('.home-feed-row')).toHaveLength(8);
+    const viewAll = [...feed.querySelectorAll('button')].find((button) => button.textContent?.includes('View all'))!;
+    await act(async () => viewAll.click());
+    expect(data.limits.entity_activity).toBe(40);
+    expect(feed.querySelectorAll('.home-feed-row')).toHaveLength(12);
+    expect(feed.textContent).not.toContain('View all');
+    expect(feed.textContent).not.toContain('Load more');
   });
 });
 

@@ -1,11 +1,9 @@
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { useOverlayA11y } from './hooks/useOverlayA11y';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
-import { Sidebar } from './components/navigation/Sidebar';
 import { NavigationRail } from './components/navigation/NavigationRail';
 import { WorkspaceTopBar } from './components/navigation/WorkspaceTopBar';
 import { VoiceDictation } from './components/navigation/Dictation';
-import { MobileTabBar } from './components/navigation/MobileTabBar';
 import { AppTabs } from './components/navigation/AppTabs';
 import { AppLocalShell } from './components/navigation/AppLocalNav';
 import { appGroupForPath } from './components/navigation/appGroups';
@@ -103,29 +101,13 @@ const WorkspaceShell: React.FC = () => {
   const routeApp = financeWorkspace || makeWorkspace ? undefined : appGroupForPath(routePath)?.id;
   const legacyLocalApp = routeApp === 'finance' || routeApp === 'make' ? routeApp : undefined;
   const topBarOnly = taskWorkspace || financeWorkspace || crmWorkspace || agentWorkspace || legalWorkspace || makeWorkspace || activeTab === 'brand' || !!legacyLocalApp;
-  const topBarMode = railMode || topBarOnly;
-  const [isNavOpen, setIsNavOpen] = useState(false);
-
   useEffect(() => {
-    setIsNavOpen(false);
-  }, [activeTab]);
-
-  useEffect(() => {
-    const closeNav = () => { setIsNavOpen(false); setRoutePath(window.location.pathname); setRouteHash(window.location.hash); };
-    const openNavForTour = () => setIsNavOpen(true);
-    const finishTour = () => setIsNavOpen(false);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setIsNavOpen(false); };
-    window.addEventListener('popstate', closeNav);
-    window.addEventListener('hashchange', closeNav);
-    window.addEventListener('keydown', onKey);
-    window.addEventListener('flown-onboarding-target-notifications', openNavForTour);
-    window.addEventListener('flown-onboarding-tour-finished', finishTour);
+    const syncRoute = () => { setRoutePath(window.location.pathname); setRouteHash(window.location.hash); };
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener('hashchange', syncRoute);
     return () => {
-      window.removeEventListener('popstate', closeNav);
-      window.removeEventListener('hashchange', closeNav);
-      window.removeEventListener('keydown', onKey);
-      window.removeEventListener('flown-onboarding-target-notifications', openNavForTour);
-      window.removeEventListener('flown-onboarding-tour-finished', finishTour);
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener('hashchange', syncRoute);
     };
   }, []);
 
@@ -171,26 +153,14 @@ const WorkspaceShell: React.FC = () => {
   const isMeetingsPath = /^\/meetings\/?$/.test(routePath);
 
   return (
-    <div className={`h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50 ${topBarMode ? 'workspace-core-shell' : 'flex'}`}
-      data-chat-layout={railMode && activeTab === 'chat' ? '' : undefined}
-      data-home-layout={railMode && activeTab === 'home' ? '' : undefined}
-      data-tasks-layout={topBarOnly ? '' : undefined}>
-      {topBarMode ? <NavigationRail routePath={routePath} /> : <Sidebar isMobileOpen={isNavOpen} onOpenMobile={() => setIsNavOpen(true)} />}
-      {!topBarMode && isNavOpen && (
-        <button
-          type="button"
-          aria-label="Close menu"
-          onClick={() => setIsNavOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-900/40 md:hidden"
-        />
-      )}
-
-      {/* 2. Main Workspace Layout */}
-      <div className={topBarMode ? 'workspace-core-column' : 'mb-[calc(3.5rem+env(safe-area-inset-bottom))] flex min-w-0 flex-1 flex-col overflow-hidden md:mb-0'}>
-        {topBarMode && <WorkspaceTopBar routePath={routePath} />}
+    // Every signed-in page shares one shell: the wordmark, search, New, notifications, apps and profile.
+    <div className="workspace-core-shell h-dvh min-h-dvh w-screen overflow-hidden bg-slate-50" data-shell-layout="">
+      <NavigationRail routePath={routePath} />
+      <div className="workspace-core-column">
+        <WorkspaceTopBar routePath={routePath} />
         {railMode && <VoiceDictation key={routePath} />}
         {/* Workspace Body */}
-        <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50${topBarMode ? ' workspace-core-main' : ''}`}>
+        <div className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-slate-50 workspace-core-main`}>
           <BackendStatusBanner />
           {!isUnknownPath && !topBarOnly && <AppTabs routePath={routePath} />}
           <div data-workspace-content className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-slate-50">
@@ -239,7 +209,6 @@ const WorkspaceShell: React.FC = () => {
       </div>
 
       <ShortcutsHelp />
-      {!topBarMode && <MobileTabBar isMenuOpen={isNavOpen} onToggleMenu={() => setIsNavOpen((open) => !open)} />}
 
       {/* Floating In-App Voice & Video Call Overlay */}
       {(callSession.active || incomingCall || callError) && (

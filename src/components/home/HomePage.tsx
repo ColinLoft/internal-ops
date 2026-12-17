@@ -29,17 +29,22 @@ const withActivityNames = async (items: Activity[]): Promise<Activity[]> => {
   return items.filter((item) => !ACTIVITY_SOURCES[item.entity_type] || names.has(`${item.entity_type}:${item.entity_id}`))
     .map((item) => ({ ...item, ...names.get(`${item.entity_type}:${item.entity_id}`) }));
 };
-type TimelineItem = { id: string; date: string; time: string | null; title: string; detail: string; href?: string; deadline: boolean };
+type TimelineItem = { id: string; date: string; time: string | null; title: string; detail: string; category?: string; href?: string; deadline: boolean };
 type AttentionFilter = 'all' | AttentionTone;
 
 const toneLabel: Record<AttentionTone, string> = { overdue: 'Overdue', blocked: 'Blocked', soon: 'Due soon', waiting: 'Awaiting response' };
 const FILTER_ORDER: AttentionTone[] = ['overdue', 'blocked', 'soon', 'waiting'];
 const ATTENTION_PREVIEW = 5;
+const ACTIVITY_PAGE = 8;
+const ACTIVITY_MORE = 40;
+const ACTIVITY_MAX = 200;
+const eventCategory: Record<string, string> = { standup: 'Standup', fundraiser: 'Fundraiser', community: 'Community', board: 'Board', personal: 'Personal' };
 const ATTENTION_SOON_DAYS = 7;
 const UPCOMING_DAYS = 14;
 const GRANTS_PATH = '/company/grants';
 const OPERATIONS_PATH = '/wildfire/deployments';
 const NEW_TASK_PATH = '/programs/tasks?newTask=';
+const MY_TASKS_PATH = '/programs/tasks?mine=1';
 const statusIcon: Record<string, LucideIcon> = { in_progress: CircleDot, in_review: CircleEllipsis, blocked: CircleSlash, completed: CheckCircle2 };
 const statusText = (status: string) => status.replace(/_/g, ' ').replace(/^\w/, (letter) => letter.toUpperCase());
 
@@ -117,6 +122,10 @@ export const HomePage: React.FC = () => {
   const [taskCount, setTaskCount] = useState<number | null>(null);
   const [myOverdue, setMyOverdue] = useState<number | null>(null);
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [activityLimit, setActivityLimit] = useState(ACTIVITY_PAGE);
+  const [activityLoading, setActivityLoading] = useState(true);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [activityFull, setActivityFull] = useState(false);
   const [attentionSources, setAttentionSources] = useState<AttentionSources>({ grants: [], reports: [], tasks: [], requests: [], tickets: [] });
   const [approvals, setApprovals] = useState<number | null>(null);
   const [sourceErrors, setSourceErrors] = useState<string[]>([]);
@@ -125,6 +134,7 @@ export const HomePage: React.FC = () => {
   const [filter, setFilter] = useState<AttentionFilter>('all');
 
   const goTasks = useCallback(() => go('/programs/tasks'), []);
+  const goMyTasks = useCallback(() => go(MY_TASKS_PATH), []);
   const addEvent = useCallback(() => { setActiveTab('calendar'); setIsAddEventOpen(true); }, [setActiveTab, setIsAddEventOpen]);
 
   useEffect(() => {
@@ -135,10 +145,9 @@ export const HomePage: React.FC = () => {
       const horizon = iso(new Date(Date.now() + UPCOMING_DAYS * 86400000));
       const open = '(completed,done,cancelled)';
       const closedGrants = `(${CLOSED_GRANT_STAGES.join(',')})`;
-      const [programs, operations, feed, reports, approvalRows, attentionGrants, requests, overduePrograms, overdueOperations, attentionTasks, newTickets] = await Promise.all([
+      const [programs, operations, reports, approvalRows, attentionGrants, requests, overduePrograms, overdueOperations, attentionTasks, newTickets] = await Promise.all([
         supabase.from('program_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).or(`assignee_id.eq.${currentUser.id},assigned_ids.cs.{${currentUser.id}}`).not('status', 'in', open).order('due_date', { nullsFirst: false }),
         supabase.from('operation_tasks').select('id,title,status,priority,due_date', { count: 'exact' }).eq('assignee_id', currentUser.id).not('status', 'in', open).order('due_date', { nullsFirst: false }),
-        supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').eq('is_test', false).order('created_at', { ascending: false }).limit(8),
         supabase.from('grant_reports').select('id,grant_id,title,due_date,status').eq('is_test', false).in('status', ['upcoming', 'overdue']).lte('due_date', horizon).order('due_date', { ascending: true }).limit(20),
         supabase.from('operation_approvals').select('id', { count: 'exact', head: true }).eq('reviewer_id', currentUser.id).in('status', ['pending', 'requested']),
         supabase.from('grants').select('id,name,owner_id,next_action,next_follow_up_at,decision_due_at,term_end,stage').eq('is_test', false).not('stage', 'in', closedGrants).or(`next_follow_up_at.lte.${horizon},decision_due_at.lte.${horizon},term_end.lte.${horizon}`).order('next_follow_up_at', { nullsFirst: false }).limit(200),
@@ -149,10 +158,8 @@ export const HomePage: React.FC = () => {
         supabase.from('support_tickets').select('id,ticket_number,subject,organization_name,assignee_id,created_at').eq('is_test', false).eq('status', 'new').order('created_at').limit(50),
       ]);
       if (!active || request !== generation) return;
-      const namedActivity = await withActivityNames((feed.data || []) as Activity[]);
-      if (!active || request !== generation) return;
       setSourceErrors([
-        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Activity', feed.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Grants', attentionGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error], ['Blocked and overdue team tasks', attentionTasks.error], ['Support tickets', newTickets.error]]
+        ...[['Tasks', programs.error], ['Operations tasks', operations.error], ['Grant reports', reports.error], ['Approvals', approvalRows.error], ['Grants', attentionGrants.error], ['Requests', requests.error], ['Overdue tasks', overduePrograms.error], ['Overdue operations tasks', overdueOperations.error], ['Blocked and overdue team tasks', attentionTasks.error], ['Support tickets', newTickets.error]]
           .flatMap(([label, error]) => error ? [`${label} could not be loaded: ${(error as { message: string }).message}`] : []),
         ...([programs, operations, overduePrograms, overdueOperations, approvalRows, requests].some((result) => result.count == null && !result.error) ? ['Some record counts could not be verified.'] : []),
       ]);
@@ -170,7 +177,6 @@ export const HomePage: React.FC = () => {
         ...((programs.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'program' as const })),
         ...((operations.data || []) as Omit<MyTask, 'source'>[]).map((task) => ({ ...task, source: 'operations' as const })),
       ].sort((a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999')));
-      setActivity(namedActivity);
       setLoading(false);
     };
     const refresh = () => { const request = ++generation; void load(request).catch((error: unknown) => { if (active && request === generation) { setSourceErrors([error instanceof Error ? error.message : 'Home could not be loaded.']); setLoading(false); } }); };
@@ -182,6 +188,30 @@ export const HomePage: React.FC = () => {
       window.removeEventListener('focus', onVisible);
     };
   }, [currentUser.id]);
+
+  // The feed loads on its own so View all can fetch more without reloading the rest of Home.
+  useEffect(() => {
+    let active = true;
+    let generation = 0;
+    const load = async (request: number) => {
+      const { data, error } = await supabase.from('entity_activity').select('id,entity_type,entity_id,action,detail,created_by,created_at').eq('is_test', false).order('created_at', { ascending: false }).limit(activityLimit);
+      if (error) throw new Error(`Activity could not be loaded: ${error.message}`);
+      const named = await withActivityNames((data || []) as Activity[]);
+      if (!active || request !== generation) return;
+      setActivity(named);
+      setActivityFull((data || []).length < activityLimit || activityLimit >= ACTIVITY_MAX);
+      setActivityError(null);
+      setActivityLoading(false);
+    };
+    const refresh = () => { const request = ++generation; void load(request).catch((error: unknown) => { if (active && request === generation) { setActivityError(error instanceof Error ? error.message : 'Activity could not be loaded.'); setActivityLoading(false); } }); };
+    refresh();
+    const onVisible = () => { if (document.visibilityState === 'visible') refresh(); };
+    window.addEventListener('focus', onVisible);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [activityLimit]);
 
   const today = iso(new Date());
   const soonEnd = iso(new Date(Date.now() + ATTENTION_SOON_DAYS * 86400000));
@@ -199,7 +229,7 @@ export const HomePage: React.FC = () => {
     const nowTime = `${String(new Date().getHours()).padStart(2, '0')}:${String(new Date().getMinutes()).padStart(2, '0')}`;
     const events = calendarEvents
       .filter((event) => (event.date > today && event.date <= upcomingEnd) || (event.date === today && (event.endTime || event.startTime) >= nowTime))
-      .map((event): TimelineItem => ({ id: `event-${event.id}`, date: event.date, time: event.startTime || null, title: event.title, detail: event.location || (event.isCall ? 'Call' : 'Calendar'), deadline: false }));
+      .map((event): TimelineItem => ({ id: `event-${event.id}`, date: event.date, time: event.startTime || null, title: event.title, detail: event.location || (event.isCall ? 'Call' : ''), category: eventCategory[event.category], deadline: false }));
     const deadlines = laterDeadlines.map((item): TimelineItem => ({ id: item.id, date: item.date as string, time: null, title: item.title, detail: `${item.kind} · ${item.happened.split(' · ')[0]}`, href: item.href, deadline: true }));
     return [...events, ...deadlines].sort((a, b) => `${a.date}${a.time ?? '99'}`.localeCompare(`${b.date}${b.time ?? '99'}`));
   }, [calendarEvents, today, upcomingEnd, laterDeadlines]);
@@ -218,8 +248,8 @@ export const HomePage: React.FC = () => {
 
   const summary: { key: string; label: string; value: number | null; sub: string; alert?: boolean; pressed?: boolean; onClick: () => void }[] = [
     { key: 'overdue', label: 'Overdue', value: overdueFigure, sub: 'Needs attention', alert: Boolean(overdueFigure), pressed: filter === 'overdue', onClick: () => { setFilter((value) => (value === 'overdue' ? 'all' : 'overdue')); setShowAllAttention(false); scrollToSection('needs-attention-title'); } },
-    { key: 'tasks', label: 'My tasks', value: known(taskCount), sub: myOverdue ? `Currently assigned · ${myOverdue} late` : 'Currently assigned', onClick: () => scrollToSection('home-tasks-title') },
-    { key: 'upcoming', label: 'Upcoming', value: loading ? null : timeline.length, sub: 'Events and deadlines, 14 days', onClick: () => scrollToSection('home-upcoming-title') },
+    { key: 'tasks', label: 'My tasks', value: known(taskCount), sub: myOverdue ? `Currently assigned · ${myOverdue} late` : 'Currently assigned', onClick: goMyTasks },
+    { key: 'upcoming', label: 'Upcoming', value: loading ? null : timeline.length, sub: 'Events and deadlines, 14 days', onClick: () => setActiveTab('calendar') },
   ];
 
   const attentionSub = loading ? 'Checking grants, tasks, requests and support…'
@@ -276,18 +306,17 @@ export const HomePage: React.FC = () => {
               {loading ? <div className="home-rows">{[0, 1, 2].map((index) => <Skeleton key={index} className="mx-5 my-3 h-11" />)}</div> : attentionItems.length ? (
                 <>
                   <ul id="home-attention-items" className="home-rows">{shownAttention.map((item) => (
-                    <li key={item.id}>
-                      <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="home-att-row" data-tone={item.tone}>
+                    <li key={item.id} className="home-att-row" data-tone={item.tone}>
                         <span className="home-att-main">
-                          <span className="home-att-title">{item.title}</span>
+                          {/* The title link covers the whole row, so the row opens the record and Follow up stays its own control. */}
+                          <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="home-att-title">{item.title}</a>
                           <span className="home-att-meta"><span className="home-att-status"><i aria-hidden="true" />{toneLabel[item.tone]}</span><span>{item.kind} · {item.happened}</span></span>
                         </span>
                         <span className="home-att-next">
                           <span>{item.next}</span>
                           <span className="home-att-owner">Handling: <span data-unowned={item.owner === 'Nobody yet' || undefined}>{item.owner}</span></span>
                         </span>
-                        <span className="home-att-action">{item.action}<ArrowRight aria-hidden="true" /></span>
-                      </a>
+                        <a href={item.href} onClick={(event) => followWorkspaceLink(event, item.href)} className="home-att-action" aria-label={`${item.action}: ${item.title}`}>{item.action}<ArrowRight aria-hidden="true" /></a>
                     </li>
                   ))}</ul>
                   {filtered.length > ATTENTION_PREVIEW && (
@@ -329,7 +358,7 @@ export const HomePage: React.FC = () => {
                         </li>
                       );
                     })}</ul>
-                  ) : <Empty icon={ListChecks} title="Nothing assigned to you" text="Tasks assigned to you show up here with their due dates." action={{ label: 'New task', href: NEW_TASK_PATH }} />}
+                  ) : <Empty icon={ListChecks} title="Nothing assigned to you" text="Tasks assigned to you will appear here." action={{ label: 'New task', href: NEW_TASK_PATH }} />}
             </Panel>
           </div>
 
@@ -348,7 +377,7 @@ export const HomePage: React.FC = () => {
                         <span className="home-event-time">{item.deadline ? 'Due' : item.time ? formatTime(item.time) : 'All day'}</span>
                         <span className="min-w-0">
                           <span className="home-event-title">{item.deadline && <Flag aria-hidden="true" />}{item.title}</span>
-                          <span className="home-event-detail">{item.deadline ? item.detail : <><MapPin aria-hidden="true" />{item.detail}</>}</span>
+                          {item.deadline ? <span className="home-event-detail">{item.detail}</span> : (item.category || item.detail) && <span className="home-event-detail">{item.category}{item.category && item.detail && <span aria-hidden="true">·</span>}{item.detail && <><MapPin aria-hidden="true" />{item.detail}</>}</span>}
                         </span>
                       </>;
                       return <li key={item.id}>{item.href
@@ -361,9 +390,10 @@ export const HomePage: React.FC = () => {
               {timeline.length > shownTimeline.length && <button type="button" className="home-more" onClick={() => setActiveTab('calendar')}>{timeline.length - shownTimeline.length} more in the calendar</button>}
             </Panel>
 
-            <Panel id="home-activity-title" title="Recent activity" className="home-activity">
-              {loading ? <div className="home-rows">{[0, 1, 2].map((index) => <Skeleton key={index} className="mx-5 my-2.5 h-6" />)}</div> : activity.length ? (
-                <ol className="home-feed">{groupBy(activity, (item) => iso(new Date(item.created_at))).map(([date, items]) => (
+            <Panel id="home-activity-title" title="Recent activity" className="home-activity"
+              actions={!activityLoading && !activityError && !activityFull ? <button type="button" className="home-link" aria-controls="home-activity-feed" onClick={() => setActivityLimit((limit) => Math.min(ACTIVITY_MAX, limit === ACTIVITY_PAGE ? ACTIVITY_MORE : limit + ACTIVITY_MORE))}>{activityLimit === ACTIVITY_PAGE ? 'View all' : 'Load more'}<ArrowRight aria-hidden="true" /></button> : undefined}>
+              {activityLoading ? <div className="home-rows">{[0, 1, 2].map((index) => <Skeleton key={index} className="mx-5 my-2.5 h-6" />)}</div> : activityError && !activity.length ? <Empty icon={AlertTriangle} title="Activity could not be loaded" text={activityError} /> : activity.length ? (
+                <ol id="home-activity-feed" className="home-feed" tabIndex={0} aria-label="Recent activity entries">{groupBy(activity, (item) => iso(new Date(item.created_at))).map(([date, items]) => (
                   <li key={date}>
                     <p className="home-day-label">{dayLabel(date, today).split(' · ')[0]}</p>
                     <ul>{items.map((item) => {

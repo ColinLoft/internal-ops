@@ -9,15 +9,15 @@ vi.mock('./context/WorkspaceContext', () => ({
   WorkspaceProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useWorkspace: () => ({ ...session, activeTab: 'home', currentUser: { id: 'staff' }, callSession: { active: false } }),
 }));
-vi.mock('./components/navigation/Sidebar', () => ({ Sidebar: () => <aside>Section navigation</aside> }));
 vi.mock('./components/navigation/NavigationRail', () => ({ NavigationRail: () => <aside>Core navigation</aside> }));
 vi.mock('./components/navigation/WorkspaceTopBar', () => ({ WorkspaceTopBar: () => <header>Workspace tools</header> }));
-vi.mock('./components/navigation/MobileTabBar', () => ({ MobileTabBar: () => null }));
 vi.mock('./components/home/HomePage', () => ({ HomePage: () => <main>Home dashboard</main> }));
 vi.mock('./components/assistant/AssistantPage', () => ({ AssistantPage: () => <main>Workspace assistant</main> }));
 vi.mock('./components/agent/AgentWorkspace', () => ({ AgentWorkspace: () => <main>Flown Agent workspace</main> }));
 vi.mock('./components/chat/ChatPage', () => ({ ChatPage: () => <main>Channels and messages</main> }));
 vi.mock('./components/programs/ProgramsPage', () => ({ ProgramsPage: () => <main>Tasks list</main> }));
+vi.mock('./components/settings/SettingsPage', () => ({ SettingsPage: () => <main>Settings page</main> }));
+vi.mock('./components/navigation/AppTabs', () => ({ AppTabs: () => <nav>Section tabs</nav> }));
 vi.mock('./components/profile/ProfileModal', () => ({ ProfileModal: () => null }));
 vi.mock('./components/profile/EditProfileModal', () => ({ EditProfileModal: () => null }));
 vi.mock('./components/common/ShortcutsHelp', () => ({ ShortcutsHelp: () => null }));
@@ -65,8 +65,8 @@ describe('public workspace routes', () => {
     const view = await renderAt(path);
     expect(view.container.textContent).toContain('Tasks list');
     expect(view.container.textContent).not.toContain('Home dashboard');
-    expect(view.container.querySelector('[data-tasks-layout]')).not.toBeNull();
-    expect(view.container.textContent).not.toContain('Section navigation');
+    expect(view.container.querySelector('[data-shell-layout]')).not.toBeNull();
+    expect(view.container.textContent).not.toContain('Section tabs');
     expect(view.container.textContent).toContain('Core navigation');
     expect(view.container.textContent).toContain('Workspace tools');
     expect(window.location.pathname).toBe('/programs/tasks');
@@ -81,6 +81,18 @@ describe('public workspace routes', () => {
     expect(view.container.textContent).toContain('Core navigation');
     expect(view.container.textContent).toContain('Workspace tools');
     expect(window.location.pathname).toBe('/chat');
+    await view.cleanup();
+  });
+
+  it('gives older sections the shared header and keeps their section tabs', async () => {
+    session.isAuthenticated = true;
+    session.isAuthLoading = false;
+    const view = await renderAt('/settings');
+    expect(view.container.textContent).toContain('Settings page');
+    expect(view.container.querySelector('[data-shell-layout]')).not.toBeNull();
+    expect(view.container.textContent).toContain('Core navigation');
+    expect(view.container.textContent).toContain('Workspace tools');
+    expect(view.container.textContent).toContain('Section tabs');
     await view.cleanup();
   });
 

@@ -21,7 +21,7 @@
 }
 
 html[data-theme='dark'] .finance-workspace {
-  --finance-ground: #08090c;
+  --finance-ground: var(--flown-ground);
   --finance-panel: #111319;
   --finance-raised: #1a1e27;
   --finance-ink: #f0f4fc;

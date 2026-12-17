@@ -73,7 +73,7 @@ html[data-theme='dark'] #root .app-local-nav .app-local-links a[aria-current='pa
 .app-local-nav[data-local-app='finance'] .app-local-group summary svg { width: 14px; height: 14px; transform: rotate(-90deg); }
 .app-local-nav[data-local-app='finance'] .app-local-group[open] summary svg { transform: none; }
 html[data-theme='dark'] .app-local-nav[data-local-app='finance'] { --local-panel: #111319; --local-raised: #1a1e27; --local-muted: #a7afbd; }
-html[data-theme='dark'] .app-local-shell[data-local-app='finance'] { background: #08090c; }
+html[data-theme='dark'] .app-local-shell[data-local-app='finance'] { background: var(--flown-ground); }
 @media (min-width: 961px) {
   .app-local-shell[data-local-app='finance'] { grid-template-columns: 188px minmax(0, 1fr); }
 }

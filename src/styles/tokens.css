@@ -7,20 +7,20 @@
  */
 :root {
   /* Surfaces */
-  --flown-ground: #08090c;
-  --flown-surface: #111319;
-  --flown-elevated: #1a1e27;
-  --flown-hover: #1d212b;
-  --flown-pressed: #242936;
+  --flown-ground: #090a0c;
+  --flown-surface: #111317;
+  --flown-elevated: #171a20;
+  --flown-hover: #1a1d24;
+  --flown-pressed: #22262f;
 
   /* Lines: structural on surfaces, stronger on controls */
-  --flown-border: #1f232c;
-  --flown-border-strong: #2c313d;
+  --flown-border: #252830;
+  --flown-border-strong: #30343d;
 
   /* Text: ink, secondary, meta (all at least 4.5:1 on the surface) */
-  --flown-ink: #f3f4f6;
+  --flown-ink: #f1f3f6;
   --flown-ink-2: #b3b9c4;
-  --flown-ink-3: #8b919d;
+  --flown-ink-3: #9298a3;
 
   /* Accent */
   --flown-accent: #3478f6;
@@ -29,8 +29,8 @@
   --flown-accent-soft: rgb(52 120 246 / 0.14);
 
   /* Status: a hue for the mark, a dark tint for the rare filled pill */
-  --flown-danger: #f06a6a;
-  --flown-danger-soft: rgb(240 106 106 / 0.12);
+  --flown-danger: #f06b70;
+  --flown-danger-soft: rgb(240 107 112 / 0.12);
   --flown-warning: #e2ad55;
   --flown-warning-soft: rgb(226 173 85 / 0.12);
   --flown-success: #4cc38a;
