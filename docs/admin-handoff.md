@@ -71,22 +71,22 @@ last time. "Send today’s reminders now" proves delivery on demand.
 
 ### Make
 
-- Make lives at `/make`. It uses the existing engineering project, review, task and inventory records; their older entry points redirect to Make. Apply `20261217140000_flown_make.sql` before deploying the frontend. The migration is not applied yet.
+- Make lives at `/make`. It uses the existing engineering project, review, task and inventory records; their older entry points redirect to Make. The production database update is applied.
 - Active staff can read Make by default; guests cannot. Assign write roles in **Make → Manage Make Access**. Make roles do not restrict access to individual projects. A separate authorized reviewer must approve submitted design/BOM revisions and purchase requests. Production jobs pin an approved BOM revision; production completion requires a passed inspection.
 - Upload files from a Make file record. Uploads are limited to 50 MB and live in the private `make-files` bucket. Registered versions are readable by active staff and cannot be replaced from the app. Existing Flown Files links keep their original permissions. STL preview supports files up to 12 MB; PDF and selected images can also be previewed, while other formats download only. An upload that succeeds before its version registration fails may leave an unlinked object; reconcile those in storage before removing anything.
 - Work orders track work and sign-off; Make never sends machine or aircraft commands. Calendar links to the original Make job, work order, test or maintenance record. BOM and record exports support CSV and the browser's print-to-PDF workflow. Engineering Assistant currently offers record search, not AI.
 
-## Pending database updates (need approval)
+## Production database updates
 
-These migrations are in the repo but not applied to production (checked against the live schema, Dec 17 2026). Each is independent; apply one at a time after review. Until then the app shows Members a plain preview screen and labels the launcher tile **Preview**. Admins see the file name on that screen.
+The following independent updates were applied to production on Dec 17, 2026. Production records different migration version numbers from the repo filenames; the objects and behavior were verified after application.
 
-| App | Migration | Missing in production | What Members see now |
+| App | Repository migration | Production migration version | Verified |
 |---|---|---|---|
-| CRM | `20261217090000_crm_pipelines.sql` | `crm_opportunities`, `crm_opportunity_contacts`, `crm_contacts.lifecycle`, `customer_contracts.opportunity_id` | “CRM is in preview” with links to Organizations and contacts, Support and Grants |
-| Make | `20261217140000_flown_make.sql` | `make_roles`, `make_access()` and the Make record tables | “Make is in preview” with links to the field operations pages (Stations, Station designs, Builds, Machines, Monitoring, Field tests, Aircraft, Compliance) |
-| Chat | `20261216010000_chat_activity.sql` | `chat_unread_counts()`, `chat_thread_counts()`, `chat_mark_read()`, `chat_report_typing()` | “Unread counts unavailable” with a retry; mark-as-read and typing indicators fail. The migration also adds a typing policy on `realtime.messages`; check it is not already there first. |
+| CRM | `20261217090000_crm_pipelines.sql` | `20261217063551` (`crm_pipelines`) | Opportunity and stakeholder tables, contact lifecycle fields and contract links exist; an authenticated Member can read the tables. |
+| Make | `20261217140000_flown_make.sql` | `20261217063656` (`flown_make`) | Make tables, `make_access()` and calendar view exist; an authenticated Member has read access. |
+| Chat | `20261216010000_chat_activity.sql` | `20261217063708` (`chat_activity`) | Unread, thread-count, mark-read and typing RPCs exist; an authenticated Member can execute the unread-count RPC. |
 
-Production migration history uses different version numbers from the repo files, so verify objects (`to_regclass`, `to_regprocedure`) rather than `migration list`. There is no staging project; test writes have only been run against local fixtures.
+These are schema-only updates; no grant, CRM, Make or message records were seeded or changed. The Make update creates its private `make-files` storage bucket. There is no staging project, so saving workflows still need verification on seeded staging data when one is available.
 
 ## Deploying
 
@@ -97,7 +97,7 @@ Production migration history uses different version numbers from the repo files,
    - **Agent:** open `/agent`, start a chat, refresh and check that its history remains. Verify chat responses with the configured Azure deployment. Image generation and live voice require their respective Azure deployments above; confirm unavailable capabilities are identified instead of appearing to succeed.
    - **Navigation:** The Flown logo opens Home. The app selector lists Chat, Meetings, and Calendar separately, but not Home. Help and bug reporting are in the top-bar profile menu.
    - **Finance:** Finance in the app selector opens `/finance` for users with Finance access. The new accounts, cards, ledger, invoices, bills, reports, and tax prep are UI demos; balances are samples and drafts never submit anything or persist after leaving Finance. The Grants, Budget records, and Donations links open their existing workspace modules when visible. No Stripe, bank, or filing service is connected.
-   - **CRM:** CRM in the app selector opens `/crm` for users with Customers access. It needs migration `20261217090000_crm_pipelines.sql`; until it is applied the CRM shows a database-update notice. It keeps using the existing companies, contacts and activity, and adds opportunities in four pipelines (customers and pilot sites, sponsors and in-kind, grant funders, partners), each with its own stages, a stage stepper, pipeline-specific details and stakeholders. Stage changes are logged to activity automatically. Converting a lead makes it an active contact and the primary contact on a new opportunity. Grant opportunities can link to a grant record; contracts can link to the opportunity they close. Support opens inside the CRM; Contracts moved to Legal. Edit needs Customers edit; deleting companies needs manage. The old `/customers/organizations` and `/wildfire/opportunities` pages still work by URL.
+   - **CRM:** CRM in the app selector opens `/crm` for users with Customers access. Its production migration is applied. It keeps using the existing companies, contacts and activity, and adds opportunities in four pipelines (customers and pilot sites, sponsors and in-kind, grant funders, partners), each with its own stages, a stage stepper, pipeline-specific details and stakeholders. Stage changes are logged to activity automatically. Converting a lead makes it an active contact and the primary contact on a new opportunity. Grant opportunities can link to a grant record; contracts can link to the opportunity they close. Support opens inside the CRM; Contracts moved to Legal. Edit needs Customers edit; deleting companies needs manage. The old `/customers/organizations` and `/wildfire/opportunities` pages still work by URL.
    - **Home:** The Operations banner opens station deployments. Needs attention puts overdue items first and shows the owner and next step. The grant count opens Grants; the overdue follow-up count opens its filtered list.
    - **Grants** opens on All, with every grant counted. Open one grant and check that it shows its next action.
    - **Tasks** loads, and the discipline filter narrows the list. Open one task.
