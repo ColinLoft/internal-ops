@@ -5,7 +5,7 @@ import { useCrm } from './crmContext';
 import { CrmDialog } from './CrmForms';
 import {
   ACTIVITY_KINDS, LIFECYCLES, OPEN_CONTRACT, PIPELINES, PIPELINE_IDS, formatDate, formatMoney, formatUsd, humanize, initials,
-  isOverdue, pipelineValue, progressStages, safeUrl, stageLabel, stageOutcome, todayIso, upcomingDates,
+  isOverdue, pipelineValue, progressStages, safeUrl, stageLabel, stageOutcome,
   type CrmActivity, type CrmOpportunity, type Pipeline,
 } from './crmModel';
 
@@ -15,13 +15,13 @@ export function CrmLink({ href, children, className }: { href: string; children:
 export function Panel({ title, action, children, className = '' }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return <section className={`crm-panel ${className}`}><header><h2>{title}</h2>{action}</header>{children}</section>;
 }
-function Pill({ children, tone }: { children: ReactNode; tone?: 'won' | 'lost' | 'open' | 'warn' | 'lead' }) {
+export function Pill({ children, tone }: { children: ReactNode; tone?: 'won' | 'lost' | 'open' | 'warn' | 'lead' }) {
   return <span className="crm-pill" data-tone={tone}>{children}</span>;
 }
-function StagePill({ opportunity }: { opportunity: CrmOpportunity }) {
+export function StagePill({ opportunity }: { opportunity: CrmOpportunity }) {
   return <Pill tone={stageOutcome(opportunity.pipeline, opportunity.stage)}>{stageLabel(opportunity.pipeline, opportunity.stage)}</Pill>;
 }
-function Avatar({ name }: { name: string }) { return <span className="crm-avatar" aria-hidden="true">{initials(name)}</span>; }
+export function Avatar({ name }: { name: string }) { return <span className="crm-avatar" aria-hidden="true">{initials(name)}</span>; }
 function Empty({ children }: { children: ReactNode }) { return <p className="crm-empty">{children}</p>; }
 function SearchBox({ value, onChange, label }: { value: string; onChange: (value: string) => void; label: string }) {
   return <label className="crm-search"><Search /><input aria-label={label} placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} /></label>;
@@ -36,77 +36,6 @@ const matches = (query: string, ...values: (string | null | undefined)[]) => {
   const needle = query.trim().toLowerCase();
   return !needle || values.some((value) => value?.toLowerCase().includes(needle));
 };
-
-export function Overview() {
-  const { data, open, canEdit, showContact } = useCrm();
-  const openRows = data.opportunities.filter((row) => stageOutcome(row.pipeline, row.stage) === 'open');
-  const value = pipelineValue(openRows);
-  const year = String(new Date().getFullYear());
-  const won = data.opportunities.filter((row) => stageOutcome(row.pipeline, row.stage) === 'won' && row.stage_changed_at.startsWith(year));
-  const leads = data.contacts.filter((person) => person.lifecycle === 'lead');
-  const upcoming = upcomingDates(data.opportunities, data.contracts).filter((item) => item.date >= todayIso() || isOverdue(item.date)).slice(0, 6);
-  const openSupport = data.support?.filter((item) => !['closed', 'resolved'].includes(item.status)) ?? null;
-  return <>
-    <header className="crm-title">
-      <div><h1>CRM</h1><p>Customers, sponsors, grant funders and partners in one place.</p></div>
-      {canEdit && <button type="button" className="crm-button crm-primary" onClick={() => open({ kind: 'opportunity' })}><Plus /> New opportunity</button>}
-    </header>
-    <div className="crm-overview">
-      <div className="crm-main">
-        <dl className="crm-kpis">
-          <div><dt>Open opportunities</dt><dd>{openRows.length}</dd><small>Across all four pipelines</small></div>
-          <div><dt>Open value</dt><dd>{value.known ? formatUsd(value.total) : '—'}</dd><small>{value.unknown ? `${value.unknown} without a USD amount` : 'Known USD amounts'}</small></div>
-          <div><dt>Won in {year}</dt><dd>{won.length}</dd><small>Installed, received, awarded or active</small></div>
-          <div><dt>Leads to qualify</dt><dd>{leads.length}</dd><small>Contacts marked as leads</small></div>
-        </dl>
-        <Panel title="Pipelines" className="crm-pipelines">
-          <ul>{PIPELINE_IDS.map((pipeline) => {
-            const rows = openRows.filter((row) => row.pipeline === pipeline);
-            const total = pipelineValue(rows);
-            const stages = progressStages(pipeline).filter(({ id }) => stageOutcome(pipeline, id) === 'open');
-            return <li key={pipeline}>
-              <div className="crm-pipeline-head">
-                <CrmLink href={`/crm/opportunities?pipeline=${pipeline}`}><strong>{PIPELINES[pipeline].label}</strong></CrmLink>
-                <span>{rows.length} open · {total.known ? formatUsd(total.total) : 'no amounts yet'}</span>
-              </div>
-              <div className="crm-stage-track" role="list" aria-label={`${PIPELINES[pipeline].plural} by stage`}>
-                {stages.map(({ id, label }, index) => {
-                  const count = rows.filter((row) => row.stage === id).length;
-                  return <CrmLink key={id} href={`/crm/opportunities?pipeline=${pipeline}&stage=${id}`} className="crm-stage-cell">
-                    <span role="listitem" data-step={index} data-empty={!count || undefined}><strong>{count}</strong>{label}</span>
-                  </CrmLink>;
-                })}
-              </div>
-            </li>;
-          })}</ul>
-        </Panel>
-        <Panel title="Recent activity" action={<CrmLink href="/crm/activity" className="crm-inline">View all <ArrowRight /></CrmLink>}>
-          <Timeline items={data.activity.slice(0, 5)} compact />
-        </Panel>
-      </div>
-      <aside className="crm-rail">
-        <Panel title="Coming up">
-          {upcoming.length ? <ul className="crm-list">{upcoming.map((item) => <li key={item.id}>
-            <CrmLink href={item.href}><span><strong>{item.title}</strong><small>{item.label}</small></span>
-              <time data-overdue={isOverdue(item.date) || undefined}>{isOverdue(item.date) ? 'Overdue · ' : ''}{formatDate(item.date)}</time></CrmLink>
-          </li>)}</ul> : <Empty>No dated next steps, deadlines or renewals.</Empty>}
-        </Panel>
-        <Panel title="New leads" action={<CrmLink href="/crm/contacts?status=lead" className="crm-inline">All leads <ArrowRight /></CrmLink>}>
-          {leads.length ? <ul className="crm-list">{leads.slice(0, 5).map((person) => <li key={person.id}>
-            <button type="button" onClick={() => showContact(person.id)}><Avatar name={person.name} />
-              <span><strong>{person.name}</strong><small>{person.pipeline ? PIPELINES[person.pipeline].plural : 'Interest not set'}</small></span>
-              <small>{formatDate(person.created_at)}</small></button>
-          </li>)}</ul> : <Empty>No open leads.</Empty>}
-        </Panel>
-        {openSupport && <Panel title="Open support" action={<CrmLink href="/crm/support" className="crm-inline">Support <ArrowRight /></CrmLink>}>
-          {openSupport.length ? <ul className="crm-list">{openSupport.slice(0, 4).map((item) => <li key={item.id}>
-            <CrmLink href={`/crm/support?conversation=${item.id}`}><span><strong>{item.subject}</strong><small>{humanize(item.status)}</small></span><small>{formatDate(item.at)}</small></CrmLink>
-          </li>)}</ul> : <Empty>No open conversations.</Empty>}
-        </Panel>}
-      </aside>
-    </div>
-  </>;
-}
 
 export function Contacts() {
   const { data, open, canEdit, showContact, userName } = useCrm();
@@ -171,7 +100,7 @@ export function Opportunities() {
   const params = new URLSearchParams(location.search);
   const [pipeline, setPipeline] = useState<'all' | Pipeline>(() => (PIPELINE_IDS as string[]).includes(params.get('pipeline') ?? '') ? params.get('pipeline') as Pipeline : 'all');
   const [stage, setStage] = useState(() => params.get('stage') ?? '');
-  const [outcome, setOutcome] = useState(() => params.get('stage') ? 'all' : 'open');
+  const [outcome, setOutcome] = useState(() => ['open', 'won', 'lost', 'all'].includes(params.get('status') ?? '') ? params.get('status')! : params.get('stage') ? 'all' : 'open');
   const [query, setQuery] = useState('');
   const orgName = (id: string | null) => data.orgs.find((org) => org.id === id)?.name ?? '';
   const rows = data.opportunities.filter((row) => (pipeline === 'all' || row.pipeline === pipeline) && (!stage || row.stage === stage)
@@ -439,7 +368,7 @@ export function OpportunityPage({ id }: { id: string }) {
   </article>;
 }
 
-function CloseDialog({ title, onClose, onSubmit }: { title: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
+export function CloseDialog({ title, onClose, onSubmit }: { title: string; onClose: () => void; onSubmit: (reason: string) => Promise<void> }) {
   const [reason, setReason] = useState('');
   return <CrmDialog title={title} onClose={onClose}>
     <form onSubmit={(event) => { event.preventDefault(); void onSubmit(reason.trim()); }}>

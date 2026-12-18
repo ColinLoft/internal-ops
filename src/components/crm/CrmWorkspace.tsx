@@ -9,7 +9,8 @@ import { followWorkspaceLink, navigate } from '../../lib/navigate';
 import { userFacingError } from '../../lib/userFacingError';
 import { ActivityForm, CompanyForm, ContactForm, ContractLinkForm, OpportunityForm, StakeholderForm } from './CrmForms';
 import { CrmContext, type CrmApi, type CrmData, type DialogState, type SupportItem } from './crmContext';
-import { Activity, Companies, CompanyDrawer, ContactDrawer, Contacts, Opportunities, OpportunityPage, Overview } from './CrmViews';
+import { Activity, Companies, CompanyDrawer, ContactDrawer, Contacts, Opportunities, OpportunityPage } from './CrmViews';
+import { Overview } from './CrmOverview';
 import { PIPELINES, crmRoute, stageOutcome, type CrmContract, type CrmSection, type Pipeline } from './crmModel';
 import './crmWorkspace.css';
 

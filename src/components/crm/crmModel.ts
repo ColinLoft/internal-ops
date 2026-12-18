@@ -15,6 +15,7 @@ export type CrmOpportunity = {
   grant_id: string | null; amount: number | null; currency: string; in_kind: string | null; expected_close: string | null;
   next_step: string | null; next_step_due: string | null; source: string | null; details: Record<string, string> | null;
   lost_reason: string | null; notes: string | null; owner_id: string | null; stage_changed_at: string; created_at: string;
+  updated_at?: string | null;
 };
 export type CrmStakeholder = { opportunity_id: string; contact_id: string; role: string };
 export type CrmActivity = {
@@ -165,4 +166,59 @@ export function crmRoute(path: string): { section: CrmSection | null; id?: strin
   const sections: CrmSection[] = ['contacts', 'companies', 'opportunities', 'activity', 'contracts', 'support'];
   if (!sections.includes(segment as CrmSection)) return { section: null };
   return { section: segment as CrmSection, id: segment === 'opportunities' && id ? id : undefined };
+}
+
+export type PipelineSort = 'recent' | 'value' | 'next' | 'name' | 'organization' | 'contact' | 'stage' | 'owner';
+export type PipelineFilter = { pipeline: Pipeline; query: string; stage: string; owner: string };
+type Names = { org: (id: string | null) => string; contact: (id: string | null) => string; owner: (id: string | null) => string };
+
+/** Opportunities in one pipeline that match the toolbar's search, stage and owner filters. */
+export function filterPipeline(rows: CrmOpportunity[], filter: PipelineFilter, names: Names) {
+  const needle = filter.query.trim().toLowerCase();
+  return rows.filter((row) => row.pipeline === filter.pipeline
+    && (!filter.stage || row.stage === filter.stage)
+    && (!filter.owner || (filter.owner === 'none' ? !row.owner_id : row.owner_id === filter.owner))
+    && (!needle || [row.name, names.org(row.organization_id), names.contact(row.contact_id), row.next_step].some((value) => value?.toLowerCase().includes(needle))));
+}
+
+const lastTouched = (row: CrmOpportunity) => row.updated_at ?? row.stage_changed_at ?? row.created_at;
+/** Sorts a copy. Rows without a value or a next-action date always sort last, in either direction. */
+export function sortPipeline(rows: CrmOpportunity[], sort: PipelineSort, direction: 'asc' | 'desc', names: Names) {
+  const flip = direction === 'asc' ? 1 : -1;
+  const text = (row: CrmOpportunity) => sort === 'name' ? row.name : sort === 'organization' ? names.org(row.organization_id)
+    : sort === 'contact' ? names.contact(row.contact_id) : sort === 'owner' ? (row.owner_id ? names.owner(row.owner_id) : '') : '';
+  const stageIndex = (row: CrmOpportunity) => PIPELINES[row.pipeline].stages.findIndex(({ id }) => id === row.stage);
+  return [...rows].sort((a, b) => {
+    if (sort === 'recent') return flip * lastTouched(a).localeCompare(lastTouched(b));
+    if (sort === 'stage') return flip * (stageIndex(a) - stageIndex(b));
+    if (sort === 'value' || sort === 'next') {
+      const left = sort === 'value' ? a.amount : a.next_step_due;
+      const right = sort === 'value' ? b.amount : b.next_step_due;
+      if (left == null || right == null) return left == null && right == null ? 0 : left == null ? 1 : -1;
+      return flip * (sort === 'value' ? Number(left) - Number(right) : String(left).localeCompare(String(right)));
+    }
+    const left = text(a); const right = text(b);
+    if (!left || !right) return !left && !right ? 0 : !left ? 1 : -1;
+    return flip * left.localeCompare(right);
+  });
+}
+export const lastUpdated = lastTouched;
+
+export type FeedItem = { id: string; kind: string; title: string; detail: string; at: string; href: string | null; contactId?: string; companyId?: string };
+/** Recent CRM activity: logged interactions plus newly created opportunities, companies and contacts, newest first. */
+export function activityFeed(data: { activity: CrmActivity[]; opportunities: CrmOpportunity[]; orgs: CrmOrganization[]; contacts: CrmPerson[] }, limit = 8): FeedItem[] {
+  const opportunity = (id: string | null) => data.opportunities.find((row) => row.id === id);
+  const items: FeedItem[] = [
+    ...data.activity.map((item): FeedItem => {
+      const linked = opportunity(item.opportunity_id);
+      const person = data.contacts.find((row) => row.id === item.contact_id);
+      const org = data.orgs.find((row) => row.id === item.organization_id);
+      return { id: `activity-${item.id}`, kind: item.kind, title: item.subject, detail: linked?.name ?? org?.name ?? person?.name ?? '', at: item.occurred_at,
+        href: linked ? `/crm/opportunities/${linked.id}` : null, contactId: !linked && person ? person.id : undefined, companyId: !linked && !person && org ? org.id : undefined };
+    }),
+    ...data.opportunities.map((row): FeedItem => ({ id: `opportunity-${row.id}`, kind: 'new_opportunity', title: `New opportunity: ${row.name}`, detail: PIPELINES[row.pipeline].plural, at: row.created_at, href: `/crm/opportunities/${row.id}` })),
+    ...data.orgs.map((org): FeedItem => ({ id: `company-${org.id}`, kind: 'new_company', title: `New company: ${org.name}`, detail: humanize(org.category), at: org.created_at, href: null, companyId: org.id })),
+    ...data.contacts.map((person): FeedItem => ({ id: `contact-${person.id}`, kind: 'new_contact', title: `New contact: ${person.name}`, detail: person.lifecycle === 'lead' ? 'Lead' : humanize(person.lifecycle ?? 'active'), at: person.created_at, href: null, contactId: person.id })),
+  ];
+  return items.filter((item) => item.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
