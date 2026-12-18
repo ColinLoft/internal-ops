@@ -1,51 +1,65 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react';
-import { Bell, ChevronDown, Plus, Search, Wrench } from 'lucide-react';
+import { Activity as ActivityIcon, ArrowUpRight, Bell, ChevronDown, ChevronRight, FileText, Menu, Search, Users, Wrench } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { userFacingError } from '../../lib/userFacingError';
 import { isMissingSchema } from '../../lib/appReadiness';
 import { useFieldOperationLinks } from '../navigation/AppLocalNav';
-import { ChoiceField, Collection, Link, auditSchema, download, rowQuery, type Access, type Person } from './MakeRecords';
-import { PrintExport } from './PrintExport';
-import { AREAS, GROUPS, PAGES, ROLES, VIEWS, csv, makeHref, pretty, rowTitle, text, type Row } from './makeModel';
+import { Collection, Link, auditSchema, rowQuery, type Access, type Person } from './MakeRecords';
+import { AREAS, NAV, ROLES, VIEWS, makeHref, pretty, rowTitle, text, type Row } from './makeModel';
+import { describeAudit } from './makeActivity';
+import { ActivityFeed, MakeDashboard, QuickActions } from './MakeDashboard';
+import { ProjectWorkspace, ProjectsPage } from './MakeProject';
+import { QualityIssues } from './MakeQuality';
+import { TaskBoard } from './MakeTasks';
+import { Empty, GROUP_ICONS, NAV_ICONS } from './makeUi';
 import './make.css';
 
 const Inventory = lazy(() => import('../inventory/InventoryPage').then(module => ({ default: module.InventoryPage })));
 const Reviews = lazy(() => import('../engineering/ReviewPage').then(module => ({ default: module.ReviewPage })));
 const ProjectHistory = lazy(() => import('../engineering/ProjectDetail').then(module => ({ default: module.ProjectDetail })));
 
-const quick = [['projects','New project'],['parts','Create part'],['cad','Register CAD file'],['work-orders','Create work order'],
-  ['inventory','Add inventory'],['my-work','Create engineering task'],['reviews','Start design review'],['test-results','Record test result']] as const;
-const stats = [['projects','Active projects','projects'],['tasks','Open engineering tasks','my-work'],['stock','Parts in stock','inventory'],
-  ['jobs','Active work orders','work-orders'],['reviews','Pending design reviews','reviews'],['quality','Open quality issues','quality']] as const;
 const tabs: Record<string, [string,string][]> = {
   cad:[['cad','CAD files'],['drawings','Drawings'],['assemblies','Assemblies'],['design-revisions','Design revisions']],
-  products:[['products','Products'],['assemblies','Assemblies'],['design-revisions','Revisions']],
-  software:[['software','Projects'],['releases','Releases']],
-  bom:[['bom','Bills of materials'],['bom-revisions','Revisions']],
-  machines:[['machines','Machines'],['maintenance','Maintenance']],
+  products:[['products','Products'],['prototypes','Prototypes'],['assemblies','Assemblies']],
+  bom:[['bom','Bills of materials'],['bom-revisions','BOM revisions'],['parts','Parts']],
+  machines:[['machines','Equipment'],['maintenance','Maintenance']],
   testing:[['testing','Test plans'],['test-results','Results']],
-  quality:[['quality','Quality queue'],['inspections','Inspections'],['ncrs','Nonconformance']],
   procurement:[['procurement','Purchase requests'],['suppliers','Suppliers']],
-  reviews:[['reviews','Project reviews'],['design-revisions','Design revisions'],['bom-revisions','BOM revisions']],
+  reviews:[['reviews','Design reviews'],['design-revisions','Design revisions'],['bom-revisions','BOM revisions']],
 };
 const extraTitles: Record<string,string> = {
-  assemblies:'Assemblies', drawings:'Engineering Drawings', 'design-revisions':'Design Revisions',
-  'bom-revisions':'BOM Revisions','bom-lines':'BOM Lines', maintenance:'Maintenance Records',
-  suppliers:'Suppliers', releases:'Software Releases', 'test-results':'Test Results', versions:'File Versions', access:'Manage Make Access',
+  products:'Products', assemblies:'Assemblies', drawings:'Engineering Drawings', 'design-revisions':'Design Revisions', parts:'Parts',
+  'bom-revisions':'BOM Revisions','bom-lines':'BOM Lines', 'test-results':'Test Results', versions:'File Versions', access:'Manage Access',
 };
 const descriptions: Record<string,string> = {
-  projects:'Track engineering work from concept through delivery.', products:'Connect product requirements, components, design revisions, and builds.',
-  cad:'Mechanical designs, assemblies, drawings, and controlled design revisions.',
-  electrical:'Register schematics, board designs, and manufacturing packages.',
-  software:'Track GitHub repositories, release commits, and hardware compatibility.',
-  production:'Track builds against a fixed, approved bill of materials.',
-  bom:'Define assembly contents and release immutable revisions for production.',
-  inspection:'Record human inspection results; results do not release a design.',
-  files:'Link existing files and track technical revisions without duplicating storage.',
-  reviews:'Request a review from a project’s files and review submitted revisions here.',
-  reports:'Filter and export engineering, production, testing, and quality records.',
+  'my-work':'Engineering tasks assigned to you, created by you and that you follow.',
+  projects:'Every engineering initiative, from concept through deployment.',
+  activity:'Every change to Make records, newest first.',
+  cad:'Mechanical designs, assemblies, drawings and controlled design revisions.',
+  tasks:'All engineering tasks across projects, as a list or a board.',
+  prototypes:'Products in the prototype and validation stages.',
+  reviews:'Review requests from project files, and revisions waiting for approval.',
+  documentation:'Specifications, procedures and manuals with their revisions.',
+  bom:'Bills of materials, their released revisions and the parts they use.',
+  products:'Products connect requirements, components, design revisions and builds.',
+  production:'Production jobs built against an approved bill of materials.',
+  'work-orders':'Machining, printing, assembly and inspection work assigned to people.',
+  inventory:'Stock on hand, reorder thresholds and where each part is kept.',
+  procurement:'Purchase requests, approvals and supplier quotes.',
+  machines:'Machines, printers and tools, with their service schedule.',
+  inspections:'Incoming, in-process and final inspection records.',
+  testing:'Test plans and their recorded results.',
+  quality:'Failed inspections, open nonconformance and corrective actions.',
+  ncrs:'Nonconformance reports with their corrective and preventive actions.',
+  files:'Every controlled document, linked to the records it describes.',
+  suppliers:'Suppliers, their contacts and linked CRM companies.',
+  'field-work-orders':'Maintenance and repair work orders.',
+  maintenance:'Planned and completed maintenance for each machine.',
+  access:'Assign Make roles. Active staff can read Make by default.',
 };
+/** Pages that were part of Make before the redesign and now live elsewhere or were removed. */
+const RETIRED = new Set(['electrical','standards','software','releases','changes','reports','assistant']);
 
 function useAccess(profileId: string) {
   const [state,setState] = useState<{ access: Access; loading: boolean; error: string; preview: boolean }>({ access:{}, loading:true, error:'', preview:false });
@@ -68,78 +82,107 @@ export default function MakeWorkspace({ routePath }: { routePath: string }) {
   const { access, loading, error, preview } = useAccess(currentUser.id);
   const fieldLinks = useFieldOperationLinks();
   const showNav = access.read || preview;
-  const fieldGroup = (mobile: boolean) => !!fieldLinks.length && <details open={mobile ? undefined : true}>
-    <summary>Field operations{!mobile && <ChevronDown size={14} aria-hidden />}</summary>
-    {fieldLinks.map(({ href,label }) => mobile ? <Link key={href} href={href}>{label}</Link> : <div key={href}><Link href={href}>{label}</Link></div>)}
-  </details>;
   const [, , section = '', id, sub] = routePath.replace(/\/+$/,'').split('/');
-  const title = PAGES.find(([key]) => key === section)?.[1] ?? extraTitles[section] ?? 'Page not found';
+  const navItem = NAV.flatMap(group => group.items).find(item => item.key === section && !item.external);
+  const title = navItem?.label ?? extraTitles[section] ?? (section === 'access' ? 'Manage Access' : 'Page not found');
   const [notice,setNotice] = useState('');
   const [newForm,setNewForm] = useState(false);
+  const [menuOpen,setMenuOpen] = useState(false);
   useEffect(() => {
     const sync = () => setNewForm(new URLSearchParams(location.search).get('new') === '1');
     sync();
     window.addEventListener('popstate',sync);
-    setNotice('');
+    setNotice(''); setMenuOpen(false);
     return () => window.removeEventListener('popstate',sync);
   }, [routePath]);
   const people = users.filter(user => user.accountStatus === 'active' && user.systemRole !== 'guest');
   const internalName = tabs[section] ? section : Object.keys(tabs).find(key => tabs[key].some(([view]) => view === section));
-  const works = section && (title !== 'Page not found');
+  const activeNav = navItem ? section : NAV.flatMap(group => group.items).some(item => item.key === internalName) ? internalName : section === 'products' ? 'prototypes' : section === 'my-work' ? 'my-work' : section;
+  const group = NAV.find(entry => entry.items.some(item => item.key === activeNav));
   const collection = (name = section) => <Collection key={`${name}:${id}:${newForm}`} section={name} recordId={id} access={access} people={people} me={currentUser.id} startNew={newForm} />;
+  const ownHeader = !section || !!id || section === 'inventory' || section === 'procurement';
   function content() {
-    if (!section) return <Dashboard me={currentUser.id} />;
+    if (!section) return <MakeDashboard me={currentUser.id} people={people} canCreateProject={!!access.project} />;
     if (section === 'activity') return <Activity />;
-    if (section === 'inventory' || section === 'procurement') return <Inventory key={section} initialTab={section === 'procurement' ? 'purchases' : 'parts'}
-      makeAccess={{ design: !!access.design, stock: !!access.stock, buy: !!access.buy, profileId:currentUser.id }} />;
-    if (section === 'reviews') return <Reviews reviewId={id || null} makeRelease={!!access.release} />;
-    if (section === 'projects' && id && sub === 'history') return <ProjectHistory key={id} projectId={id}
-      makeAccess={{ project:!!access.project, files:!!access.files, design:!!access.design }} />;
-    if (section === 'quality') return <div className="mk-dashboard"><section className="mk-panel"><h2>Inspection records</h2><Peek section="inspections" filters={{ status:'failed' }} /><Link href="/make/inspections">All inspections</Link></section>
-      <section className="mk-panel"><h2>Nonconformance reports</h2><Peek section="ncrs" exclude={['status','closed']} /><Link href="/make/ncrs">All nonconformance reports</Link></section></div>;
-    if (section === 'reports') return <Reports people={people} />;
-    if (section === 'assistant') return <EngineeringSearch />;
+    if (section === 'my-work' && !id) return <TaskBoard key="mine" me={currentUser.id} people={people} access={access} mode="mine" />;
+    if (section === 'tasks') return <TaskBoard key="all" me={currentUser.id} people={people} access={access} mode="all" />;
+    if (section === 'inventory' || section === 'procurement') return <div className="mk-embedded"><Inventory key={section} initialTab={section === 'procurement' ? 'purchases' : 'parts'}
+      makeAccess={{ design: !!access.design, stock: !!access.stock, buy: !!access.buy, profileId:currentUser.id }} /></div>;
+    if (section === 'reviews') return <div className="mk-embedded mk-embedded-light"><Reviews reviewId={id || null} makeRelease={!!access.release} /></div>;
+    if (section === 'projects' && id && sub === 'history') return <div className="mk-embedded mk-embedded-light"><ProjectHistory key={id} projectId={id}
+      makeAccess={{ project:!!access.project, files:!!access.files, design:!!access.design }} /></div>;
+    if (section === 'projects' && id) return <ProjectWorkspace key={id} id={id} access={access} people={people} me={currentUser.id} />;
+    if (section === 'projects') return <ProjectsPage key={String(newForm)} access={access} people={people} startNew={newForm} />;
+    if (section === 'quality') return <QualityIssues people={people} />;
     if (section === 'access' && access.admin) return <Roles people={people} onNotice={setNotice} />;
     if (VIEWS[section]) return collection();
-    return <p>{works ? 'This page is not available with your current permissions.' : 'No Make page exists at this address.'}</p>;
+    if (RETIRED.has(section)) return <Empty icon={Wrench} title="This page is no longer part of Make." body="Its records are kept. Use Documents, Projects or Design & CAD to find them." action={<Link href="/make">Go to the dashboard</Link>} />;
+    return <Empty icon={Wrench} title={title === 'Page not found' ? 'No Make page exists at this address.' : 'This page isn’t available with your permissions.'}
+      body="Choose a page from the Make navigation." action={<Link href="/make">Go to the dashboard</Link>} />;
   }
+  const nav = <MakeNav active={activeNav} fieldLinks={fieldLinks} admin={!!access.admin} preview={preview} />;
   return <div className="make-workspace">
-    {showNav && <aside className="mk-sidebar"><nav aria-label="Make navigation">
-      <div className="mk-brand"><Wrench size={17} aria-hidden /> <Link href="/make">Make</Link></div>
-      {!preview && GROUPS.map(([group,items]) => <details key={group} open={group === 'Overview' || [...items].some(([key]) => key === section || key === internalName)}>
-        <summary>{group}<ChevronDown size={14} aria-hidden /></summary>
-        {items.map(([key,label]) => <div key={key} className={key === section || (!!key && key === internalName) ? 'mk-selected' : undefined}><Link href={makeHref(key)}>{label}</Link></div>)}
-      </details>)}
-      {fieldGroup(false)}
-      {access.admin && <div className="mk-access-link"><Link href="/make/access">Manage access</Link></div>}
-    </nav></aside>}
+    {showNav && <aside className="mk-sidebar">{nav}</aside>}
     <main className="mk-main">
-      {showNav && <details key={section} className="mk-mobile-nav"><summary>Make navigation <ChevronDown size={15} aria-hidden /></summary>
-        {!preview && GROUPS.map(([group,items]) => <details key={group} open={[...items].some(([key]) => key === section)}><summary>{group}</summary>{items.map(([key,label]) => <Link key={key} href={makeHref(key)}>{label}</Link>)}</details>)}
-        {fieldGroup(true)}
-        {access.admin && <Link href="/make/access">Manage access</Link>}</details>}
-      {access.read && <><header className="mk-top"><GlobalSearch /><Notifications me={currentUser.id} />
-          <details className="mk-pop"><summary className="mk-primary"><Plus size={16} aria-hidden /> Quick actions</summary>
-            <div className="mk-pop-panel">{quick.map(([target,label]) => <Link key={target} href={`${makeHref(target)}?new=1`}>{label}</Link>)}</div>
-          </details></header></>}
+      <header className="mk-top">
+        {showNav && <button type="button" className="mk-menu-button" aria-expanded={menuOpen} aria-controls="mk-drawer" onClick={() => setMenuOpen(open => !open)}>
+          <Menu size={17} aria-hidden /><span>Menu</span></button>}
+        <nav className="mk-crumbs" aria-label="Breadcrumb"><Link href="/make">Make</Link>
+          {section && group && group.label !== 'Overview' && <><ChevronRight size={13} aria-hidden /><span>{group.label}</span></>}
+          {section && <><ChevronRight size={13} aria-hidden />{id ? <Link href={makeHref(section)}>{title}</Link> : <span aria-current="page">{title}</span>}</>}</nav>
+        {access.read && <div className="mk-top-tools"><GlobalSearch /><Notifications me={currentUser.id} /></div>}
+      </header>
+      {showNav && menuOpen && <div id="mk-drawer" className="mk-drawer">{nav}</div>}
       <div className="mk-content">
-        <div className="mk-heading"><div><h1>{section ? title : 'Make'}</h1>
-          <p>{section ? descriptions[section] : 'Design, develop, build, and manage everything Flown creates.'}</p></div></div>
-        {notice && <p role="status">{notice}</p>}
-        {loading ? <p role="status">Loading Make permissions…</p> : preview ? <MakePreview links={fieldLinks} admin={currentUser.systemRole === 'admin'} />
+        {!ownHeader && <header className="mk-page-head"><div><h1>{title}</h1>{descriptions[section] && <p>{descriptions[section]}</p>}</div>
+          {access.read && !id && <div className="mk-head-actions"><QuickActions /></div>}</header>}
+        {notice && <p role="status" className="mk-notice-bar">{notice}</p>}
+        {loading ? <p role="status" className="mk-loading">Loading Make…</p> : preview ? <MakePreview links={fieldLinks} admin={currentUser.systemRole === 'admin'} />
           : error ? <p role="alert" className="mk-error">{error}</p>
-          : !access.read ? <p>Make is available to active Flown staff.</p> : <>
-            {internalName && !id && <nav className="mk-tabs" aria-label={`${title} views`}>{tabs[internalName].map(([key,label]) =>
-              <span className={key === section ? 'mk-selected' : ''} key={key}><Link href={makeHref(key)}>{label}</Link></span>)}</nav>}
-            <Suspense fallback={<p role="status">Loading page…</p>}>{content()}</Suspense>
+          : !access.read ? <Empty icon={Wrench} title="Make is available to active Flown staff." body="Ask an administrator if you need access." /> : <>
+            {internalName && !id && <nav className="mk-tabbar" aria-label={`${title} views`}><div>{tabs[internalName].map(([key,label]) =>
+              <Link key={key} href={makeHref(key)}><span className="mk-tab" aria-current={key === section ? 'page' : undefined}>{label}</span></Link>)}</div></nav>}
+            <Suspense fallback={<p role="status" className="mk-loading">Loading page…</p>}>{content()}</Suspense>
           </>}
       </div>
     </main>
   </div>;
 }
 
+const COLLAPSED_KEY = 'mk-nav-collapsed';
+function MakeNav({ active, fieldLinks, admin, preview }: { active: string; fieldLinks: { href: string; label: string }[]; admin: boolean; preview: boolean }) {
+  const [collapsed,setCollapsed] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]') as string[]; } catch { return []; } });
+  const toggle = (label: string) => setCollapsed(current => {
+    const next = current.includes(label) ? current.filter(item => item !== label) : [...current, label];
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next));
+    return next;
+  });
+  const allowed = new Set(fieldLinks.map(link => link.href));
+  return <nav className="mk-nav" aria-label="Make navigation">
+    <Link href="/make"><span className="mk-brand"><span className="mk-brand-mark" aria-hidden><Wrench size={14} /></span>Make</span></Link>
+    {!preview && NAV.map(group => {
+      const items = group.items.filter(item => !item.external || allowed.has(item.external));
+      if (!items.length) return null;
+      const open = !collapsed.includes(group.label) || items.some(item => item.key === active);
+      const GroupIcon = GROUP_ICONS[group.label];
+      return <div className="mk-nav-group" key={group.label}>
+        <button type="button" className="mk-nav-heading" aria-expanded={open} onClick={() => toggle(group.label)}>
+          {GroupIcon && <GroupIcon size={13} aria-hidden />}<span>{group.label}</span><ChevronDown size={13} aria-hidden className="mk-chevron" /></button>
+        {open && <ul>{items.map(item => {
+          const Icon = NAV_ICONS[item.key] ?? FileText;
+          const href = item.external ?? makeHref(item.key);
+          return <li key={item.key}><Link href={href}><span className="mk-nav-item" aria-current={item.key === active ? 'page' : undefined}>
+            <Icon size={15} aria-hidden /><span>{item.label}</span>{item.external && <ArrowUpRight size={12} aria-hidden className="mk-external" />}</span></Link></li>;
+        })}</ul>}
+      </div>;
+    })}
+    {admin && <div className="mk-nav-group mk-nav-foot"><p className="mk-nav-heading mk-nav-static"><Users size={13} aria-hidden /><span>Access</span></p>
+      <ul><li><Link href="/make/access"><span className="mk-nav-item" aria-current={active === 'access' ? 'page' : undefined}><Users size={15} aria-hidden /><span>Manage Access</span></span></Link></li></ul></div>}
+  </nav>;
+}
+
 function MakePreview({ links, admin }: { links: { href: string; label: string }[]; admin: boolean }) {
-  return <section className="mk-panel mk-preview" aria-labelledby="mk-preview-title">
+  return <section className="mk-card mk-preview-card" aria-labelledby="mk-preview-title">
     <h2 id="mk-preview-title">Make is in preview</h2>
     <p>Projects, parts, work orders and the other Make records aren’t switched on for this workspace yet.
       {links.length ? ' Field operations already work, so you can carry on there:' : ' An administrator will let you know when it’s ready.'}</p>
@@ -148,94 +191,33 @@ function MakePreview({ links, admin }: { links: { href: string; label: string }[
   </section>;
 }
 
-function Dashboard({ me }: { me: string }) {
-  const [data,setData] = useState<Record<string,number> | null>(null);
-  const [error,setError] = useState('');
-  useEffect(() => {
-    let active = true;
-    void supabase.rpc('make_dashboard').then(({ data,error }) => {
-      if (!active) return;
-      if (error) setError(userFacingError(error,'Dashboard counts are unavailable.'));
-      else setData(data);
-    });
-    return () => { active = false; };
-  }, []);
-  const today = new Date().toLocaleDateString('en-CA');
-  return <div className="mk-stack">
-    {error && <p role="alert" className="mk-error">{error}</p>}
-    {!data && !error && <p role="status">Loading dashboard counts…</p>}
-    <dl className="mk-stats">{stats.map(([key,label,path]) => <div key={key}><dt><Link href={makeHref(path)}>{label}</Link></dt>
-      <dd>{typeof data?.[key] === 'number' ? data[key].toLocaleString() : '—'}</dd></div>)}</dl>
-    <div className="mk-dashboard">
-      <div className="mk-stack">
-        <section className="mk-panel"><div className="mk-heading"><h2>Needs attention</h2><Link href="/make/quality">Quality queue</Link></div>
-          <h3>Overdue engineering tasks</h3><Peek section="my-work" before={['due_date',today]} exclude={['status','completed']} />
-          <h3>Submitted design revisions</h3><Peek section="design-revisions" filters={{ state:'submitted' }} />
-          <h3>Failed inspections</h3><Peek section="inspections" filters={{ status:'failed' }} />
-          <h3>Inventory and purchasing</h3><p><Link href="/make/inventory">Review stock levels</Link> · <Link href="/make/procurement">Review purchasing</Link></p>
-        </section>
-        <section className="mk-panel"><div className="mk-heading"><h2>My work</h2><Link href="/make/my-work">All assignments</Link></div>
-          <Peek section="my-work" assignee={me} exclude={['status','completed']} secondary="priority" /></section>
-      </div>
-      <div className="mk-stack">
-        <section className="mk-panel"><div className="mk-heading"><h2>Active projects</h2><Link href="/make/projects">All projects</Link></div>
-          <Peek section="projects" exclude={['status','completed,archived,on_hold']} secondary="make_stage" /></section>
-        <section className="mk-panel"><div className="mk-heading"><h2>Production overview</h2><Link href="/make/production">All jobs</Link></div>
-          <Peek section="production" exclude={['status','completed,cancelled']} secondary="status" /></section>
-        <section className="mk-panel"><h2>Recent activity</h2><Activity compact /></section>
-      </div>
-    </div>
-  </div>;
-}
-
-function Peek({ section, filters, exclude, before, assignee, secondary = 'due_date' }: { section: string; filters?: Record<string,string>; exclude?: [string,string]; before?: [string,string]; assignee?: string; secondary?: string }) {
-  const schema = VIEWS[section];
-  const [result,setResult] = useState<{ rows: Row[]; error: string }>();
-  const filterKey = JSON.stringify(filters ?? {});
-  const [excludeField,excludeValues] = exclude ?? [];
-  const [dateField,dateValue] = before ?? [];
-  useEffect(() => {
-    let active = true;
-    let query = rowQuery(schema);
-    for (const [field,value] of Object.entries(JSON.parse(filterKey) as Record<string,string>)) query = query.eq(field,value);
-    if (section === 'my-work') query = query.not('eng_project_id','is',null);
-    if (assignee) query = query.contains('assigned_ids',[assignee]);
-    if (excludeField && excludeValues) query = query.not(excludeField,'in',`(${excludeValues})`);
-    if (dateField && dateValue) query = query.lt(dateField,dateValue);
-    void query.order('created_at',{ ascending:false }).limit(4).then(({ data,error }) => {
-      if (active) setResult({ rows:(data ?? []) as Row[], error:error ? userFacingError(error) : '' });
-    });
-    return () => { active = false; };
-  }, [schema,section,filterKey,excludeField,excludeValues,dateField,dateValue,assignee]);
-  if (!result) return <p role="status">Loading records…</p>;
-  if (result.error) return <p role="alert" className="mk-error">{result.error}</p>;
-  return result.rows.length ? <ul className="mk-list">{result.rows.map(row => <li key={row.id}><Link href={makeHref(section,String(row.id))}>{rowTitle(row,schema)}</Link>
-    {row[secondary] && <small>{pretty(text(row[secondary]))}</small>}</li>)}</ul> : <p className="mk-empty">No matching records.</p>;
-}
-
-function Activity({ compact = false }: { compact?: boolean }) {
+function Activity() {
   const [page,setPage] = useState(0);
   const [query,setQuery] = useState('');
   const [result,setResult] = useState<{ rows: Row[]; count: number; error: string }>();
-  const size = compact ? 4 : 30;
+  const size = 30;
   const { users } = useWorkspace();
   useEffect(() => {
     let active = true;
-    let request = rowQuery(auditSchema);
-    if (query.trim()) request = request.ilike('label',`%${query.trim()}%`);
-    void request.order('id',{ ascending:false }).range(page*size,(page+1)*size-1).then(({ data,count,error }) => {
-      if (active) setResult({ rows:(data ?? []) as Row[], count:count ?? 0, error:error ? userFacingError(error) : '' });
-    });
-    return () => { active = false; };
-  }, [page,size,query]);
-  return <div className="mk-stack">{!compact && <input type="search" aria-label="Search audit events" value={query} onChange={event => { setPage(0); setQuery(event.target.value); }} placeholder="Find a record in activity" />}
-    {!result ? <p role="status">Loading activity…</p> : result.error ? <p role="alert" className="mk-error">{result.error}</p>
-      : result.rows.length ? <ul className="mk-list">{result.rows.map(row => <li key={row.id}><span>{text(row.label)}
-        <small> · {pretty(text(row.action))} · {users.find(user => user.id === row.actor_id)?.name ?? 'Unknown actor'}</small></span>
-        <time dateTime={text(row.occurred_at)}>{new Date(text(row.occurred_at)).toLocaleString()}</time></li>)}</ul>
-        : <p className="mk-empty">No recorded activity.</p>}
-    {!compact && result && !result.error && <div className="mk-actions"><button disabled={page === 0} onClick={() => setPage(current => current - 1)}>Previous</button>
-      <button disabled={(page+1)*size >= result.count} onClick={() => setPage(current => current + 1)}>Next</button></div>}
+    const timer = window.setTimeout(() => {
+      let request = rowQuery(auditSchema);
+      if (query.trim()) request = request.ilike('label',`%${query.trim()}%`);
+      void request.order('occurred_at',{ ascending:false }).order('id',{ ascending:false }).range(page*size,(page+1)*size-1).then(({ data,count,error }) => {
+        if (active) setResult({ rows:(data ?? []) as Row[], count:count ?? 0, error:error ? userFacingError(error) : '' });
+      });
+    }, 160);
+    return () => { active = false; clearTimeout(timer); };
+  }, [page,query]);
+  const person = (id: string | null | undefined) => users.find(user => user.id === id);
+  return <div className="mk-stack">
+    <div className="mk-toolbar"><span className="mk-field-search"><Search size={14} aria-hidden /><input type="search" aria-label="Search activity" value={query}
+      onChange={event => { setPage(0); setQuery(event.target.value); }} placeholder="Find a record in activity" /></span></div>
+    {!result ? <p role="status" className="mk-loading">Loading activity…</p> : result.error ? <p role="alert" className="mk-error">{result.error}</p>
+      : result.rows.length ? <section className="mk-block"><ActivityFeed events={result.rows.map(describeAudit)} person={person} /></section>
+        : <Empty icon={ActivityIcon} title={query ? 'No activity matches.' : 'No activity yet.'} body={query ? 'Try another record name.' : 'Project, design, production and quality changes will be listed here as they happen.'} />}
+    {result && !result.error && result.count > size && <div className="mk-pager"><span>{page*size+1}–{Math.min((page+1)*size,result.count)} of {result.count}</span>
+      <button type="button" disabled={page === 0} onClick={() => setPage(current => current - 1)}>Newer</button>
+      <button type="button" disabled={(page+1)*size >= result.count} onClick={() => setPage(current => current + 1)}>Older</button></div>}
   </div>;
 }
 
@@ -248,7 +230,7 @@ function GlobalSearch() {
     let active = true;
     const timer = window.setTimeout(async () => {
       if (query.trim().length < 2) { setResults([]); setError(''); return; }
-      const matches = await Promise.all(['projects','products','parts','production','work-orders','files','testing'].map(async section => {
+      const matches = await Promise.all(['projects','products','parts','production','work-orders','files','testing','inspections','ncrs','machines','suppliers'].map(async section => {
         const schema = VIEWS[section];
         const { data,error } = await rowQuery(schema).ilike(schema.identity ?? 'name',`%${query.trim()}%`).limit(4);
         return { error, rows: ((data ?? []) as Row[]).map(row => ({ href:makeHref(section,String(row.id)), label:rowTitle(row,schema), kind:schema.label })) };
@@ -261,9 +243,9 @@ function GlobalSearch() {
     return () => { active = false; clearTimeout(timer); };
   }, [query]);
   return <div className="mk-search" onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
-    <label><Search size={16} aria-hidden /><input type="search" aria-label="Search Make" placeholder="Search Make" value={query}
+    <label className="mk-field-search"><Search size={14} aria-hidden /><input type="search" aria-label="Search Make" placeholder="Search Make" value={query}
       onChange={event => { setQuery(event.target.value); setOpen(true); }} onFocus={() => setOpen(true)} /></label>
-    {open && query.trim().length > 1 && <div className="mk-pop-panel" onClick={() => { setOpen(false); setQuery(''); }}>
+    {open && query.trim().length > 1 && <div className="mk-pop-panel mk-menu" onClick={() => { setOpen(false); setQuery(''); }}>
       {results.map(item => <Link key={item.href} href={item.href}>{item.label} <small>{item.kind}</small></Link>)}
       {error && <p role="alert">{error}</p>}{!results.length && !error && <p>No matching records.</p>}</div>}
   </div>;
@@ -277,82 +259,16 @@ function Notifications({ me }: { me: string }) {
     setResult({ rows:(data ?? []) as Row[], error:error ? userFacingError(error) : '' });
   }
   return <details className="mk-pop" onToggle={event => { if (event.currentTarget.open) void load(); }}>
-    <summary aria-label="Make notifications"><Bell size={17} aria-hidden /></summary><div className="mk-pop-panel">
+    <summary aria-label="Make notifications" className="mk-icon-button"><Bell size={16} aria-hidden /></summary><div className="mk-pop-panel mk-menu mk-notices">
       <h2>Make notifications</h2>{!result ? <p role="status">Loading notifications…</p> : result.error
         ? <p role="alert">{result.error}</p> : result.rows.length ? result.rows.map(row =>
           <div className="mk-notice" key={row.id}><Link href={text(row.link_path)}>{text(row.title)}</Link>
             {!row.read_at && <button onClick={async () => {
               const { error } = await supabase.from('user_notifications').update({ read_at:new Date().toISOString() }).eq('id',row.id);
               if (error) setResult(current => ({ rows:current?.rows ?? [], error:userFacingError(error) })); else await load();
-            }}>Mark read</button>}</div>) : <p>No Make notifications.</p>}
+            }} className="mk-text-button">Mark read</button>}</div>) : <p>No Make notifications.</p>}
     </div>
   </details>;
-}
-
-function Reports({ people }: { people: Person[] }) {
-  const [source,setSource] = useState('projects');
-  const [from,setFrom] = useState('');
-  const [to,setTo] = useState('');
-  const [result,setResult] = useState<{ rows: Row[]; count: number; error: string }>();
-  const [busy,setBusy] = useState(false);
-  const [filters,setFilters] = useState<Record<string,string>>({});
-  const schema = VIEWS[source];
-  const reportFilters = schema.fields.filter(field => ['project_id','product_id','eng_project_id','owner_id','assignee_id','status','outcome','lifecycle'].includes(field.key));
-  function filter(key: string, value: string) {
-    setFilters(current => ({ ...current,[key]:value }));
-    setResult(undefined);
-  }
-  async function run(event: FormEvent) {
-    event.preventDefault();
-    if (from && to && from > to) { setResult({ rows:[], count:0, error:'Start date must be on or before end date.' }); return; }
-    setBusy(true);
-    let request = rowQuery(schema);
-    if (source === 'my-work') request = request.not('eng_project_id','is',null);
-    for (const { key } of reportFilters) if (filters[key]) {
-      request = key === 'assignee_id' ? request.contains('assigned_ids',[filters[key]]) : request.eq(key,filters[key]);
-    }
-    if (from) request = request.gte('created_at',`${from}T00:00:00Z`);
-    if (to) request = request.lte('created_at',`${to}T23:59:59.999999Z`);
-    const { data,count,error } = await request.order('created_at',{ ascending:false }).order('id').limit(1000);
-    setResult({ rows:(data ?? []) as Row[], count:count ?? 0, error:error ? userFacingError(error) : '' });
-    setBusy(false);
-  }
-  const rows = result?.rows ?? [];
-  const fields = [...new Set(['id',schema.identity ?? 'name',...(schema.list ?? []),
-    ...schema.fields.filter(field => field.options || field.type === 'date').map(field => field.key),'created_at'])];
-  const exportRows = rows.map(row => fields.map(key => text(row[key])));
-  return <section className="mk-panel mk-stack"><h2>Record exports</h2><form className="mk-toolbar" onSubmit={run}>
-    <label>Report source<select disabled={busy} value={source} onChange={event => { setSource(event.target.value); setFilters({}); setResult(undefined); }}>
-      {['projects','products','my-work','design-revisions','parts','production','work-orders','testing','test-results','inspections','ncrs'].map(key => <option key={key} value={key}>{key === 'my-work' ? 'Engineering tasks' : pretty(key.replace(/-/g,'_'))}</option>)}</select></label>
-    <label>Created from (UTC)<input type="date" disabled={busy} value={from} onChange={event => { setFrom(event.target.value); setResult(undefined); }} /></label>
-    <label>Created through (UTC)<input type="date" disabled={busy} value={to} onChange={event => { setTo(event.target.value); setResult(undefined); }} /></label>
-    {reportFilters.map(({ key, label, relation, options, type }) => relation
-      ? <ChoiceField key={`${source}:${key}`} relation={relation} label={label} disabled={busy} value={filters[key] ?? ''} onChange={value => filter(key,value)} />
-      : <label key={key}>{label}<select disabled={busy} value={filters[key] ?? ''} onChange={event => filter(key,event.target.value)}>
-        <option value="">All</option>
-        {type === 'people' ? people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)
-          : options?.map(option => <option key={option} value={option}>{pretty(option)}</option>)}
-      </select></label>)}
-    <button className="mk-primary" disabled={busy}>{busy ? 'Loading…' : 'Run report'}</button>
-  </form>
-  {result && (result.error ? <p role="alert" className="mk-error">{result.error}</p> : <><p>{result.count.toLocaleString()} matching records. {result.count > rows.length && 'Only the latest 1,000 are included in this export.'}</p>
-    {rows.length > 0 && <><div className="mk-actions"><button onClick={() => download(`make-${source}.csv`, new Blob([csv([fields,...exportRows])],{ type:'text/csv' }))}>Export CSV</button>
-      <PrintExport title={`Make: ${schema.label} report`} headings={fields.map(pretty)} rows={exportRows} /></div>
-    <PeekReport rows={rows} source={source} /></>}</>)}
-  </section>;
-}
-
-function PeekReport({ rows,source }: { rows: Row[]; source: string }) {
-  return <ul className="mk-list">{rows.slice(0,12).map(row => <li key={row.id}><Link href={makeHref(source,String(row.id))}>{rowTitle(row,VIEWS[source])}</Link>
-    <small>{pretty(text(row.status)) || '—'}</small></li>)}</ul>;
-}
-
-function EngineeringSearch() {
-  return <section className="mk-panel mk-stack"><h2>Engineering record search</h2>
-    <p>Search authorized Make records by name. These are stored records, not AI-generated advice. AI assistance is not configured in Make.</p>
-    <GlobalSearch />
-    <p>Use a <Link href="/make/bom-revisions">BOM revision</Link> to calculate material quantities and estimated costs.</p>
-  </section>;
 }
 
 function Roles({ people,onNotice }: { people: Person[]; onNotice: (message:string) => void }) {
@@ -374,7 +290,7 @@ function Roles({ people,onNotice }: { people: Person[]; onNotice: (message:strin
     if (error) setMessage(userFacingError(error));
     else { setMessage(''); onNotice('Role assigned.'); setRefresh(current => current + 1); }
   }
-  return <section className="mk-panel mk-stack"><p>Active staff can read Make by default. Assigned roles allow writes in their area. Workspace administrators retain administrative access.</p>
+  return <section className="mk-card mk-stack"><p>Active staff can read Make by default. Assigned roles allow writes in their area. Workspace administrators retain administrative access.</p>
     <form className="mk-toolbar" onSubmit={assign}><label>Staff member<select name="profile_id" required defaultValue=""><option value="">Select a staff member</option>
       {people.map(person => <option value={person.id} key={person.id}>{person.name}</option>)}</select></label>
       <label>Role<select name="role" required>{ROLES.map(role => <option value={role} key={role}>{pretty(role)}</option>)}</select></label>

@@ -1,14 +1,22 @@
-export const GROUPS = [
-  ['Overview', [['', 'Dashboard'], ['my-work', 'My Work'], ['activity', 'Activity']]],
-  ['Engineering', [['projects', 'Projects'], ['products', 'Product Development'], ['cad', 'CAD & Design'], ['electrical', 'Electrical Engineering'], ['software', 'Software & Firmware'], ['documentation', 'Technical Documentation'], ['reviews', 'Engineering Reviews']]],
-  ['Manufacturing', [['production', 'Production'], ['parts', 'Parts & Components'], ['inventory', 'Inventory'], ['bom', 'Bill of Materials'], ['work-orders', 'Work Orders'], ['machines', 'Equipment & Machines'], ['procurement', 'Suppliers & Procurement']]],
-  ['Quality & Testing', [['testing', 'Testing & Validation'], ['quality', 'Quality Control'], ['inspections', 'Inspections'], ['ncrs', 'Nonconformance Reports'], ['changes', 'Engineering Change Orders']]],
-  ['Resources', [['files', 'File Library'], ['standards', 'Standards & Specifications'], ['assistant', 'Engineering Assistant'], ['reports', 'Reports & Analytics']]],
-] as const;
-
-export const PAGES = GROUPS.flatMap(([, items]) => [...items]);
+export type NavItem = { key: string; label: string; /** A page outside Make, shown only when the person can open it. */ external?: string };
+const FIELD = (key: string) => `/engineering/flown/${key}`;
+export const NAV: { label: string; items: NavItem[] }[] = [
+  { label: 'Overview', items: [{ key: '', label: 'Dashboard' }, { key: 'my-work', label: 'My Work' }, { key: 'projects', label: 'Projects' }, { key: 'activity', label: 'Activity' }] },
+  { label: 'Engineering', items: [{ key: 'cad', label: 'Design & CAD' }, { key: 'tasks', label: 'Engineering Tasks' }, { key: 'prototypes', label: 'Prototypes' },
+    { key: 'reviews', label: 'Design Reviews' }, { key: 'documentation', label: 'Technical Documentation' }, { key: 'bom', label: 'BOM & Parts' }] },
+  { label: 'Manufacturing', items: [{ key: 'production', label: 'Production' }, { key: 'work-orders', label: 'Work Orders' }, { key: 'inventory', label: 'Inventory' },
+    { key: 'procurement', label: 'Purchasing' }, { key: 'machines', label: 'Equipment' }] },
+  { label: 'Quality & Testing', items: [{ key: 'inspections', label: 'Inspections' }, { key: 'testing', label: 'Testing & Validation' }, { key: 'quality', label: 'Quality Issues' },
+    { key: 'ncrs', label: 'Nonconformance Reports' }] },
+  { label: 'Resources', items: [{ key: 'files', label: 'Documents' }, { key: 'suppliers', label: 'Suppliers' }] },
+  { label: 'Field Operations', items: [{ key: 'deployments', label: 'Deployments', external: '/wildfire/deployments' }, { key: 'field-work-orders', label: 'Field Work Orders' },
+    { key: 'maintenance', label: 'Maintenance' }, { key: 'field-reports', label: 'Field Reports', external: FIELD('field-tests') }] },
+];
+/** Make's own pages, for routing titles and the global page index. */
+export const PAGES = NAV.flatMap(({ items }) => items.filter(item => !item.external).map(item => [item.key, item.label] as const));
 export const makeHref = (section = '', id?: string) => `/make${section ? `/${section}` : ''}${id ? `/${id}` : ''}`;
-export const pretty = (value: string) => value.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+const WORDS: Record<string, string> = { cad: 'CAD', pcb: 'PCB', bom: 'BOM', ncr: 'NCR', cnc_milling: 'CNC milling', cnc_routing: 'CNC routing', '3d_printing': '3D printing', '3d_printed': '3D printed', pcb_assembly: 'PCB assembly', model_3d: '3D model' };
+export const pretty = (value: string) => WORDS[value] ?? value.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
 export type Row = { id: string | number; [field: string]: unknown };
 export type Area = 'read' | 'admin' | 'project' | 'design' | 'release' | 'production' | 'stock' | 'quality' | 'buy' | 'files';
 export const AREAS: readonly Area[] = ['read','admin','project','design','release','production','stock','quality','buy','files'];
@@ -30,7 +38,10 @@ const machine = rel('machine_id', 'Machine', 'machines');
 const revision = field('revision', 'Revision', 'text', true);
 const reason = { ...notes('description', 'Description'), required: true };
 
-export type Schema = { table: string; label: string; area: Area; fields: Field[]; identity?: string; prefix?: string; list?: string[]; immutable?: boolean; where?: Record<string, string>; revisionGate?: boolean };
+export type Schema = { table: string; label: string; area: Area; fields: Field[]; identity?: string; prefix?: string; list?: string[]; immutable?: boolean; where?: Record<string, string>; revisionGate?: boolean;
+  /** Rows must have one of these values. */ whereIn?: Record<string, string[]>;
+  /** Where a row's own page lives, when this view is a filtered slice of another. */ recordSection?: string;
+  /** How the list is presented. */ layout?: 'table' | 'cards' };
 export const SCHEMAS: Record<string, Schema> = {
   projects: { table: 'eng_projects', label: 'Project', area: 'project', prefix: 'PRJ', list: ['discipline','make_stage','status','make_progress','target_date'], fields: [
     name, choice('discipline','Discipline','mechanical electrical software systems'), owner('Project owner'), notes('description','Description'),
@@ -137,15 +148,32 @@ export const SCHEMAS: Record<string, Schema> = {
   ] },
 };
 
-const fileSchema = (label: string, kind: string): Schema => ({ ...SCHEMAS.files, label, where: { kind }, fields: SCHEMAS.files.fields.filter(f => f.key !== 'kind') });
+const fileSchema = (label: string, kind: string): Schema => ({ ...SCHEMAS.files, label, where: { kind }, layout: 'cards', list: ['project_id','owner_id','revision_id','product_id'],
+  fields: SCHEMAS.files.fields.filter(f => f.key !== 'kind') });
+const ROUTED = ['projects','products','design-revisions','assemblies','parts','bom','bom-revisions','bom-lines','production','work-orders','machines','maintenance',
+  'suppliers','testing','test-results','inspections','ncrs','files','versions','my-work'] as const;
 export const VIEWS: Record<string, Schema> = {
-  ...SCHEMAS,
+  ...Object.fromEntries(ROUTED.map(key => [key, SCHEMAS[key]])),
+  files: { ...SCHEMAS.files, label: 'Document', layout: 'cards', list: ['kind','project_id','owner_id','revision_id'] },
   cad: fileSchema('CAD file', 'cad'),
   drawings: fileSchema('Engineering drawing', 'drawing'),
-  electrical: fileSchema('Electrical design', 'electrical'),
   documentation: fileSchema('Technical document', 'technical'),
-  standards: fileSchema('Standard or specification', 'standard'),
+  // Prototypes are products in the prototype or validation stage; their pages stay on the product record.
+  prototypes: { ...SCHEMAS.products, label: 'Prototype', whereIn: { stage: ['prototype','validation'] }, recordSection: 'products', layout: 'cards',
+    list: ['project_id','stage','status','owner_id'],
+    fields: SCHEMAS.products.fields.map(f => f.key === 'stage' ? { ...f, options: ['prototype','validation'] } : f) },
+  // Field work orders are work orders for maintenance and repair.
+  'field-work-orders': { ...SCHEMAS['work-orders'], label: 'Field work order', whereIn: { process: ['maintenance','repair'] }, recordSection: 'work-orders',
+    list: ['status','priority','owner_id','due_date'],
+    fields: SCHEMAS['work-orders'].fields.map(f => f.key === 'process' ? { ...f, options: ['maintenance','repair'] } : f) },
 };
+for (const key of ['production','work-orders','inspections','ncrs','testing','machines','maintenance']) VIEWS[key] = { ...VIEWS[key] };
+VIEWS['work-orders'].list = ['project_id','status','priority','owner_id','due_date'];
+VIEWS.inspections.list = ['category','status','owner_id','inspected_on'];
+VIEWS.ncrs.list = ['status','owner_id','project_id','due_date'];
+VIEWS.testing.list = ['project_id','category','owner_id','due_date'];
+VIEWS.machines.list = ['category','status','location','next_service'];
+VIEWS.maintenance.list = ['machine_id','owner_id','due_date','serviced_on'];
 
 export const LOOKUPS: Record<string, Schema> = {
   ...SCHEMAS,
@@ -161,3 +189,20 @@ export const csv = (rows: (string | number)[][]) => rows.map(row => row.map(valu
   const raw = String(value);
   return `"${(typeof value === 'string' && /^[\s]*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw).replace(/"/g,'""')}"`;
 }).join(',')).join('\r\n');
+
+export type Tone = 'good' | 'warn' | 'bad' | 'info' | 'neutral';
+const TONES: Record<string, Tone> = {
+  completed:'good', passed:'good', pass:'good', approved:'good', operational:'good', closed:'good', received:'good', active:'info', in_progress:'info', ready:'info',
+  in_use:'info', ordered:'info', shipped:'info', sending:'info', planning:'neutral', planned:'neutral', not_started:'neutral', draft:'neutral', idle:'neutral', requested:'warn',
+  in_review:'warn', submitted:'warn', on_hold:'warn', paused:'warn', pending:'warn', conditional:'warn', conditional_pass:'warn', verification:'warn',
+  quality_inspection:'warn', maintenance:'warn', requires_rework:'warn', inconclusive:'warn', blocked:'bad', failed:'bad', fail:'bad', rejected:'bad',
+  declined:'bad', out_of_service:'bad', open:'bad', urgent:'bad', high:'warn',
+};
+/** The colour a status or priority is shown in. NCRs and work orders use "open" differently, so the section decides. */
+export const toneOf = (value: unknown, section = ''): Tone => {
+  const key = text(value);
+  if (key === 'open' && section !== 'ncrs') return 'info';
+  return TONES[key] ?? 'neutral';
+};
+export const STAGES = ['concept','requirements','preliminary_design','detailed_design','prototype','validation','design_approval','production','deployment'] as const;
+export const OPEN_PROJECT = (status: unknown) => !['completed','archived'].includes(text(status));
