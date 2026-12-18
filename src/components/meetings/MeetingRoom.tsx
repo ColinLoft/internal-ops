@@ -546,11 +546,13 @@ export const MeetingRoom: React.FC<Props> = ({
             <span className="flown-room-clock">{formatElapsed(now - startedAt)}</span>
             {recording && <span className="flown-room-rec"><Circle aria-hidden="true" /> Recording</span>}
             {locked && <span className="flown-room-flag"><Lock aria-hidden="true" /> Locked</span>}
-            {connecting && <span className="flown-room-flag">{state === ConnectionState.Connecting ? 'Connecting…' : 'Reconnecting…'}</span>}
+            {!connected && <span className="flown-room-flag">{connecting ? (state === ConnectionState.Connecting ? 'Connecting…' : 'Reconnecting…') : 'Disconnected'}</span>}
           </p>
         </div>
         <div className="flown-room-bar-actions">
-          {connected && <span className="flown-room-quality" data-quality={quality} title={`Connection: ${QUALITY_LABELS[quality]}`}><Signal aria-hidden="true" /> <span>{QUALITY_LABELS[quality]}</span></span>}
+          <span className="flown-room-quality" data-quality={quality} data-connected={connected || undefined} title={connected ? `Connected · ${QUALITY_LABELS[quality]} connection` : connecting ? 'Meeting connection in progress' : 'Meeting disconnected'}>
+            <Signal aria-hidden="true" /> <span>{connected ? 'Connected' : connecting ? 'Connecting' : 'Disconnected'}</span>
+          </span>
           {peopleCount > 0 && <span className="flown-room-count" aria-label={`${peopleCount} participants`} title={`${peopleCount} participants`}><Users aria-hidden="true" /> {peopleCount}</span>}
           <button type="button" className="flown-room-ghost" aria-label="Copy invite link" onClick={() => void copyLink()}><Copy aria-hidden="true" /> <span>Copy invite link</span></button>
           <button
@@ -575,7 +577,7 @@ export const MeetingRoom: React.FC<Props> = ({
           {tiles.length === 0 ? (
             <div className="flown-room-connecting" role="status"><LoaderCircle className="flown-spin" aria-hidden="true" /> Connecting to the meeting…</div>
           ) : visibleLayout === 'grid' || !focus ? (
-            <div className="flown-room-grid" style={{ '--cols': columns * 2 } as React.CSSProperties}>
+            <div className="flown-room-grid" data-count={gridTiles.length} style={{ '--cols': columns * 2 } as React.CSSProperties}>
               {gridTiles.map(({ tile, screen }, index) => {
                 const remainder = gridTiles.length % columns;
                 const gridStart = remainder && index === gridTiles.length - remainder ? columns - remainder + 1 : undefined;
@@ -603,7 +605,7 @@ export const MeetingRoom: React.FC<Props> = ({
         {(panel || visitedPanels.size > 0) && (
           <aside className="flown-room-panel" aria-label="Meeting tools" hidden={!panel}>
             <div className="flown-room-panel-head">
-              <h2>Meeting tools</h2>
+              <h2>{panel === 'people' ? 'People' : panel === 'chat' ? 'Chat' : 'Notes'}</h2>
               <button type="button" className="flown-room-icon" onClick={() => setPanel(null)} aria-label="Close panel"><X aria-hidden="true" /></button>
             </div>
             <nav className="flown-room-panel-nav" aria-label="Meeting tools views">
@@ -644,8 +646,9 @@ export const MeetingRoom: React.FC<Props> = ({
           <button type="button" className="flown-control" data-off={!camOn || undefined} onClick={() => void toggleCam()} aria-pressed={!camOn} aria-label={camOn ? 'Stop video' : 'Start video'} title={`${camOn ? 'Stop' : 'Start'} video (Ctrl+E)`} disabled={!connected || changingBackground}>
             {camOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}<span>{camOn ? 'Video on' : 'Video off'}</span>
           </button>
+          <span className="flown-control-gap" aria-hidden="true" />
           {canShare && (
-            <button type="button" className="flown-control" data-on={sharing || undefined} onClick={() => void toggleShare()} aria-pressed={sharing} title={sharing ? 'Stop sharing' : 'Share screen'}>
+            <button type="button" className="flown-control is-phone-secondary" data-on={sharing || undefined} onClick={() => void toggleShare()} aria-pressed={sharing} title={sharing ? 'Stop sharing' : 'Share screen'}>
               {sharing ? <MonitorOff aria-hidden="true" /> : <Monitor aria-hidden="true" />}<span>{sharing ? 'Stop share' : 'Share'}</span>
             </button>
           )}
@@ -664,15 +667,15 @@ export const MeetingRoom: React.FC<Props> = ({
           </button>
           <span className="flown-control-gap is-wide-only" aria-hidden="true" />
           {meeting.chatEnabled && (
-            <button type="button" className="flown-control" data-on={panel === 'chat' || undefined} onClick={() => openPanel('chat')} aria-pressed={panel === 'chat'} title="Chat">
+            <button type="button" className="flown-control is-phone-secondary" data-on={panel === 'chat' || undefined} onClick={() => openPanel('chat')} aria-pressed={panel === 'chat'} title="Chat">
               <MessageSquare aria-hidden="true" /><span>Chat</span>{unread > 0 && <b className="flown-control-badge">{unread > 9 ? '9+' : unread}</b>}
             </button>
           )}
-          <button type="button" className="flown-control" data-on={panel === 'people' || undefined} onClick={() => openPanel('people')} aria-pressed={panel === 'people'} aria-label="Participants" title="Participants">
+          <button type="button" className="flown-control is-phone-secondary" data-on={panel === 'people' || undefined} onClick={() => openPanel('people')} aria-pressed={panel === 'people'} aria-label="Participants" title="Participants">
             <Users aria-hidden="true" /><span>People</span>{isHost && waiting.length > 0 && <b className="flown-control-badge">{waiting.length}</b>}
           </button>
           {canSeeNotes && (
-            <button type="button" className="flown-control" data-on={panel === 'notes' || undefined} onClick={() => openPanel('notes')} aria-pressed={panel === 'notes'} title="Notes">
+            <button type="button" className="flown-control is-phone-secondary" data-on={panel === 'notes' || undefined} onClick={() => openPanel('notes')} aria-pressed={panel === 'notes'} title="Notes">
               <NotebookPen aria-hidden="true" /><span>Notes</span>
             </button>
           )}
@@ -688,6 +691,18 @@ export const MeetingRoom: React.FC<Props> = ({
                 <button type="button" role="menuitemcheckbox" aria-checked={handRaised} className="is-phone-only" onClick={() => { setMenu(null); void toggleHand(); }}>
                   <Hand aria-hidden="true" /> {handRaised ? 'Lower hand' : 'Raise hand'}
                 </button>
+                {canShare && <button type="button" role="menuitemcheckbox" aria-checked={sharing} className="is-phone-only" onClick={() => { setMenu(null); void toggleShare(); }}>
+                  {sharing ? <MonitorOff aria-hidden="true" /> : <Monitor aria-hidden="true" />} {sharing ? 'Stop sharing' : 'Share screen'}
+                </button>}
+                {meeting.chatEnabled && <button type="button" role="menuitem" className="is-phone-only" onClick={() => { setMenu(null); openPanel('chat'); }}>
+                  <MessageSquare aria-hidden="true" /> Chat
+                </button>}
+                <button type="button" role="menuitem" className="is-phone-only" onClick={() => { setMenu(null); openPanel('people'); }}>
+                  <Users aria-hidden="true" /> People
+                </button>
+                {canSeeNotes && <button type="button" role="menuitem" className="is-phone-only" onClick={() => { setMenu(null); openPanel('notes'); }}>
+                  <NotebookPen aria-hidden="true" /> Notes
+                </button>}
                 <button type="button" role="menuitemcheckbox" aria-checked={background === 'blur'} disabled={changingBackground} onClick={() => { setMenu(null); void changeBackground(background === 'blur' ? 'none' : 'blur'); }}>
                   <Sparkles aria-hidden="true" /> Blur my background {background === 'blur' && <Check className="flown-menu-check" aria-hidden="true" />}
                 </button>

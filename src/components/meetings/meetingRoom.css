@@ -1,17 +1,27 @@
 /* Meeting room and join page. Always dark, like every video room: faces read best on charcoal. */
 .flown-room,
 .flown-prejoin {
-  --room-ground: #0c0c0d;
-  --room-surface: #171718;
-  --room-raised: #232325;
-  --room-hover: #2b2b2e;
-  --room-rule: #343437;
-  --room-ink: #f5f5f6;
-  --room-muted: #ababaf;
-  --room-blue: rgb(var(--brand-600));
-  --room-blue-ink: rgb(var(--brand-300));
-  --room-red: #bc3038;
-  --room-radius: 12px;
+  --room-ground: #08090b;
+  --room-bar: #090a0c;
+  --room-surface: #111317;
+  --room-raised: #171a20;
+  --room-hover: #191d25;
+  --room-pressed: #22262f;
+  --room-rule: #252830;
+  --room-rule-strong: #30343d;
+  --room-ink: #f1f3f6;
+  --room-ink-2: #e4e7ed;
+  --room-soft: #a1a6b0;
+  --room-muted: #9298a3;
+  --room-blue: #3478f6;
+  --room-blue-hover: #4689ff;
+  --room-blue-ink: #8db4ff;
+  --room-red: #d83d46;
+  --room-red-hover: #c2343c;
+  --room-red-ink: #f06b70;
+  --room-green: #3fb27f;
+  --room-amber: #e5a93b;
+  --room-radius: 10px;
   color: var(--room-ink);
   background-color: var(--room-ground);
   color-scheme: dark;
@@ -38,7 +48,7 @@
   font-weight: 600;
 }
 
-.flown-room-primary:hover:not(:disabled) { filter: brightness(1.1); }
+.flown-room-primary:hover:not(:disabled) { background-color: var(--room-blue-hover); }
 .flown-room-primary:disabled { opacity: 0.6; cursor: progress; }
 .flown-room-primary.is-wide { width: 100%; }
 
@@ -1075,7 +1085,7 @@ html[data-theme='dark'] #root :is(.flown-room, .flown-prejoin) .flown-control[da
   .flown-control-gap { display: none; }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 760px) {
   .flown-prejoin-main { align-content: start; grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .flown-prejoin-side { display: contents; }
   .flown-prejoin-info { grid-row: 1; }
@@ -1131,3 +1141,503 @@ html[data-theme='dark'] #root :is(.flown-room, .flown-prejoin) .flown-control[da
 }
 
 @keyframes flown-room-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Meeting lobby and live-room redesign. */
+#root .flown-prejoin-bar {
+  height: 64px;
+  padding-inline: 32px;
+  border-bottom-color: var(--room-rule);
+  background: var(--room-bar);
+}
+
+#root .flown-prejoin-mark,
+#root .flown-room-mark { width: auto; height: 29px; }
+
+#root .flown-prejoin-back {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 14px;
+  border: 1px solid var(--room-rule);
+  border-radius: 20px;
+  background: var(--room-raised);
+  color: var(--room-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+#root .flown-prejoin-back:hover { background: var(--room-hover); }
+#root .flown-prejoin-back svg { width: 15px; height: 15px; }
+
+#root .flown-prejoin-main {
+  display: grid;
+  width: min(100% - 64px, 1320px);
+  max-width: 1320px;
+  flex: 0 0 auto;
+  align-content: start;
+  align-items: start;
+  grid-template-columns: minmax(0, 2.3fr) minmax(300px, 0.95fr);
+  grid-template-areas:
+    "preview card"
+    "devices .";
+  grid-template-rows: auto auto;
+  gap: 20px;
+  margin: 28px auto 40px;
+  padding: 0;
+}
+
+.flown-prejoin-stage { min-width: 0; grid-area: preview; }
+.flown-prejoin-side { grid-area: card; }
+.flown-prejoin-settings { grid-area: devices; min-width: 0; }
+.flown-prejoin-preview-head { margin-bottom: 10px; }
+#root .flown-prejoin-preview-head h2 { color: var(--room-ink-2); font-size: 12px; font-weight: 600; }
+.flown-prejoin-preview-head > span { color: var(--room-muted); font-size: 12px; }
+
+#root .flown-prejoin-frame {
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--room-rule);
+  border-radius: 14px;
+  background: var(--room-surface);
+}
+
+.flown-prejoin-frame[data-expanded] { width: 100vw; height: 100vh; max-height: 100vh; border: 0; border-radius: 0; aspect-ratio: auto; }
+.flown-prejoin-video { object-fit: contain; }
+.flown-prejoin-off { padding-bottom: 0; }
+
+#root .flown-prejoin-expand {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 9px;
+  background: rgb(0 0 0 / 65%);
+  color: #fff;
+}
+
+.flown-prejoin-expand:hover { background: rgb(0 0 0 / 85%); }
+.flown-prejoin-expand svg { width: 17px; height: 17px; }
+
+#root .flown-prejoin-tools {
+  bottom: 16px;
+  gap: 4px;
+  height: 46px;
+  align-items: center;
+  padding: 5px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 12px;
+  background: rgb(9 10 12 / 88%);
+  white-space: nowrap;
+}
+
+#root .flown-prejoin-toggle {
+  display: inline-flex;
+  height: 34px;
+  min-width: 92px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--room-ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#root .flown-prejoin-toggle:hover:not(:disabled) { background: var(--room-hover); }
+#root .flown-prejoin-toggle svg { width: 16px; height: 16px; flex: none; }
+#root .flown-prejoin-toggle[data-off] { background: rgb(216 61 70 / 12%); color: var(--room-red-ink); }
+#root .flown-prejoin-toggle:disabled { opacity: 0.5; cursor: not-allowed; }
+
+#root .flown-prejoin-settings { margin-top: 18px; }
+#root .flown-prejoin-settings > h2 { margin-bottom: 12px; color: var(--room-ink); font-size: 14px; font-weight: 600; }
+#root .flown-prejoin-devices { gap: 14px; margin-top: 0; }
+.flown-prejoin-device { display: grid; min-width: 0; gap: 7px; }
+
+#root .flown-prejoin-device > label,
+#root .flown-prejoin-device > label:only-child,
+#root .flown-prejoin-device > label > select {
+  min-width: 0;
+}
+
+#root .flown-prejoin-device > label {
+  display: grid;
+  gap: 7px;
+  color: var(--room-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#root .flown-prejoin-device > select,
+#root .flown-prejoin-device > label > select {
+  height: 44px;
+  border-color: var(--room-rule-strong);
+  border-radius: 9px;
+  background: var(--room-surface);
+  color: var(--room-ink-2);
+  font-size: 13px;
+}
+
+#root .flown-prejoin select:focus,
+#root .flown-prejoin input:focus {
+  border-color: var(--room-blue);
+  outline: 2px solid rgb(52 120 246 / 22%);
+  outline-offset: 1px;
+}
+
+.flown-prejoin-meter {
+  display: grid;
+  min-height: 18px;
+  grid-template-columns: auto minmax(48px, 1fr);
+  gap: 9px;
+  color: var(--room-muted);
+  font-size: 11px;
+}
+
+.flown-prejoin-level {
+  position: relative;
+  display: block;
+  height: 5px;
+  align-self: center;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--room-pressed);
+}
+
+.flown-prejoin-level > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--room-blue);
+  transform-origin: left center;
+}
+
+.flown-prejoin-status {
+  display: flex;
+  min-height: 18px;
+  align-items: center;
+  gap: 7px;
+  color: var(--room-muted);
+  font-size: 11px;
+}
+
+.flown-prejoin-status > span {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--room-muted);
+}
+
+.flown-prejoin-status[data-state='ready'] > span { background: var(--room-green); }
+.flown-prejoin-status[data-state='starting'] > span { background: var(--room-amber); }
+
+#root .flown-prejoin-advanced {
+  margin-top: 14px;
+  border-top: 1px solid var(--room-rule);
+}
+
+#root .flown-prejoin-advanced summary { min-height: 42px; color: var(--room-soft); font-size: 12px; }
+.flown-prejoin-advanced .flown-prejoin-devices { margin-top: 4px; }
+
+#root .flown-prejoin-side {
+  min-width: 0;
+  margin-top: 0;
+  padding: 24px;
+  border: 1px solid var(--room-rule);
+  border-radius: 14px;
+  background: var(--room-surface);
+}
+
+#root .flown-prejoin-side h1 {
+  color: var(--room-ink);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+#root .flown-prejoin-when {
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--room-muted);
+  font-size: 13px;
+}
+
+#root .flown-prejoin-when svg { width: 16px; height: 16px; flex: none; }
+#root .flown-prejoin-live { padding: 2px 7px; background: var(--room-blue); }
+#root .flown-prejoin-host { gap: 9px; margin-top: 14px; color: var(--room-soft); font-size: 12px; }
+#root .flown-prejoin-host img,
+#root .flown-prejoin-host > span { display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 50%; background: var(--room-raised); color: var(--room-ink); font-size: 11px; font-weight: 600; object-fit: cover; }
+#root .flown-prejoin-form { gap: 7px; margin-top: 20px; }
+#root .flown-prejoin-form label { margin-top: 7px; color: var(--room-soft); font-size: 12px; }
+#root .flown-prejoin-form input { height: 42px; font-size: 13px; }
+#root .flown-prejoin-as { color: var(--room-muted); font-size: 12px; }
+
+#root .flown-prejoin-start {
+  display: inline-flex;
+  width: 100%;
+  height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  border-radius: 9px;
+  background: var(--room-blue);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#root .flown-prejoin-start:hover:not(:disabled) { background: var(--room-blue-hover); }
+#root .flown-prejoin-start:disabled { opacity: 0.7; cursor: progress; }
+#root .flown-prejoin-start .flown-spin { width: 17px; height: 17px; }
+.flown-prejoin-hint { color: var(--room-muted); font-size: 12px; }
+
+.flown-prejoin-waiting {
+  grid-template-columns: auto minmax(0, 1fr);
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 10px;
+  background: var(--room-raised);
+}
+
+/* Live call always owns its viewport, independent of the workspace shell. */
+#root .flown-room {
+  grid-template-rows: 64px minmax(0, 1fr) 88px;
+  background: var(--room-ground);
+}
+
+#root .flown-room-bar {
+  height: 64px;
+  gap: 20px;
+  padding-inline: 20px;
+  border-bottom: 1px solid var(--room-rule);
+  background: var(--room-bar);
+}
+
+#root .flown-room-title h1 { font-size: 14px; line-height: 1.2; }
+#root .flown-room-title p { gap: 10px; margin-top: 2px; font-size: 11px; }
+.flown-room-clock { color: var(--room-muted); }
+.flown-room-bar-actions { gap: 10px; }
+#root .flown-room-quality,
+#root .flown-room-count { gap: 7px; padding-inline: 3px; color: var(--room-muted); font-size: 12px; }
+.flown-room-quality[data-connected] svg { color: var(--room-green); }
+#root .flown-room-quality[data-quality='poor'],
+#root .flown-room-quality[data-quality='lost'] { color: var(--room-red-ink); }
+
+#root .flown-room-bar-actions .flown-room-ghost {
+  height: 36px;
+  border: 1px solid var(--room-rule-strong);
+  border-radius: 20px;
+  background: var(--room-raised);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+#root .flown-room-bar-actions .flown-room-ghost:hover { background: var(--room-hover); }
+#root .flown-room-bar-actions .flown-room-icon { width: 34px; height: 34px; border-radius: 9px; }
+#root .flown-room-body { min-height: 0; gap: 0; padding: 12px 20px; }
+.flown-room-stage { display: grid; min-height: 0; place-items: center; }
+#root .flown-room-grid { width: 100%; max-width: 1600px; gap: 12px; }
+#root .flown-tile { min-height: 0; border: 1px solid var(--room-rule); border-radius: 10px; }
+.flown-tile-video { object-fit: contain; }
+.flown-room-speaker { width: 100%; max-width: 1600px; gap: 12px; }
+.flown-room-speaker[data-alone] { width: 100%; height: 100%; max-width: 1600px; place-items: center; }
+.flown-room-speaker[data-alone] .flown-room-focus { display: grid; width: min(100%, calc((100vh - 180px) * 16 / 9)); max-height: 100%; place-items: center; aspect-ratio: 16 / 9; }
+.flown-room-speaker[data-alone] .flown-room-focus > .flown-tile { width: 100%; height: 100%; }
+#root .flown-tile-label { bottom: 10px; left: 10px; padding: 6px 10px; border-radius: 7px; background: rgb(0 0 0 / 70%); font-size: 11px; }
+.flown-tile-label small { color: var(--room-soft); font-size: 10px; }
+.flown-tile-actions { top: 10px; right: 10px; }
+#root .flown-tile-actions button { width: 34px; height: 34px; border-radius: 9px; }
+
+#root .flown-room-panel {
+  width: clamp(320px, 28vw, 420px);
+  margin-left: 16px;
+  border: 0;
+  border-left: 1px solid var(--room-rule);
+  border-radius: 0;
+  background: var(--room-surface);
+}
+#root .flown-room-panel-head { height: 56px; padding-inline: 18px; border-bottom: 1px solid var(--room-rule); }
+#root .flown-room-panel-head h2 { font-size: 15px; }
+#root .flown-room-panel-head .flown-room-icon { width: 32px; height: 32px; border-radius: 8px; }
+#root .flown-room-panel-nav { gap: 16px; padding-inline: 18px; }
+#root .flown-room-panel-body { scrollbar-width: thin; }
+
+#root .flown-room-controls {
+  height: 88px;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 20px max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--room-rule);
+  background: var(--room-bar);
+}
+
+.flown-room-controls-main { gap: 4px; }
+.flown-control-gap { display: block; width: 1px; height: 32px; margin-inline: 8px; background: var(--room-rule); }
+#root .flown-control {
+  width: 54px;
+  min-width: 54px;
+  height: 58px;
+  gap: 5px;
+  padding-inline: 2px;
+  border-radius: 10px;
+  color: var(--room-soft);
+  font-size: 11px;
+}
+
+#root .flown-control svg { width: 19px; height: 19px; color: var(--room-ink-2); }
+#root .flown-control:hover:not(:disabled) { background: var(--room-hover); color: #fff; }
+#root .flown-control[data-off] { background: rgb(216 61 70 / 12%); color: var(--room-red-ink); }
+#root .flown-control[data-off] svg { color: var(--room-red-ink); }
+#root .flown-control[data-on] { background: rgb(52 120 246 / 14%); color: var(--room-blue-ink); }
+#root .flown-control[data-on] svg { color: var(--room-blue-ink); }
+
+#root .flown-leave {
+  height: 46px;
+  border-radius: 24px;
+  background: var(--room-red);
+  font-size: 13px;
+}
+
+#root .flown-leave:hover { background: var(--room-red-hover); filter: none; }
+.flown-room-menu .is-phone-only { display: none; }
+
+@media (max-width: 1020px) {
+  #root .flown-prejoin-main { width: calc(100% - 40px); grid-template-columns: minmax(0, 2.1fr) minmax(280px, 0.95fr); gap: 16px; }
+  #root .flown-prejoin-side { padding: 20px; }
+  #root .flown-room-controls { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); padding-inline: 12px; }
+  #root .flown-room-controls-side:first-child { display: flex; }
+  #root .flown-control { width: 48px; min-width: 48px; }
+  .flown-control-gap { margin-inline: 4px; }
+}
+
+@media (max-width: 760px) {
+  #root .flown-prejoin-main { width: calc(100% - 40px); grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  #root .flown-prejoin-side { display: block; margin-top: 0; padding: 20px; }
+  #root .flown-room[data-panel] .flown-room-body { display: flex; gap: 0; }
+  #root .flown-room-panel { width: 320px; margin-left: 12px; }
+  #root .flown-room-speaker { grid-template-columns: minmax(0, 1fr) 180px; grid-template-rows: minmax(0, 1fr); }
+  #root .flown-room-speaker[data-alone] { grid-template-columns: minmax(0, 1fr); }
+  #root .flown-room-strip { flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+  #root .flown-room-strip .flown-tile { width: auto; height: auto; aspect-ratio: 16 / 9; }
+  #root .flown-room[data-panel] .flown-room-speaker:not([data-alone]) { grid-template-columns: minmax(0, 1fr) 132px; grid-template-rows: minmax(0, 1fr); }
+  #root .flown-room[data-panel] .flown-room-strip .flown-tile { width: auto; }
+  #root .flown-room[data-panel] .flown-tile-empty > span:not(.flown-room-avatar) { display: none; }
+}
+
+@media (max-width: 640px) {
+  #root .flown-prejoin-bar { padding-inline: 20px; }
+  #root .flown-prejoin-main {
+    width: calc(100% - 32px);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "preview" "card" "devices";
+    grid-template-rows: auto auto auto;
+    margin-top: 20px;
+    gap: 16px;
+  }
+  #root .flown-prejoin-frame { min-height: 0; }
+  #root .flown-prejoin-tools { bottom: 10px; width: max-content; max-width: calc(100% - 20px); }
+  #root .flown-prejoin-toggle { min-width: 0; padding-inline: 10px; }
+  #root .flown-prejoin-devices { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  #root .flown-prejoin-device > select,
+  #root .flown-prejoin-device > label > select { width: 100%; }
+  #root .flown-prejoin-side { padding: 18px; }
+  #root .flown-room { grid-template-rows: 64px minmax(0, 1fr) 76px; }
+  #root .flown-room-bar { gap: 10px; padding-inline: 12px; }
+  #root .flown-room-mark { width: auto; height: 25px; }
+  #root .flown-room-title h1 { font-size: 13px; }
+  #root .flown-room-title p { font-size: 10px; }
+  #root .flown-room-bar-actions { gap: 4px; }
+  #root .flown-room-bar-actions .flown-room-ghost span { display: none; }
+  #root .flown-room-bar-actions .flown-room-ghost { width: 36px; height: 36px; padding: 0; }
+  #root .flown-room-bar-actions .flown-room-quality span { display: none; }
+  #root .flown-room-bar-actions .flown-room-quality,
+  #root .flown-room-bar-actions .flown-room-count { gap: 3px; padding: 0; font-size: 11px; }
+  #root .flown-room-bar-actions .flown-room-count svg { width: 14px; height: 14px; }
+  #root .flown-room-body { padding: 8px; }
+  #root .flown-room[data-panel] .flown-room-body { position: relative; }
+  #root .flown-room[data-panel] .flown-room-stage { min-width: 0; }
+  #root .flown-room[data-panel] .flown-room-panel {
+    position: absolute;
+    z-index: 8;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    border: 1px solid var(--room-rule);
+    border-radius: 12px;
+    box-shadow: 0 18px 48px rgb(0 0 0 / 45%);
+  }
+  #root .flown-room-controls {
+    height: 76px;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 3px;
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+  }
+  #root .flown-room-code { font-size: 10px; }
+  #root .flown-room-controls-main { flex-wrap: nowrap; gap: 2px; }
+  #root .flown-control { width: 44px; min-width: 44px; height: 54px; }
+  #root .flown-control span { display: none; }
+  #root .flown-room-controls .is-wide-only,
+  #root .flown-room-controls .is-phone-secondary { display: none; }
+  #root .flown-control-gap { display: none; }
+  #root .flown-room-menu .is-phone-only { display: flex; }
+  #root .flown-room-menu .flown-room-reactions.is-phone-only { padding-bottom: 4px; }
+  #root .flown-leave { width: 46px; height: 46px; justify-content: center; padding-inline: 0; }
+  #root .flown-leave span { display: none; }
+  #root .flown-room-controls .flown-control-wrap,
+  #root .flown-room-controls-side.is-end { position: static; }
+  #root .flown-room-menu { right: 8px; bottom: calc(100% + 6px); left: auto; min-width: 240px; transform: none; }
+  #root .flown-room-menu.is-end { right: 8px; left: auto; }
+  #root .flown-room-speaker { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 76px; gap: 8px; }
+  #root .flown-room-speaker[data-alone] { grid-template-rows: minmax(0, 1fr); }
+  #root .flown-room-strip { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
+  #root .flown-room-strip .flown-tile { width: 120px; height: 100%; flex: none; aspect-ratio: auto; }
+  #root .flown-room[data-panel] .flown-room-speaker:not([data-alone]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 60px; }
+  #root .flown-room[data-panel] .flown-room-strip .flown-tile { width: 96px; }
+  #root .flown-room-toasts { right: 8px; left: 8px; justify-items: stretch; }
+  #root .flown-room-toast { max-width: none; }
+}
+
+@media (max-width: 380px) {
+  #root .flown-room-mark { display: none; }
+  #root .flown-room-controls { padding-inline: 4px; }
+  #root .flown-control { width: 40px; min-width: 40px; }
+  #root .flown-room-controls-main { gap: 0; }
+  #root .flown-room-code { max-width: 68px; overflow: hidden; text-overflow: ellipsis; }
+}
+
+#root .flown-room-body { height: 100%; overflow: hidden; }
+#root .flown-room-stage { height: 100%; overflow: hidden; }
+#root .flown-room-grid { min-height: 0; max-height: 100%; overflow: hidden; }
+#root .flown-room-grid[data-count='1'] { place-items: center; }
+#root .flown-room-grid[data-count='1'] > .flown-tile {
+  width: min(100%, calc((100vh - 180px) * 16 / 9));
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+@media (max-width: 640px) {
+  #root .flown-room-mark { display: block; }
+  #root .flown-room-grid {
+    height: auto;
+    max-height: 100%;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-auto-rows: auto;
+    align-content: center;
+  }
+  #root .flown-room-grid > .flown-tile { height: auto; aspect-ratio: 16 / 9; }
+  #root .flown-room-grid[data-count='1'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+#root .flown-room-quality[data-quality='excellent'] svg,
+#root .flown-room-quality[data-quality='good'] svg { color: var(--room-green); }
+#root .flown-room-quality[data-quality='poor'] svg,
+#root .flown-room-quality[data-quality='lost'] svg { color: var(--room-red-ink); }

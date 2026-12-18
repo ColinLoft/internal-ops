@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { LocalAudioTrack, LocalVideoTrack } from 'livekit-client';
-import { ArrowLeft, CalendarClock, ChevronDown, LoaderCircle, Lock, Mic, MicOff, Settings2, Video, VideoOff, Volume2 } from 'lucide-react';
+import { ArrowLeft, CalendarClock, ChevronDown, LoaderCircle, Lock, Maximize2, Mic, MicOff, Minimize2, Settings2, Video, VideoOff, Volume2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import {
   MeetingRoomError, callMeetingRoom, forgetGuest, recalledGuest, rememberGuest,
@@ -67,10 +67,15 @@ const useMicLevel = (track: LocalAudioTrack | null, on: boolean) => {
 
 const MicLevel: React.FC<{ track: LocalAudioTrack | null; enabled: boolean }> = ({ track, enabled }) => {
   const level = useMicLevel(track, enabled);
+  const live = Boolean(track && enabled);
   return (
-    <div className="flown-prejoin-meter">
-      <span>{!track ? 'No microphone' : enabled ? 'Input level' : 'Microphone muted'}</span>
-      {track && enabled && <meter min={0} max={1} value={level} aria-label="Microphone input level" />}
+    <div className="flown-prejoin-meter" data-live={live || undefined}>
+      <span>{!track ? 'No microphone detected' : enabled ? 'Input level' : 'Microphone muted'}</span>
+      {live && (
+        <span className="flown-prejoin-level" role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
+          <span style={{ transform: `scaleX(${level})` }} />
+        </span>
+      )}
     </div>
   );
 };
@@ -152,6 +157,8 @@ export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [chosen, setChosen] = useState<{ audioinput?: string; videoinput?: string; audiooutput?: string }>({});
   const [blocked, setBlocked] = useState(false);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
   const tracksRef = useRef<{ audio: LocalAudioTrack | null; video: LocalVideoTrack | null }>({ audio: null, video: null });
   tracksRef.current = { audio, video };
   const backgroundRef = useRef(background);
@@ -238,6 +245,17 @@ export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
     tracksRef.current.video?.stop();
   }, []);
 
+  useEffect(() => {
+    const sync = () => setExpanded(Boolean(frameRef.current) && document.fullscreenElement === frameRef.current);
+    document.addEventListener('fullscreenchange', sync);
+    return () => document.removeEventListener('fullscreenchange', sync);
+  }, []);
+
+  const toggleExpanded = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void frameRef.current?.requestFullscreen().catch(() => setDeviceMessage('Your browser did not allow the preview to fill the screen.'));
+  };
+
   const pickDevice = async (kind: 'audioinput' | 'videoinput' | 'audiooutput', deviceId: string) => {
     setDeviceMessage('');
     try {
@@ -246,6 +264,18 @@ export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
       setChosen((current) => ({ ...current, [kind]: deviceId }));
     } catch {
       setDeviceMessage('Could not switch devices. Check that the device is connected and available.');
+    }
+  };
+
+  const togglePreviewMic = async () => {
+    if (!audio) return;
+    setDeviceMessage('');
+    try {
+      if (micOn) await audio.mute();
+      else await audio.unmute();
+      setMicOn(!micOn);
+    } catch {
+      setDeviceMessage('Could not update the microphone. Check that the device is still connected.');
     }
   };
 
@@ -344,7 +374,7 @@ export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
   const header = (
     <header className="flown-prejoin-bar">
       <img src="/flown-wordmark.png" alt="Flown" width="615" height="145" className="flown-prejoin-mark" />
-      {staff && <button type="button" className="flown-room-ghost" onClick={() => goTo('/meetings')}><ArrowLeft aria-hidden="true" /> Meetings</button>}
+      {staff && <button type="button" className="flown-prejoin-back" onClick={() => goTo('/meetings')}><ArrowLeft aria-hidden="true" /> Meetings</button>}
     </header>
   );
 
@@ -392,51 +422,114 @@ export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
   const action = isHost ? (meeting.live ? 'Rejoin meeting' : 'Start meeting') : admittedDirectly ? 'Join meeting' : 'Ask to join';
   const displayName = viewer?.name ?? name;
   const list = (kind: MediaDeviceKind) => devices.filter((device) => device.kind === kind && device.deviceId);
+  const cameraState = video ? 'ready' : !camOn ? 'off' : 'starting';
+  const cameraStatus = { ready: 'Camera is working', off: list('videoinput').length ? 'Camera is off' : 'No camera detected', starting: 'Starting camera…' }[cameraState];
+  const hostAvatar = isHost ? viewer?.avatar || meeting.hostAvatar : meeting.hostAvatar;
+  const canExpand = Boolean(video) && typeof document !== 'undefined' && document.fullscreenEnabled;
 
   return (
     <div className="flown-prejoin">
       {header}
       <main className="flown-prejoin-main">
-        <section className="flown-prejoin-stage" aria-labelledby="prejoin-preview-title">
-          <div className="flown-prejoin-preview-head">
-            <h2 id="prejoin-preview-title">Camera preview</h2>
-            <span>Only you can see this</span>
-          </div>
-          <div className="flown-prejoin-frame">
-            <Preview track={video} name={displayName} />
-            <div className="flown-prejoin-tools">
-              <button type="button" className="flown-control" data-off={!micOn || !audio || undefined} onClick={() => setMicOn(!micOn)} aria-pressed={!micOn || !audio} aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} disabled={!audio}>
-                {micOn && audio ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}
-                <span>{micOn && audio ? 'Mic on' : 'Mic off'}</span>
-              </button>
-              <button type="button" className="flown-control" data-off={!camOn || undefined} onClick={() => setCamOn(!camOn)} aria-pressed={!camOn} aria-label={camOn ? 'Turn camera off' : 'Turn camera on'} disabled={changingBackground}>
-                {camOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}
-                <span>{video ? 'Camera on' : camOn ? 'Starting…' : 'Camera off'}</span>
-              </button>
+          <section className="flown-prejoin-stage" aria-labelledby="prejoin-preview-title">
+            <div className="flown-prejoin-preview-head">
+              <h2 id="prejoin-preview-title">Camera preview</h2>
+              <span>Only you can see this</span>
             </div>
-          </div>
-          {blocked && <p className="flown-prejoin-note">Your browser blocked the camera or microphone. Allow them in the address bar, then reload. You can still join and listen.</p>}
+            <div className="flown-prejoin-frame" ref={frameRef} data-expanded={expanded || undefined}>
+              <Preview track={video} name={displayName} />
+              {canExpand && (
+                <button type="button" className="flown-prejoin-expand" onClick={toggleExpanded} aria-label={expanded ? 'Exit full screen' : 'Expand preview'} title={expanded ? 'Exit full screen' : 'Expand preview'}>
+                  {expanded ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
+                </button>
+              )}
+              <div className="flown-prejoin-tools" role="group" aria-label="Microphone and camera">
+                <button type="button" className="flown-prejoin-toggle" data-off={!micOn || !audio || undefined} onClick={() => void togglePreviewMic()} aria-pressed={!micOn || !audio} aria-label={micOn ? 'Mute microphone' : 'Unmute microphone'} disabled={!audio}>
+                  {micOn && audio ? <Mic aria-hidden="true" /> : <MicOff aria-hidden="true" />}
+                  <span>{micOn && audio ? 'Mic on' : 'Mic off'}</span>
+                </button>
+                <button type="button" className="flown-prejoin-toggle" data-off={!camOn || undefined} onClick={() => setCamOn(!camOn)} aria-pressed={!camOn} aria-label={camOn ? 'Turn camera off' : 'Turn camera on'} disabled={changingBackground}>
+                  {camOn ? <Video aria-hidden="true" /> : <VideoOff aria-hidden="true" />}
+                  <span>{video ? 'Camera on' : camOn ? 'Starting…' : 'Camera off'}</span>
+                </button>
+              </div>
+            </div>
+            {blocked && <p className="flown-prejoin-note">Your browser blocked the camera or microphone. Allow them in the address bar, then reload. You can still join and listen.</p>}
+          </section>
+
+        <section className="flown-prejoin-side" aria-labelledby="prejoin-topic">
+          <h1 id="prejoin-topic">{meeting.topic}</h1>
+          <p className="flown-prejoin-when">
+            {meeting.live ? <span className="flown-prejoin-live">Live</span> : <CalendarClock aria-hidden="true" />}
+            {whenText(meeting)}
+          </p>
+          <p className="flown-prejoin-host">
+            {hostAvatar ? <img src={hostAvatar} alt="" /> : <span aria-hidden="true">{initials(isHost ? displayName || meeting.hostName : meeting.hostName)}</span>}
+            {isHost ? 'You are the host' : `Hosted by ${meeting.hostName}`}
+          </p>
+          {phase.kind === 'waiting' ? (
+            <div className="flown-prejoin-waiting" role="status">
+              <LoaderCircle className="flown-spin" aria-hidden="true" />
+              <div>
+                <h2>Waiting for the host to let you in</h2>
+                <p>{meeting.hostName.split(' ')[0]} has been told you are here. Keep this page open.</p>
+              </div>
+              <button type="button" className="flown-room-ghost" onClick={() => void cancelWaiting()}>Cancel</button>
+            </div>
+          ) : meeting.locked && !isHost ? (
+            <p className="flown-prejoin-note"><Lock aria-hidden="true" /> The host has locked this meeting. Nobody new can join right now.</p>
+          ) : (
+            <form className="flown-prejoin-form" onSubmit={(event) => void join(event)} noValidate>
+              {viewer ? (
+                <p className="flown-prejoin-as">Joining as <strong>{viewer.name}</strong></p>
+              ) : (
+                <>
+                  <label htmlFor="join-name">Your name</label>
+                  <input id="join-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} placeholder="First and last name" />
+                  <label htmlFor="join-email">Email <span>(optional)</span></label>
+                  <input id="join-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={320} placeholder="So the host knows who you are" />
+                </>
+              )}
+              {meeting.needsPasscode && !isHost && (
+                <>
+                  <label htmlFor="join-passcode">Passcode</label>
+                  <input id="join-passcode" value={passcode} onChange={(event) => setPasscode(event.target.value)} autoComplete="off" maxLength={10} inputMode="numeric" />
+                </>
+              )}
+              {error && <p className="flown-prejoin-error" role="alert">{error}</p>}
+              <button type="submit" className="flown-prejoin-start" disabled={busy || changingBackground} aria-busy={busy}>
+                {busy && <LoaderCircle className="flown-spin" aria-hidden="true" />}
+                {busy ? (isHost && !meeting.live ? 'Starting…' : 'Joining…') : action}
+              </button>
+              {!admittedDirectly && <p className="flown-prejoin-hint">The host will let you in.</p>}
+            </form>
+          )}
+        </section>
+
+          <section className="flown-prejoin-settings" aria-labelledby="prejoin-devices-title">
+          <h2 id="prejoin-devices-title">Device settings</h2>
           <div className="flown-prejoin-devices">
-            <div className="flown-prejoin-mic">
-              <label>Microphone
-                <select value={chosen.audioinput ?? ''} onChange={(event) => void pickDevice('audioinput', event.target.value)} disabled={!list('audioinput').length}>
-                  <option value="">{list('audioinput').length ? 'System default' : 'Not detected'}</option>
-                  {list('audioinput').filter((device) => device.deviceId !== 'default').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>)}
-                </select>
-              </label>
+            <div className="flown-prejoin-device">
+              <label htmlFor="prejoin-microphone">Microphone</label>
+              <select id="prejoin-microphone" value={chosen.audioinput ?? ''} onChange={(event) => void pickDevice('audioinput', event.target.value)} disabled={!list('audioinput').length}>
+                <option value="">{list('audioinput').length ? 'System default' : 'Not detected'}</option>
+                {list('audioinput').filter((device) => device.deviceId !== 'default').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${index + 1}`}</option>)}
+              </select>
               <MicLevel track={audio} enabled={micOn} />
             </div>
-            <label>Camera
-              <select value={chosen.videoinput ?? ''} onChange={(event) => void pickDevice('videoinput', event.target.value)} disabled={!list('videoinput').length || changingBackground}>
+            <div className="flown-prejoin-device">
+              <label htmlFor="prejoin-camera">Camera</label>
+              <select id="prejoin-camera" value={chosen.videoinput ?? ''} onChange={(event) => void pickDevice('videoinput', event.target.value)} disabled={!list('videoinput').length || changingBackground}>
                 <option value="">{list('videoinput').length ? 'System default' : 'Not detected'}</option>
                 {list('videoinput').filter((device) => device.deviceId !== 'default').map((device, index) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${index + 1}`}</option>)}
               </select>
-            </label>
+              <p className="flown-prejoin-status" data-state={cameraState}><span aria-hidden="true" />{cameraStatus}</p>
+            </div>
           </div>
           <details className="flown-prejoin-advanced">
             <summary><Settings2 aria-hidden="true" /> Advanced device settings <ChevronDown aria-hidden="true" /></summary>
             <div className="flown-prejoin-devices">
-              <div>
+              <div className="flown-prejoin-device">
                 <label>Speaker
                   <select value={chosen.audiooutput ?? ''} onChange={(event) => void pickDevice('audiooutput', event.target.value)} disabled={!supportsSpeakerSelection() || !list('audiooutput').some((device) => device.deviceId !== 'default')}>
                     <option value="">System default</option>
@@ -445,69 +538,19 @@ export const JoinMeetingPage: React.FC<{ code: string }> = ({ code }) => {
                 </label>
                 <SpeakerTest key={chosen.audiooutput ?? ''} speakerId={chosen.audiooutput} />
               </div>
-              <label>Camera background
-                <select value={background} disabled={!video || changingBackground} onChange={(event) => void changeBackground(event.target.value as MeetingBackground)}>
-                  <option value="none">None</option><option value="blur">Blur</option><option value="mountains">Flown mountains</option>
-                </select>
+              <div className="flown-prejoin-device">
+                <label>Camera background
+                  <select value={background} disabled={!video || changingBackground} onChange={(event) => void changeBackground(event.target.value as MeetingBackground)}>
+                    <option value="none">None</option><option value="blur">Blur</option><option value="mountains">Flown mountains</option>
+                  </select>
+                </label>
                 {!video && <small>Turn on your camera to choose an effect.</small>}
                 {changingBackground && <small role="status">Applying background…</small>}
-              </label>
+              </div>
             </div>
           </details>
           {deviceMessage && <p className="flown-prejoin-note" role="status">{deviceMessage}</p>}
-        </section>
-
-        <section className="flown-prejoin-side" aria-labelledby="prejoin-topic">
-          <div className="flown-prejoin-info">
-            <h1 id="prejoin-topic">{meeting.topic}</h1>
-            <p className="flown-prejoin-when">
-              {meeting.live ? <span className="flown-prejoin-live">Live</span> : <CalendarClock aria-hidden="true" />}
-              {whenText(meeting)}
-            </p>
-            <p className="flown-prejoin-host">
-              {meeting.hostAvatar ? <img src={meeting.hostAvatar} alt="" /> : null}
-              {isHost ? 'You are the host' : `Hosted by ${meeting.hostName}`}
-            </p>
-          </div>
-          <div className="flown-prejoin-action">
-            {phase.kind === 'waiting' ? (
-              <div className="flown-prejoin-waiting" role="status">
-                <LoaderCircle className="flown-spin" aria-hidden="true" />
-                <div>
-                  <h2>Waiting for the host to let you in</h2>
-                  <p>{meeting.hostName.split(' ')[0]} has been told you are here. Keep this page open.</p>
-                </div>
-                <button type="button" className="flown-room-ghost" onClick={() => void cancelWaiting()}>Cancel</button>
-              </div>
-            ) : meeting.locked && !isHost ? (
-              <p className="flown-prejoin-note"><Lock aria-hidden="true" /> The host has locked this meeting. Nobody new can join right now.</p>
-            ) : (
-              <form className="flown-prejoin-form" onSubmit={(event) => void join(event)} noValidate>
-                {viewer ? (
-                  <p className="flown-prejoin-as">Joining as <strong>{viewer.name}</strong></p>
-                ) : (
-                  <>
-                    <label htmlFor="join-name">Your name</label>
-                    <input id="join-name" value={name} onChange={(event) => setName(event.target.value)} autoComplete="name" maxLength={80} placeholder="First and last name" />
-                    <label htmlFor="join-email">Email <span>(optional)</span></label>
-                    <input id="join-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" maxLength={320} placeholder="So the host knows who you are" />
-                  </>
-                )}
-                {meeting.needsPasscode && !isHost && (
-                  <>
-                    <label htmlFor="join-passcode">Passcode</label>
-                    <input id="join-passcode" value={passcode} onChange={(event) => setPasscode(event.target.value)} autoComplete="off" maxLength={10} inputMode="numeric" />
-                  </>
-                )}
-                {error && <p className="flown-prejoin-error" role="alert">{error}</p>}
-                <button type="submit" className="flown-room-primary is-wide" disabled={busy || changingBackground} aria-busy={busy}>
-                  {busy ? 'Joining…' : action}
-                </button>
-                {!admittedDirectly && <p className="flown-prejoin-hint">The host will let you in.</p>}
-              </form>
-            )}
-          </div>
-        </section>
+          </section>
       </main>
     </div>
   );
