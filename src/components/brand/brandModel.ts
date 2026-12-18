@@ -1,8 +1,8 @@
 export const BRAND_GROUPS = [
   ['Overview', [['', 'Dashboard']]],
-  ['Social media', [['accounts','Accounts'],['publishing','Publishing'],['calendar','Calendar'],['inbox','Inbox']]],
+  ['Publishing', [['accounts','Accounts'],['publishing','Publishing'],['calendar','Calendar'],['inbox','Inbox']]],
   ['Marketing', [['campaigns','Campaigns'],['content','Content Manager'],['media','Media Library'],['identity','Brand Center']]],
-  ['Insights', [['analytics','Analytics'],['reports','Reports'],['contacts','Contacts & Audience']]],
+  ['Audience', [['analytics','Analytics'],['reports','Reports'],['contacts','Contacts & Audience']]],
   ['Settings', [['integrations','Integrations'],['preferences','Preferences']]],
 ] as const;
 export const BRAND_PAGES = BRAND_GROUPS.flatMap(([,pages]) => [...pages]);
@@ -10,13 +10,13 @@ export const brandHref = (section = '',id = '') => `/brand${section ? `/${sectio
 export const PLATFORM = { x:'X',youtube:'YouTube',linkedin:'LinkedIn',instagram:'Instagram' } as const;
 export type Platform = keyof typeof PLATFORM;
 export const platforms = Object.keys(PLATFORM) as Platform[];
-export type Account = { id:string; provider:Platform; name:string; handle:string|null; status:'connected'|'expired'|'disconnected'; expires_at:string|null };
+export type Account = { id:string; provider:Platform; name:string; handle:string|null; status:'connected'|'expired'|'disconnected'; expires_at:string|null; updated_at?:string };
 export type Variant = { caption?:string; title?:string; privacy?:string; madeForKids?:boolean };
 export type Post = { id:string; title:string; caption:string; topic:string|null; state:'idea'|'draft'|'archived';
   campaign_id:string|null; media_id:string|null; targets:Record<string,Variant>; planned_date:string|null; created_at:string };
-export type Delivery = { id:string; post_id:string; account_id:string; scheduled_at:string; completed_at:string|null;
+export type Delivery = { id:string; post_id:string; account_id:string; scheduled_at:string; approved_at?:string; completed_at:string|null; title?:string; media_id?:string|null;
   status:'queued'|'sending'|'published'|'failed'|'uncertain'|'cancelled'; external_url:string|null; failure:string|null; result:{ privacy?:string|null }|null };
-export type Campaign = { id:string; name:string; objective:string|null; description:string|null; starts_on:string|null; ends_on:string|null; notes:string|null; status:string };
+export type Campaign = { id:string; name:string; objective:string|null; description:string|null; starts_on:string|null; ends_on:string|null; notes:string|null; status:string; created_at?:string };
 export type Media = { id:string; name:string; folder:string|null; tags:string|null; description:string|null; mime:string; bytes:number; storage_path:string; campaign_id:string|null };
 export type Thread = { id:string; account_id:string; delivery_id:string|null; author:string|null; body:string; occurred_at:string;
   status:'unread'|'open'|'resolved'; assigned_to:string|null; replied_at:string|null; reply_pending_at:string|null; can_reply:boolean };

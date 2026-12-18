@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { supabase } from '../../lib/supabase';
-import { BrandLink, brandCall, ListState, type List } from './brandData';
+import { BrandLink, brandCall, ListState, openAuthorization, type List } from './brandData';
 import { brandHref, formatTime, PLATFORM, platformHelp, platforms, readable,
   type Account,type Configuration,type Delivery,type Thread } from './brandModel';
 
@@ -13,12 +13,8 @@ export function Accounts({ accounts,configuration,configError,admin,integrations
     setBusy(true);setError('');setNote('');
     try {
       const result=await brandCall<{ url?:string; disconnected?:boolean; available?:boolean; inboxUnavailable?:boolean }>(payload);
-      if (result.url) {
-        const url=new URL(result.url);
-        if (url.protocol!=='https:' || !['x.com','accounts.google.com','www.linkedin.com','www.instagram.com'].includes(url.hostname))
-          throw new Error('Brand returned an unexpected authorization address.');
-        window.location.assign(url.href);
-      } else {
+      if (result.url) openAuthorization(result.url);
+      else {
         reload();setNote(result.disconnected ? 'Disconnected. Queued posts for this account were cancelled.'
           : result.inboxUnavailable ? 'Metrics updated. The provider did not allow comment access.'
           : result.available ? 'Available metrics and comments refreshed.' : 'This account has no configured analytics sync.');

@@ -3,9 +3,9 @@ import { followWorkspaceLink } from '../../lib/navigate';
 import { supabase } from '../../lib/supabase';
 import type { Media } from './brandModel';
 
-export function BrandLink({ href,children,primary }: { href:string; children:ReactNode; primary?:boolean }) {
+export function BrandLink({ href,children,primary,className,label }: { href:string; children:ReactNode; primary?:boolean; className?:string; label?:string }) {
   const click=(event:MouseEvent<HTMLAnchorElement>)=>followWorkspaceLink(event,href);
-  return <a className={primary ? 'br-primary' : undefined} href={href} onClick={click}>{children}</a>;
+  return <a className={[primary ? 'br-primary' : '',className ?? ''].filter(Boolean).join(' ') || undefined} href={href} onClick={click} aria-label={label}>{children}</a>;
 }
 export async function brandCall<T>(body:Record<string,unknown>) {
   const { data,error }=await supabase.functions.invoke<T>('brand',{ body });
@@ -18,6 +18,18 @@ export async function brandCall<T>(body:Record<string,unknown>) {
   }
   if (!data) throw new Error('Brand returned no response.');
   return data;
+}
+const AUTHORIZATION_HOSTS=['x.com','accounts.google.com','www.linkedin.com','www.instagram.com'];
+/** Sends the browser to a provider's sign-in page, but only to the providers Brand connects to. */
+export function openAuthorization(address:string) {
+  const url=new URL(address);
+  if (url.protocol!=='https:' || !AUTHORIZATION_HOSTS.includes(url.hostname)) throw new Error('Brand returned an unexpected authorization address.');
+  window.location.assign(url.href);
+}
+export async function startConnection(provider:string) {
+  const result=await brandCall<{ url?:string }>({ action:'connect',provider });
+  if (!result.url) throw new Error('Brand did not return an authorization address.');
+  openAuthorization(result.url);
 }
 export type List<T> = { rows:T[]; error:string; loading:boolean; truncated:boolean };
 export function useBrandList<T>(table:string,order:string,revision:number,columns='*',limit=250): List<T> {

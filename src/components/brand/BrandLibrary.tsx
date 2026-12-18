@@ -17,7 +17,8 @@ function useSave(reload:()=>void) {
 const optional = (form:FormData,key:string) => String(form.get(key) ?? '').trim() || null;
 
 export function Campaigns({ campaigns,posts,media,deliveries,reload }: { campaigns:List<Campaign>; posts:Post[]; media:Media[]; deliveries:Delivery[]; reload:()=>void }) {
-  const [edit,setEdit]=useState<Campaign|null|undefined>();
+  // The dashboard's "Create campaign" arrives with ?new and opens the form straight away.
+  const [edit,setEdit]=useState<Campaign|null|undefined>(()=>new URLSearchParams(location.search).has('new') ? null : undefined);
   const { busy,save,message }=useSave(reload);
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault();
