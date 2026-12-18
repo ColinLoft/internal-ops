@@ -6,6 +6,7 @@ import { checkForUpdate, installApp, useAppUpdate } from '../../lib/appUpdate';
 import { activeCustomStatus, STATUS_CLEAR_OPTIONS, statusExpiry, type StatusClearOption } from '../../lib/customStatus';
 import { userFacingError } from '../../lib/userFacingError';
 import { OPEN_SHORTCUTS_EVENT } from '../common/ShortcutsHelp';
+import { menuKeys } from './TopbarPopover';
 
 type View = 'menu' | 'status' | 'themes';
 
@@ -67,7 +68,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
 
   if (view === 'status') {
     return (
-      <div ref={panelRef} role="group" aria-label="Set a status" className="workspace-profile-menu">
+      <div ref={panelRef} role="group" aria-label="Set a status" className="workspace-profile-menu flown-popover-surface">
         <form onSubmit={(event) => void saveStatus(event)} className="workspace-profile-view">
           <header className="workspace-profile-subhead">
             <button type="button" aria-label="Back" onClick={() => setView('menu')} className="workspace-profile-icon-button"><ArrowLeft aria-hidden="true" /></button>
@@ -97,7 +98,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
 
   if (view === 'themes') {
     return (
-      <div ref={panelRef} role="group" aria-label="Themes" className="workspace-profile-menu">
+      <div ref={panelRef} role="group" aria-label="Themes" className="workspace-profile-menu flown-popover-surface">
         <div className="workspace-profile-view">
           <header className="workspace-profile-subhead">
             <button type="button" aria-label="Back" onClick={() => setView('menu')} className="workspace-profile-icon-button"><ArrowLeft aria-hidden="true" /></button>
@@ -124,7 +125,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
   }
 
   return (
-    <div ref={panelRef} role="group" aria-label="Profile and settings" className="workspace-profile-menu">
+    <div ref={panelRef} role="group" aria-label="Profile and settings" className="workspace-profile-menu flown-popover-surface" onKeyDown={menuKeys}>
       <button type="button" onClick={run(() => setIsProfileSettingsOpen(true))} className="workspace-profile-identity" aria-label="Edit profile">
         <span className="workspace-profile-avatar-badge workspace-profile-avatar">
           {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : initials || <UserRound aria-hidden="true" />}
@@ -133,6 +134,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
         <span className="min-w-0 flex-1">
           <span className="workspace-profile-name">{currentUser.name || currentUser.email || 'Your account'}</span>
           {currentUser.name && currentUser.email && <span className="workspace-profile-presence">{currentUser.email}</span>}
+          <span className="sr-only">{online ? 'Online' : 'Offline'}</span>
         </span>
         <ChevronRight className="workspace-profile-chevron" aria-hidden="true" />
       </button>
@@ -176,7 +178,7 @@ export const ProfileMenu: React.FC<ProfileMenuProps> = ({ initials, onClose, onH
       </div>
 
       <div className="workspace-profile-section">
-        <button type="button" onClick={() => void logout()} className="workspace-menu-item">
+        <button type="button" onClick={() => void logout()} className="workspace-menu-item" data-danger="">
           <LogOut aria-hidden="true" className="workspace-menu-icon" /><span className="workspace-menu-label">Log out</span>
         </button>
       </div>

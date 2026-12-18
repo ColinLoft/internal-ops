@@ -70,9 +70,9 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
   };
 
   return (
-    <div ref={dialogRef} role="dialog" aria-labelledby={`${id}-title`} tabIndex={-1} className="notification-popover">
+    <div ref={dialogRef} role="dialog" aria-labelledby={`${id}-title`} tabIndex={-1} className="notification-popover flown-popover-surface">
       <header className="notification-popover-header">
-        <h2 id={`${id}-title`}>Notifications</h2>
+        <h2 id={`${id}-title`}>Notifications{unread.all > 0 && <span className="notification-popover-badge">{unread.all > 99 ? '99+' : unread.all}<span className="sr-only"> unread</span></span>}</h2>
         <button type="button" className="notification-popover-mark" disabled={!unread.all} onClick={() => {
           dialogRef.current?.focus();
           markAllNotificationsRead();
@@ -80,7 +80,7 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
           Mark all as read
         </button>
         <button type="button" className="notification-popover-close" onClick={onClose} aria-label="Close notifications">
-          <X size={14} aria-hidden="true" />
+          <X size={16} aria-hidden="true" />
         </button>
       </header>
 
@@ -126,6 +126,7 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
                         <span className="notification-popover-meta">
                           {!item.isRead && <span className="sr-only">Unread. </span>}
                           <span data-overdue={overdue || undefined}>{overdue ? 'Overdue' : typeLabels[item.type]}</span>
+                          {timestamp && <span aria-hidden="true">·</span>}
                           {timestamp && (date
                             ? <time className="notification-popover-time" dateTime={date.toISOString()} title={fullTimestamp}>{timestamp}</time>
                             : <span className="notification-popover-time">{timestamp}</span>)}
@@ -144,7 +145,7 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
                           markNotificationRead(item.id);
                         }}
                       >
-                        <Check size={18} aria-hidden="true" />
+                        <Check size={16} aria-hidden="true" />
                       </button>
                     )}
                   </li>
@@ -154,8 +155,9 @@ export const NotificationCenter: React.FC<{ onClose: () => void }> = ({ onClose 
           </div>
         )) : (
           <div className="notification-popover-empty">
-            <Bell size={22} aria-hidden="true" />
+            <span className="notification-popover-empty-icon"><Bell size={20} aria-hidden="true" /></span>
             <p>{tab === 'messages' ? 'No message notifications' : tab === 'system' ? 'No system notifications' : 'You’re all caught up'}</p>
+            <span>{tab === 'all' ? 'New activity will show up here.' : 'Nothing in this category right now.'}</span>
           </div>
         )}
       </div>

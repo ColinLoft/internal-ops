@@ -25,16 +25,28 @@ describe('App-local section nav', () => {
     await act(async () => root.render(<AppLocalShell app="finance" routePath="/company/grants/g-1"><p>Grant</p></AppLocalShell>));
     expect(desktopLinks().filter((link) => link.getAttribute('aria-current') === 'page').map((link) => link.getAttribute('href'))).toEqual(['/company/grants']);
     const groups = [...container.querySelectorAll('.app-local-desktop details > summary')].map((group) => group.textContent);
-    expect(groups).toEqual(['Finances', 'Funding', 'Resources']);
+    expect(groups).toEqual(['Banking', 'Management', 'Funding', 'More']);
     expect(desktopLinks().find((link) => link.getAttribute('href') === '/company/grants')?.closest('details')?.open).toBe(true);
-    expect(desktopLinks().filter((link) => link.closest('details')?.textContent?.startsWith('Finances')).map((link) => link.textContent))
-      .toEqual(['Account details', 'Transactions', 'Cards', 'Invoices', 'Check deposits', 'Reimbursements', 'Budget']);
+    const inGroup = (label: string) => desktopLinks().filter((link) => link.closest('details')?.querySelector('summary')?.textContent === label).map((link) => link.textContent);
+    expect(inGroup('Banking')).toEqual(['Overview', 'Accounts', 'Transactions', 'Cards', 'Check deposits']);
+    expect(inGroup('Management')).toEqual(['Invoices', 'Expenses & budget', 'Reimbursements']);
+    expect(inGroup('Funding')).toEqual(['Grants', 'Donations', 'Payments']);
+    expect(inGroup('More')).toEqual(['Find grants', 'Grant resources', 'Documents']);
+    const more = [...container.querySelectorAll<HTMLDetailsElement>('.app-local-desktop details')].find((group) => group.querySelector('summary')?.textContent === 'More');
+    expect(more?.open).toBe(false);
     expect(container.querySelector('.app-local-desktop a[href="/finance/demo"]')).toBeNull();
     expect(container.querySelector('.app-local-desktop a[href="/finance/demo/transactions"]')).toBeNull();
     expect(container.querySelector('.app-local-desktop a[href="/engineering/flown/donations"]')).toBeNull();
     expect(container.textContent).not.toMatch(/fiscal sponsor/i);
     expect(container.querySelector('.app-local-mobile summary')?.textContent).toContain('Grants');
     expect(container.textContent).toContain('Grant');
+  });
+
+  it('opens the collapsed More group when one of its pages is current', async () => {
+    await act(async () => root.render(<AppLocalShell app="finance" routePath="/company/find-grants"><p>Find</p></AppLocalShell>));
+    const current = desktopLinks().find((link) => link.getAttribute('aria-current') === 'page');
+    expect(current?.getAttribute('href')).toBe('/company/find-grants');
+    expect(current?.closest('details')?.open).toBe(true);
   });
 
   it('keeps sample banking and reporting destinations reachable inside Preview', async () => {

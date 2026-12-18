@@ -5,16 +5,18 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { ProfileMenu } from './ProfileMenu';
 import { checkForUpdate } from '../../lib/appUpdate';
+import { TopbarPopover } from './TopbarPopover';
 
 type HelpKind = 'bug' | 'it';
 
 type WorkspaceProfileProps = {
   open: boolean;
+  anchor: React.RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
   onClose: () => void;
 };
 
-export const WorkspaceProfile = React.forwardRef<HTMLButtonElement, WorkspaceProfileProps>(({ open, onToggle, onClose }, triggerRef) => {
+export const WorkspaceProfile = React.forwardRef<HTMLButtonElement, WorkspaceProfileProps>(({ open, anchor, onToggle, onClose }, triggerRef) => {
   const { currentUser } = useWorkspace();
   const panelId = useId();
   const [helpKind, setHelpKind] = useState<HelpKind | null>(null);
@@ -68,7 +70,7 @@ export const WorkspaceProfile = React.forwardRef<HTMLButtonElement, WorkspacePro
           {currentUser.status === 'online' && <span className="workspace-profile-presence-dot" />}
         </span>
       </button>
-      {open && <div id={panelId} className="workspace-topbar-panel"><ProfileMenu initials={initials} onClose={onClose} onHelp={openHelpForm} /></div>}
+      <TopbarPopover open={open} anchor={anchor} id={panelId}><ProfileMenu initials={initials} onClose={onClose} onHelp={openHelpForm} /></TopbarPopover>
 
       {helpKind && createPortal(
         <div role="dialog" aria-modal="true" aria-labelledby="workspace-help-title" className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 p-4">

@@ -11,6 +11,7 @@ import { QuickAddMenu, quickAddItemsFor } from './QuickAddMenu';
 import { allowedPages } from './pageIndex';
 import { allowedAppGroups, appGroupForPath } from './appGroups';
 import { WorkspaceProfile } from './WorkspaceProfile';
+import { TopbarPopover } from './TopbarPopover';
 
 const WorkspaceApps: React.FC<{ routePath: string; onNavigate: () => void }> = ({ routePath, onNavigate }) => {
   const access = useAllAppAccess();
@@ -18,8 +19,11 @@ const WorkspaceApps: React.FC<{ routePath: string; onNavigate: () => void }> = (
   const readiness = useAppReadiness();
   const current = appGroupForPath(routePath);
   return (
-    <nav aria-label="Workspace apps" className="workspace-apps">
-      <p className="workspace-apps-heading">Flown apps{current && <span>In {current.label}</span>}</p>
+    <nav aria-label="Workspace apps" className="workspace-apps flown-popover-surface">
+      <header className="flown-popover-head">
+        <p className="flown-popover-title">Flown apps</p>
+        <p className="flown-popover-sub">Your workspace</p>
+      </header>
       <ul className="workspace-apps-grid">
         {allowedAppGroups(access, isVisible).map(({ id, label, href, icon: Icon }) => {
           const preview = (id === 'crm' || id === 'make') && readiness[id] === 'preview';
@@ -91,21 +95,19 @@ export const WorkspaceTopBar: React.FC<{ routePath: string }> = ({ routePath }) 
           <Plus aria-hidden="true" strokeWidth={2.25} /><span>New</span>
           <ChevronDown aria-hidden="true" strokeWidth={2} className="workspace-topbar-create-caret" />
         </button>
-        {open === 'quickadd' && (
-          <div className="workspace-topbar-panel">
-            <QuickAddMenu items={quickAddItems} onAddEvent={() => setIsAddEventOpen(true)} onDone={() => setOpen(null)} />
-          </div>
-        )}
+        <TopbarPopover open={open === 'quickadd'} anchor={triggers.quickadd}>
+          <QuickAddMenu items={quickAddItems} onAddEvent={() => setIsAddEventOpen(true)} onDone={() => setOpen(null)} />
+        </TopbarPopover>
         <button ref={triggers.notifications} type="button" data-onboarding-target="notifications-button" title="Notifications" aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'} aria-expanded={open === 'notifications'} aria-haspopup="dialog" className="workspace-topbar-control" onClick={() => toggle('notifications')}>
           <Bell aria-hidden="true" strokeWidth={1.75} />
           {count > 0 && <span className="workspace-topbar-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
         </button>
-        {open === 'notifications' && <div className="workspace-topbar-panel"><NotificationCenter onClose={() => closeTo('notifications')} /></div>}
-        <button ref={triggers.apps} type="button" title="Workspace apps" aria-label="Workspace apps" aria-expanded={open === 'apps'} className="workspace-topbar-control" onClick={() => toggle('apps')}>
+        <TopbarPopover open={open === 'notifications'} anchor={triggers.notifications}><NotificationCenter onClose={() => closeTo('notifications')} /></TopbarPopover>
+        <button ref={triggers.apps} type="button" title="Workspace apps" aria-label="Workspace apps" aria-haspopup="true" aria-expanded={open === 'apps'} className="workspace-topbar-control" onClick={() => toggle('apps')}>
           <Grip aria-hidden="true" strokeWidth={1.75} />
         </button>
-        {open === 'apps' && <div className="workspace-topbar-panel"><WorkspaceApps routePath={routePath} onNavigate={() => closeTo('apps')} /></div>}
-        <WorkspaceProfile ref={triggers.profile} open={open === 'profile'} onToggle={() => toggle('profile')} onClose={() => closeTo('profile')} />
+        <TopbarPopover open={open === 'apps'} anchor={triggers.apps}><WorkspaceApps routePath={routePath} onNavigate={() => closeTo('apps')} /></TopbarPopover>
+        <WorkspaceProfile ref={triggers.profile} anchor={triggers.profile} open={open === 'profile'} onToggle={() => toggle('profile')} onClose={() => closeTo('profile')} />
       </div>
     </header>
   );

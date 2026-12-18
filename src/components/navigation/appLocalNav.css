@@ -73,6 +73,17 @@ html[data-theme='dark'] #root .app-local-nav .app-local-links a[aria-current='pa
 .app-local-nav[data-local-app='finance'] .app-local-group summary svg { width: 14px; height: 14px; transform: rotate(-90deg); }
 .app-local-nav[data-local-app='finance'] .app-local-group[open] summary svg { transform: none; }
 html[data-theme='dark'] .app-local-nav[data-local-app='finance'] { --local-panel: #111319; --local-raised: #1a1e27; --local-muted: #a7afbd; }
+/* Banking-style grouping: small captions, a quiet rail and one clear active row. */
+.app-local-nav[data-local-app='finance'] .app-local-links { gap: 16px; }
+.app-local-nav[data-local-app='finance'] .app-local-caption { margin: 0 8px 2px; font-size: 11px; font-weight: 600; letter-spacing: 0; }
+.app-local-nav[data-local-app='finance'] .app-local-group[data-collapsible] { padding-top: 10px; border-top: 1px solid var(--local-raised); }
+.app-local-nav[data-local-app='finance'] .app-local-links a { position: relative; font-size: 13px; }
+.app-local-nav[data-local-app='finance'] .app-local-links a svg { color: var(--local-muted); }
+.app-local-nav[data-local-app='finance'] .app-local-links a[aria-current='page'] { font-weight: 600; }
+.app-local-nav[data-local-app='finance'] .app-local-links a[aria-current='page'] svg { color: #3478f6; }
+.app-local-nav[data-local-app='finance'] .app-local-links a[aria-current='page']::before { position: absolute; top: 9px; bottom: 9px; left: -10px; width: 3px; border-radius: 0 3px 3px 0; background: #3478f6; content: ''; }
+html[data-theme='dark'] .app-local-nav[data-local-app='finance'] { --local-muted: #9298a3; }
+html[data-theme='dark'] #root .app-local-nav[data-local-app='finance'] .app-local-links a[aria-current='page'] { background: #171c25; color: #f1f3f6; }
 html[data-theme='dark'] .app-local-shell[data-local-app='finance'] { background: var(--flown-ground); }
 @media (min-width: 961px) {
   .app-local-shell[data-local-app='finance'] { grid-template-columns: 188px minmax(0, 1fr); }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { BookOpen, ChartNoAxesColumn, ChevronDown, CircleDollarSign, CreditCard, FileText, FlaskConical, FolderOpen, Gift, HandCoins, Heart, House, Landmark, List, Receipt, ScanLine, Search, Wallet, Wrench, type LucideIcon } from 'lucide-react';
+import { ArrowLeftRight, BookOpen, ChartNoAxesColumn, ChevronDown, CircleDollarSign, CreditCard, FileText, FlaskConical, FolderOpen, Gift, HandCoins, Heart, Landmark, LayoutDashboard, List, Receipt, ScanLine, Search, Wallet, Wrench, type LucideIcon } from 'lucide-react';
 import { followWorkspaceLink } from '../../lib/navigate';
 import { useAllAppAccess } from '../../lib/useAppAccess';
 import { useModuleVisibility } from '../../lib/useModuleVisibility';
@@ -9,7 +9,7 @@ import { sections as financeDemoSections } from '../finance/financeDemo';
 import './appLocalNav.css';
 
 export type LocalNavItem = { href: string; label: string; tag?: string };
-export type LocalNavGroup = { label?: string; note?: string; items: LocalNavItem[] };
+export type LocalNavGroup = { label?: string; note?: string; items: LocalNavItem[]; collapsed?: boolean };
 export type LocalApp = 'finance' | 'make';
 
 const isCurrent = (href: string, routePath: string) => {
@@ -41,13 +41,13 @@ function useFinancePages(): LocalNavItem[] {
     .map((member) => ({ href: member.path, label: member.label })), [access, isVisible]);
 }
 
-const financeGroups: [string | undefined, string[]][] = [
-  [undefined, ['/finance']],
-  ['Finances', ['/finance/account', '/finance/activity', '/finance/cards', '/finance/invoices', '/finance/checks', '/finance/reimbursements', '/engineering/flown/budget-expenses']],
-  ['Funding', ['/company/grants', '/finance/donations', '/engineering/flown/donations', '/finance/payments']],
-  ['Resources', ['/company/find-grants', '/company/resources', '/finance/documents']],
+const financeGroups: { label: string; paths: string[]; collapsed?: boolean }[] = [
+  { label: 'Banking', paths: ['/finance', '/finance/account', '/finance/activity', '/finance/cards', '/finance/checks'] },
+  { label: 'Management', paths: ['/finance/invoices', '/engineering/flown/budget-expenses', '/finance/reimbursements'] },
+  { label: 'Funding', paths: ['/company/grants', '/finance/donations', '/engineering/flown/donations', '/finance/payments'] },
+  { label: 'More', paths: ['/company/find-grants', '/company/resources', '/finance/documents'], collapsed: true },
 ];
-const financeLabels: Record<string, string> = { '/engineering/flown/budget-expenses': 'Budget' };
+const financeLabels: Record<string, string> = { '/finance/account': 'Accounts', '/engineering/flown/budget-expenses': 'Expenses & budget' };
 
 export function useLocalNavGroups(app: LocalApp): LocalNavGroup[] {
   const finance = useFinancePages();
@@ -55,8 +55,8 @@ export function useLocalNavGroups(app: LocalApp): LocalNavGroup[] {
   if (app === 'finance') {
     // The Donations page links to the donation records, so only list the records for people without it.
     const hidden = finance.some(({ href }) => href === '/finance/donations') ? '/engineering/flown/donations' : '';
-    return financeGroups.map(([label, paths]) => ({
-      label,
+    return financeGroups.map(({ label, paths, collapsed }) => ({
+      label, collapsed,
       items: paths.filter((path) => path !== hidden).flatMap((path) => finance.filter(({ href }) => href === path))
         .map((item) => ({ ...item, label: financeLabels[item.href] ?? (item.href === '/engineering/flown/donations' ? 'Donations' : item.label) })),
     })).filter((group) => group.items.length > 0);
@@ -72,7 +72,7 @@ const appMeta: Record<LocalApp, { label: string; icon: LucideIcon }> = {
   make: { label: 'Make', icon: Wrench },
 };
 const financeIcons: Record<string, LucideIcon> = {
-  '/finance': House, '/finance/activity': List, '/finance/demo': FlaskConical, '/finance/account': Landmark, '/finance/cards': CreditCard,
+  '/finance': LayoutDashboard, '/finance/activity': ArrowLeftRight, '/finance/demo': FlaskConical, '/finance/account': Landmark, '/finance/cards': CreditCard,
   '/finance/checks': ScanLine, '/finance/invoices': FileText, '/finance/donations': Gift, '/finance/payments': CircleDollarSign,
   '/finance/reimbursements': Receipt, '/finance/documents': FolderOpen,
   '/finance/demo/accounts': Landmark, '/finance/demo/transactions': List, '/finance/demo/cards': CreditCard,
@@ -81,10 +81,10 @@ const financeIcons: Record<string, LucideIcon> = {
   '/engineering/flown/budget-expenses': Wallet, '/engineering/flown/donations': Heart,
 };
 
-function FinanceNavGroup({ label, current, children }: { label: string; current: boolean; children: ReactNode }) {
+function FinanceNavGroup({ label, current, collapsed, children }: { label: string; current: boolean; collapsed?: boolean; children: ReactNode }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   useEffect(() => { if (current && disclosure.current) disclosure.current.open = true; }, [current]);
-  return <details ref={disclosure} className="app-local-group" open>
+  return <details ref={disclosure} className="app-local-group" data-collapsible={collapsed || undefined} open={!collapsed || current}>
     <summary className="app-local-caption">{label}<ChevronDown aria-hidden="true" /></summary>
     {children}
   </details>;
@@ -112,7 +112,7 @@ export function AppLocalNav({ app, routePath, groups }: { app: LocalApp; routePa
         </a>;
       });
       return app === 'finance' && group.label
-        ? <FinanceNavGroup key={group.label} label={group.label} current={group.items.some((item) => item === current)}>{items}</FinanceNavGroup>
+        ? <FinanceNavGroup key={group.label} label={group.label} collapsed={group.collapsed} current={group.items.some((item) => item === current)}>{items}</FinanceNavGroup>
         : <div key={group.label ?? index} className="app-local-group" role="group" aria-label={group.label}>
           {group.label && <span className="app-local-caption">{group.label}</span>}
           {group.note && <span className="app-local-note">{group.note}</span>}{items}
