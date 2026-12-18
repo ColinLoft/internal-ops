@@ -1,4 +1,6 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
+import { followWorkspaceLink } from '../../lib/navigate';
+import type { AgentSource } from './agentTypes';
 
 // A small, safe markdown renderer: it builds React elements, never HTML strings.
 
@@ -6,9 +8,25 @@ type Inline = React.ReactNode;
 
 const SAFE_LINK = /^(https?:\/\/|mailto:|\/)/i;
 
+/** The sources of the reply being drawn, in the order they are listed under it. */
+export const CitationContext = createContext<AgentSource[]>([]);
+
+function Citation({ refId }: { refId: string }) {
+  const sources = useContext(CitationContext);
+  const index = sources.findIndex((source) => source.ref === refId);
+  if (index < 0) return null;
+  const source = sources[index];
+  const label = `Source ${index + 1}: ${source.title}`;
+  if (!source.href) return <sup className="agent-cite" title={label}>{index + 1}</sup>;
+  const internal = source.href.startsWith('/');
+  return <a className="agent-cite" href={source.href} title={label} aria-label={label}
+    target={internal ? undefined : '_blank'} rel={internal ? undefined : 'noreferrer'}
+    onClick={internal ? (event) => followWorkspaceLink(event, source.href!) : undefined}>{index + 1}</a>;
+}
+
 function inline(text: string, keyBase: string): Inline[] {
   const out: Inline[] = [];
-  const pattern = /(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(_[^_\s][^_]*_)|(\[[^\]]+\]\([^)\s]+\))|(~~[^~]+~~)/g;
+  const pattern = /(\s?\[[RW]\d{1,3}\](?!\())|(`[^`]+`)|(\*\*[^*]+\*\*)|(__[^_]+__)|(\*[^*\s][^*]*\*)|(_[^_\s][^_]*_)|(\[[^\]]+\]\([^)\s]+\))|(~~[^~]+~~)/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let index = 0;
@@ -16,7 +34,8 @@ function inline(text: string, keyBase: string): Inline[] {
     if (match.index > last) out.push(text.slice(last, match.index));
     const token = match[0];
     const key = `${keyBase}-${index++}`;
-    if (token.startsWith('`')) out.push(<code key={key}>{token.slice(1, -1)}</code>);
+    if (/^\s?\[[RW]\d/.test(token)) out.push(<Citation key={key} refId={token.trim().slice(1, -1)} />);
+    else if (token.startsWith('`')) out.push(<code key={key}>{token.slice(1, -1)}</code>);
     else if (token.startsWith('**') || token.startsWith('__')) out.push(<strong key={key}>{inline(token.slice(2, -2), key)}</strong>);
     else if (token.startsWith('~~')) out.push(<del key={key}>{token.slice(2, -2)}</del>);
     else if (token.startsWith('[')) {

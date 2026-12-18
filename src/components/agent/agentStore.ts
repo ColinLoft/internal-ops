@@ -111,3 +111,19 @@ export async function loadCapabilities(): Promise<Capabilities | null> {
   const { data } = await callAgent<{ capabilities: Capabilities }>({ action: 'capabilities' });
   return data?.capabilities ?? null;
 }
+
+/** Creates a task from an Agent draft once the person confirms it. Row level security decides whether they may. */
+export async function createTaskFromDraft(input: { title: string; description: string; dueDate: string | null; userId: string }) {
+  const { data, error } = await supabase.from('program_tasks').insert({
+    title: input.title.trim().slice(0, 200),
+    description: input.description.trim().slice(0, 8000) || null,
+    assigned_ids: [input.userId],
+    priority: 'medium',
+    due_date: input.dueDate || null,
+    status: 'not_started',
+    progress: 0,
+    created_by: input.userId,
+    source: 'agent',
+  }).select('id').single();
+  return { id: data ? String((data as { id: unknown }).id) : null, error };
+}

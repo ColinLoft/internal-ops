@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Box, Check, CheckCircle2, Copy, Download, FileSpreadsheet, FileText, Info, Mail, Maximize2, Presentation, RefreshCw } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, Box, Check, CheckCircle2, CircleDashed, Copy, Database, Download, FileSpreadsheet, FileText, Globe, Info, ListPlus, Mail, Maximize2, Presentation, RefreshCw } from 'lucide-react';
+import { followWorkspaceLink } from '../../lib/navigate';
 import { Markdown } from './AgentMarkdown';
 import { modelDimensions } from './agentModel';
 import { buildDocx, buildXlsx, documentLabel, download, DOCX_TYPE, fileName, printDocument, XLSX_TYPE } from './agentExport';
-import type { AgentBlock, Artifact, Cell, ChartBlock, DocumentBlock, DraftBlock, ImageBlock, ModelBlock, PlanBlock, QuestionsBlock, TableBlock } from './agentTypes';
+import type { AgentBlock, AgentSource, Artifact, Cell, ChartBlock, DocumentBlock, DraftBlock, ImageBlock, ModelBlock, PlanBlock, QuestionsBlock, TableBlock } from './agentTypes';
 import { signedFileUrl } from './agentStore';
 
 export type BlockHandlers = {
@@ -11,12 +12,14 @@ export type BlockHandlers = {
   onAnswer: (blockIndex: number, answers: Record<string, string[]>) => void;
   onOpen: (artifact: Artifact) => void;
   onRetryImage: (blockIndex: number) => void;
+  /** Creates the task a draft describes; resolves to an error message, or null when it was created. */
+  onCreateTask?: (blockIndex: number, input: { title: string; body: string; dueDate: string | null }) => Promise<string | null>;
   interactive: boolean;
 };
 
 /** Flown Agent's mark: a spark in Flown blue. */
-export function AgentMark({ size = 28 }: { size?: number }) {
-  return <span className="agent-mark" style={{ width: size, height: size }} aria-hidden="true">
+export function AgentMark({ size = 28, live = false }: { size?: number; live?: boolean }) {
+  return <span className="agent-mark" data-live={live ? '' : undefined} style={{ width: size, height: size }} aria-hidden="true">
     <svg viewBox="0 0 24 24" fill="none">
       <path d="M12 3.5c.5 3.9 2.6 6 6.5 6.5-3.9.5-6 2.6-6.5 6.5-.5-3.9-2.6-6-6.5-6.5 3.9-.5 6-2.6 6.5-6.5Z" fill="currentColor" />
       <path d="M18 14.5c.25 1.7 1.1 2.55 2.8 2.8-1.7.25-2.55 1.1-2.8 2.8-.25-1.7-1.1-2.55-2.8-2.8 1.7-.25 2.55-1.1 2.8-2.8Z" fill="currentColor" opacity=".6" />
@@ -204,8 +207,12 @@ function ImageView({ block, handlers, keyId }: { block: ImageBlock; handlers: Bl
   </figure>;
 }
 
-function DraftView({ block }: { block: DraftBlock }) {
+function DraftView({ block, index, handlers }: { block: DraftBlock; index: number; handlers: BlockHandlers }) {
   const [copied, setCopied] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [due, setDue] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const label = { email: 'Email draft', task: 'Task draft', message: 'Message draft', note: 'Note' }[block.kind];
   const copy = async () => {
     await navigator.clipboard?.writeText([block.title, block.body].filter(Boolean).join('\n\n')).catch(() => undefined);
@@ -215,18 +222,59 @@ function DraftView({ block }: { block: DraftBlock }) {
   const mailto = block.kind === 'email'
     ? `mailto:${encodeURIComponent(block.to || '')}?subject=${encodeURIComponent(block.title || '')}&body=${encodeURIComponent(block.body)}`
     : null;
-  return <article className="agent-block agent-draft">
-    <header><span>{label}</span>{block.to && <span>To {block.to}</span>}</header>
+  const canCreate = block.kind === 'task' && !block.created && Boolean(handlers.onCreateTask);
+  const create = async () => {
+    if (!handlers.onCreateTask) return;
+    setBusy(true);
+    setError('');
+    const failure = await handlers.onCreateTask(index, { title: block.title || block.body.split('\n')[0].slice(0, 120), body: block.body, dueDate: due || null });
+    setBusy(false);
+    if (failure) setError(failure); else setConfirming(false);
+  };
+  return <article className="agent-block agent-draft" data-created={block.created ? '' : undefined}>
+    <header>
+      <span className="agent-draft-state">{block.created ? <><CheckCircle2 aria-hidden="true" />Created</> : <><CircleDashed aria-hidden="true" />Suggested</>}</span>
+      <span>{label}</span>{block.to && <span>To {block.to}</span>}
+    </header>
     {block.title && <h3>{block.title}</h3>}
     <Markdown text={block.body} />
+    {confirming && <div className="agent-confirm-create" role="group" aria-label="Confirm the new task">
+      <p>Create <strong>{block.title || 'this task'}</strong> in Tasks, assigned to you at medium priority?</p>
+      <label>Due date <span className="agent-muted">(optional)</span><input type="date" value={due} onChange={(event) => setDue(event.target.value)} /></label>
+      {error && <p className="agent-error" role="alert">{error}</p>}
+      <span className="agent-draft-actions">
+        <button type="button" className="agent-ghost" onClick={() => { setConfirming(false); setError(''); }} disabled={busy}>Cancel</button>
+        <button type="button" className="agent-primary" onClick={() => { void create(); }} disabled={busy}>{busy ? 'Creating…' : 'Create task'}</button>
+      </span>
+    </div>}
     <footer>
-      <span>Nothing is sent until you send it.</span>
+      {block.created
+        ? <a className="agent-draft-done" href={`/programs/task/${encodeURIComponent(block.created.id)}`} onClick={(event) => followWorkspaceLink(event, `/programs/task/${encodeURIComponent(block.created!.id)}`)}>
+          Created {new Date(block.created.at).toLocaleDateString([], { month: 'short', day: 'numeric' })} · Open task<ArrowUpRight aria-hidden="true" /></a>
+        : <span>{block.kind === 'task' ? 'Nothing is created until you confirm.' : 'Nothing is sent until you send it.'}</span>}
       <span className="agent-draft-actions">
         <button type="button" className="agent-ghost" onClick={copy}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copied ? 'Copied' : 'Copy'}</button>
         {mailto && <a className="agent-ghost" href={mailto}><Mail aria-hidden="true" />Open in email</a>}
+        {canCreate && !confirming && <button type="button" className="agent-ghost" onClick={() => setConfirming(true)}><ListPlus aria-hidden="true" />Create task…</button>}
       </span>
     </footer>
   </article>;
+}
+
+/** The records and pages a reply cited, numbered to match its inline markers. */
+export function SourcesView({ items }: { items: AgentSource[] }) {
+  if (!items.length) return null;
+  return <section className="agent-sources" aria-label="Sources">
+    <h3>Sources</h3>
+    <ol>{items.map((item, index) => {
+      const Icon = item.type === 'web' ? Globe : Database;
+      const body = <><span className="agent-source-n">{index + 1}</span><span className="agent-source-text"><strong>{item.title}</strong><span><Icon aria-hidden="true" />{item.kind}</span></span></>;
+      if (!item.href) return <li key={item.ref}><span className="agent-source">{body}</span></li>;
+      const internal = item.href.startsWith('/');
+      return <li key={item.ref}><a className="agent-source" href={item.href} target={internal ? undefined : '_blank'} rel={internal ? undefined : 'noreferrer'}
+        onClick={internal ? (event) => followWorkspaceLink(event, item.href!) : undefined}>{body}</a></li>;
+    })}</ol>
+  </section>;
 }
 
 const CALLOUT_ICON = { info: Info, warning: AlertTriangle, success: CheckCircle2 };
@@ -262,7 +310,7 @@ export function AgentBlocks({ blocks, handlers, messageId }: { blocks: AgentBloc
         <div><strong>The image could not be made</strong><p>{block.error}</p>
           {handlers.interactive && <button type="button" className="agent-ghost" onClick={() => handlers.onRetryImage(index)}><RefreshCw aria-hidden="true" />Try again</button>}</div>
       </aside>;
-      case 'draft': return <DraftView key={key} block={block} />;
+      case 'draft': return <DraftView key={key} block={block} index={index} handlers={handlers} />;
       default: return null;
     }
   })}</>;

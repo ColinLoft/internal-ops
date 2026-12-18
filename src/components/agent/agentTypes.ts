@@ -16,10 +16,15 @@ export type ModelBlock = { type: 'model3d'; title: string; units: 'mm' | 'in'; s
 export type ImageRequestBlock = { type: 'image_request'; prompt: string; size: string; caption?: string };
 export type ImageBlock = { type: 'image'; path: string; prompt: string; caption?: string; size?: string };
 export type ImageErrorBlock = { type: 'image_error'; prompt: string; error: string; size?: string };
-export type DraftBlock = { type: 'draft'; kind: 'email' | 'task' | 'message' | 'note'; title?: string; to?: string; body: string };
+export type DraftBlock = { type: 'draft'; kind: 'email' | 'task' | 'message' | 'note'; title?: string; to?: string; body: string; created?: { id: string; at: string } };
+export type AgentSource = { ref: string; type: 'record' | 'web'; kind: string; title: string; href: string | null };
+/** Records and web pages the answer cited; shown under the reply and linked from inline [R1] / [W1] markers. */
+export type SourcesBlock = { type: 'sources'; items: AgentSource[] };
+/** Stored on the person's own message: what Agent was working with when it was sent. */
+export type ContextBlock = { type: 'context'; scope: AgentScope; mode?: AgentMode };
 
 export type AgentBlock = TextBlock | CalloutBlock | TableBlock | ChartBlock | QuestionsBlock | PlanBlock | DocumentBlock
-  | ModelBlock | ImageRequestBlock | ImageBlock | ImageErrorBlock | DraftBlock;
+  | ModelBlock | ImageRequestBlock | ImageBlock | ImageErrorBlock | DraftBlock | SourcesBlock | ContextBlock;
 
 export type AgentAttachment = { name: string; kind: 'image' | 'text'; size: number; dataUrl?: string; text?: string };
 
@@ -40,12 +45,15 @@ export type AgentConversation = { id: string; title: string; pinned: boolean; ar
 
 export type AgentMode = 'ask' | 'research' | 'image' | 'model3d' | 'document';
 
+export type AgentScope = 'organization' | 'projects' | 'engineering' | 'manufacturing' | 'finance' | 'grants' | 'crm' | 'legal' | 'field' | 'documents';
+
 export type Artifact =
   | { kind: 'document'; block: DocumentBlock; key: string }
   | { kind: 'model3d'; block: ModelBlock; key: string }
   | { kind: 'image'; block: ImageBlock; url: string; key: string };
 
-export type Capabilities = { chat: boolean; image: boolean; voice: boolean };
+/** research and contexts are reported by the current agent function; an older deployment omits them. */
+export type Capabilities = { chat: boolean; image: boolean; voice: boolean; research?: boolean; contexts?: boolean };
 
 /** Plain text of a reply, for copying, the model's memory and search. */
 export function blocksToText(blocks: AgentBlock[]): string {
@@ -66,6 +74,8 @@ export function blocksToText(blocks: AgentBlock[]): string {
       case 'image_request': return `[Image: ${block.caption || block.prompt}]`;
       case 'image_error': return `[Image could not be made: ${block.prompt}]`;
       case 'draft': return `[Draft ${block.kind}${block.title ? `: ${block.title}` : ''}]\n${block.body}`;
+      case 'sources': return '';
+      case 'context': return '';
       default: return '';
     }
   }).filter(Boolean).join('\n\n');
