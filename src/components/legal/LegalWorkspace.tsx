@@ -7,7 +7,7 @@ import { useConfirm } from '../common/useConfirm';
 import { followWorkspaceLink, navigate } from '../../lib/navigate';
 import { userFacingError } from '../../lib/userFacingError';
 import { LegalContext, legalMutations, useLegal as useLegalApi, useLegalData, type FormState, type LegalApi } from './legalStore';
-import { KINDS, SECTION_LABEL, formatDateTime, legalRoute, searchLegal, type Kind, type Row, type Section } from './legalModel';
+import { KINDS, SECTION_LABEL, attentionItems, formatDateTime, isPendingSignature, legalRoute, navItemFor, searchLegal, signatureRows, type Kind, type Row } from './legalModel';
 import { RecordForm, str } from './LegalUI';
 import { AttentionPage, DashboardPage, DeadlinesPage } from './LegalOverview';
 import { QUICK_ACTIONS } from './legalActions';
@@ -21,9 +21,21 @@ const InsurancePage = lazy(() => import('./LegalInsurance').then((module) => ({ 
 const MattersPage = lazy(() => import('./LegalMatters').then((module) => ({ default: module.MattersPage })));
 const IpPage = lazy(() => import('./LegalIp').then((module) => ({ default: module.IpPage })));
 const PeoplePage = lazy(() => import('./LegalPeople').then((module) => ({ default: module.PeoplePage })));
+const SignaturesPage = lazy(() => import('./LegalSignatures').then((module) => ({ default: module.SignaturesPage })));
 const DocumentsPage = lazy(() => import('./LegalDocuments').then((module) => ({ default: module.DocumentsPage })));
 const AssistantPage = lazy(() => import('./LegalAssistant').then((module) => ({ default: module.AssistantPage })));
 const AuditPage = lazy(() => import('./LegalAudit').then((module) => ({ default: module.AuditPage })));
+
+/** The query string, kept in step with in-app navigation, so entries such as NDAs or the archive (same page, different query) update. */
+function useSearch() {
+  const [search, setSearch] = useState(() => window.location.search);
+  useEffect(() => {
+    const sync = () => setSearch(window.location.search);
+    window.addEventListener('popstate', sync);
+    return () => window.removeEventListener('popstate', sync);
+  }, []);
+  return search;
+}
 
 type Notice = { id: string; title: string; body: string | null; link_path: string | null; read_at: string | null; created_at: string };
 
@@ -43,6 +55,8 @@ function LegalWorkspaceInner({ routePath }: { routePath: string }) {
   const [notice, setNotice] = useState('');
   const [form, setForm] = useState<FormState | null>(null);
   const route = legalRoute(routePath);
+  const search = useSearch();
+  const navItem = navItemFor(route, search);
   const canvas = useRef<HTMLElement>(null);
   const mobileNav = useRef<HTMLDetailsElement>(null);
 
@@ -78,26 +92,31 @@ function LegalWorkspaceInner({ routePath }: { routePath: string }) {
     {section === 'attention' && <AttentionPage />}
     {section === 'deadlines' && <DeadlinesPage />}
     {section === 'governance' && <GovernancePage sub={route.sub} />}
-    {section === 'contracts' && <ContractsPage id={route.id} sub={route.sub} />}
+    {section === 'contracts' && <ContractsPage key={navItem?.key} id={route.id} sub={route.sub} />}
+    {section === 'signatures' && <SignaturesPage />}
     {section === 'compliance' && <CompliancePage sub={route.sub} />}
     {section === 'insurance' && <InsurancePage sub={route.sub} />}
     {section === 'matters' && <MattersPage id={route.id} sub={route.sub} />}
     {section === 'ip' && <IpPage sub={route.sub} />}
     {section === 'people' && <PeoplePage id={route.id} />}
-    {section === 'documents' && <DocumentsPage id={route.id} />}
+    {section === 'documents' && <DocumentsPage key={navItem?.key} id={route.id} />}
     {section === 'assistant' && <AssistantPage />}
     {section === 'audit' && <AuditPage />}
   </Suspense>;
 
-  const needsSetup: Section[] = !loading && !error && !data.entities.length ? ['governance'] : [];
-  const navLinks = <LegalNavGroups section={section} needsSetup={needsSetup} />;
+  const needsSetup = !loading && !error && !data.entities.length ? ['org-records'] : [];
+  const counts = useMemo(() => loading || error ? {} : {
+    attention: attentionItems(data).length,
+    signatures: signatureRows(data).filter(isPendingSignature).length,
+  }, [data, loading, error]);
+  const navLinks = <LegalNavGroups route={route} search={search} needsSetup={needsSetup} counts={counts} />;
 
   return <LegalContext.Provider value={api}>
     <div className="legal-workspace">
       <nav className="lg-nav" aria-label="Legal sections">
         <div className="lg-nav-desktop"><a className="lg-brand" href="/legal" onClick={(event) => followWorkspaceLink(event, '/legal')}><Scale aria-hidden /> Legal</a>{navLinks}</div>
         <details className="lg-nav-mobile" ref={mobileNav}>
-          <summary><Scale aria-hidden /> Legal <span>{section ? SECTION_LABEL[section] : 'Menu'}</span><ChevronDown aria-hidden /></summary>
+          <summary><Scale aria-hidden /> Legal <span>{navItem?.label ?? (section ? SECTION_LABEL[section] : 'Menu')}</span><ChevronDown aria-hidden /></summary>
           {navLinks}
         </details>
       </nav>
@@ -221,7 +240,7 @@ function QuickActions() {
     return () => document.removeEventListener('mousedown', close);
   }, []);
   return <div className="lg-menu" ref={box} onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
-    <button type="button" className="lg-button lg-primary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Plus aria-hidden />New<ChevronDown aria-hidden /></button>
+    <button type="button" className="lg-button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Plus aria-hidden />New<ChevronDown aria-hidden /></button>
     {open && <ul className="lg-popover lg-quick" role="menu">
       {QUICK_ACTIONS.map((action) => <li key={action.label} role="none"><button type="button" role="menuitem" onClick={() => { setOpen(false); action.run(api); }}>
         {action.label === 'Create document' ? <FileText aria-hidden /> : <Plus aria-hidden />}{action.label}</button></li>)}

@@ -15,8 +15,10 @@ const ContractSuite = lazy(() => import('../customers/ContractSuite').then((modu
 
 export function ContractsPage({ id, sub }: { id?: string; sub?: string }) {
   if (id) return <ContractDetail id={id} />;
+  const nda = !sub && new URLSearchParams(window.location.search).get('type') === 'nda';
   return <>
-    <PageHeader title="Contracts & Agreements" description="Every agreement Flown is party to, from drafting and review through signature, renewal and termination." actions={<ContractActions />} />
+    {nda ? <PageHeader title="Non-Disclosure Agreements" description="Confidentiality agreements with partners, contractors and visitors. Clear the category filter to see every contract." actions={<ContractActions />} />
+      : <PageHeader title="Contracts & Agreements" description="Every agreement Flown is party to, from drafting and review through signature, renewal and termination." actions={<ContractActions />} />}
     <Tabs label="Contracts views" value={sub === 'templates' ? 'templates' : 'list'} onChange={(tab) => navigate(tab === 'templates' ? '/legal/contracts/templates' : '/legal/contracts')}
       tabs={[{ id: 'list', label: 'Contracts' }, { id: 'templates', label: 'Templates' }]} />
     {sub === 'templates' ? <Templates /> : <ContractList />}
@@ -39,7 +41,7 @@ function ContractList() {
   const params = new URLSearchParams(window.location.search);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState(params.get('status') ?? '');
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(() => { const type = params.get('type') ?? ''; return OPTIONS.contractCategory.some((option) => option.value === type) ? type : ''; });
   const [owner, setOwner] = useState('');
   const orgName = (id: unknown) => lookups.orgs.find((org) => org.id === id)?.name ?? '';
   const term = query.trim().toLowerCase();

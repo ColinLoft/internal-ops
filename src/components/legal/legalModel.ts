@@ -1,35 +1,62 @@
-export type Section = 'dashboard' | 'attention' | 'deadlines' | 'governance' | 'contracts' | 'compliance' | 'insurance' | 'matters'
+export type Section = 'dashboard' | 'attention' | 'deadlines' | 'governance' | 'contracts' | 'signatures' | 'compliance' | 'insurance' | 'matters'
   | 'ip' | 'people' | 'documents' | 'assistant' | 'audit';
 
-export const NAV_GROUPS: { label: string; items: { id: Section; label: string; href: string }[] }[] = [
-  { label: 'Overview', items: [
-    { id: 'dashboard', label: 'Dashboard', href: '/legal' },
-    { id: 'attention', label: 'Needs Attention', href: '/legal/attention' },
-    { id: 'deadlines', label: 'Deadlines', href: '/legal/deadlines' },
+/**
+ * One nav entry. Several entries can share a section: they differ by sub-tab (`subs`) or by a query value (`query`).
+ * The entry whose sub or query matches the current address wins; otherwise the section's plain entry does.
+ */
+export type NavItem = { key: string; section: Section; label: string; href: string; subs?: string[]; query?: [string, string] };
+export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  { label: 'Legal', items: [
+    { key: 'overview', section: 'dashboard', label: 'Overview', href: '/legal' },
+    { key: 'attention', section: 'attention', label: 'Needs Attention', href: '/legal/attention' },
+    { key: 'deadlines', section: 'deadlines', label: 'Deadlines', href: '/legal/deadlines' },
   ] },
-  { label: 'Organization & people', items: [
-    { id: 'governance', label: 'Organization & Governance', href: '/legal/governance' },
-    { id: 'people', label: 'People & Personnel', href: '/legal/people' },
+  { label: 'Organization', items: [
+    { key: 'org-records', section: 'governance', label: 'Organization Records', href: '/legal/governance', subs: ['entity', 'formation', 'articles', 'fiscal', 'tax'] },
+    { key: 'governance', section: 'governance', label: 'Governance', href: '/legal/governance/board', subs: ['bylaws', 'board', 'meetings', 'resolutions', 'officers', 'membership'] },
+    { key: 'people', section: 'people', label: 'People & Representatives', href: '/legal/people' },
   ] },
-  { label: 'Agreements & IP', items: [
-    { id: 'contracts', label: 'Contracts & Agreements', href: '/legal/contracts' },
-    { id: 'ip', label: 'Intellectual Property', href: '/legal/ip' },
+  { label: 'Agreements', items: [
+    { key: 'contracts', section: 'contracts', label: 'Contracts', href: '/legal/contracts' },
+    { key: 'signatures', section: 'signatures', label: 'Signatures', href: '/legal/signatures' },
+    { key: 'ip', section: 'ip', label: 'Intellectual Property', href: '/legal/ip' },
+    { key: 'ndas', section: 'contracts', label: 'NDAs', href: '/legal/contracts?type=nda', query: ['type', 'nda'] },
   ] },
   { label: 'Compliance & risk', items: [
-    { id: 'compliance', label: 'Regulatory Compliance', href: '/legal/compliance' },
-    { id: 'insurance', label: 'Insurance & Risk', href: '/legal/insurance' },
-    { id: 'matters', label: 'Incidents & Legal Matters', href: '/legal/matters' },
+    { key: 'compliance', section: 'compliance', label: 'Compliance Requirements', href: '/legal/compliance' },
+    { key: 'insurance', section: 'insurance', label: 'Insurance', href: '/legal/insurance' },
+    { key: 'risks', section: 'insurance', label: 'Risk Register', href: '/legal/insurance/risks', subs: ['risks'] },
+    { key: 'incidents', section: 'matters', label: 'Incidents', href: '/legal/matters' },
   ] },
-  { label: 'Records & tools', items: [
-    { id: 'documents', label: 'Document Library', href: '/legal/documents' },
-    { id: 'assistant', label: 'Legal Assistant', href: '/legal/assistant' },
-    { id: 'audit', label: 'Activity & Audit Log', href: '/legal/audit' },
+  { label: 'Records', items: [
+    { key: 'documents', section: 'documents', label: 'Legal Documents', href: '/legal/documents' },
+    { key: 'filings', section: 'governance', label: 'Filings', href: '/legal/governance/filings', subs: ['filings', 'registrations'] },
+    { key: 'policies', section: 'documents', label: 'Policies', href: '/legal/documents?view=policies', query: ['view', 'policies'] },
+    { key: 'archive', section: 'documents', label: 'Document Archive', href: '/legal/documents?view=archive', query: ['view', 'archive'] },
   ] },
 ];
-export const SECTION_LABEL = Object.fromEntries(NAV_GROUPS.flatMap((group) => group.items.map((item) => [item.id, item.label]))) as Record<Section, string>;
+export const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
+
+/** The nav entry for an address, or undefined for pages outside the nav (the assistant, the audit log). */
+export function navItemFor(route: LegalRoute, search = ''): NavItem | undefined {
+  if (!route.section) return undefined;
+  const params = new URLSearchParams(search);
+  const candidates = NAV_ITEMS.filter((item) => item.section === route.section);
+  return candidates.find((item) => item.query && params.get(item.query[0]) === item.query[1])
+    ?? candidates.find((item) => !item.query && item.subs?.includes(route.sub ?? (route.section === 'governance' ? 'entity' : '')))
+    ?? candidates.find((item) => !item.query && !item.subs)
+    ?? candidates.find((item) => !item.query);
+}
+
+export const SECTION_LABEL: Record<Section, string> = {
+  dashboard: 'Overview', attention: 'Needs Attention', deadlines: 'Deadlines', governance: 'Organization & Governance', contracts: 'Contracts',
+  signatures: 'Signatures', compliance: 'Compliance Requirements', insurance: 'Insurance', matters: 'Incidents', ip: 'Intellectual Property',
+  people: 'People & Representatives', documents: 'Legal Documents', assistant: 'Legal Assistant', audit: 'Activity & Audit Log',
+};
 
 const SLUGS: Record<string, Section> = {
-  attention: 'attention', deadlines: 'deadlines', governance: 'governance', contracts: 'contracts', compliance: 'compliance',
+  attention: 'attention', deadlines: 'deadlines', governance: 'governance', contracts: 'contracts', signatures: 'signatures', compliance: 'compliance',
   insurance: 'insurance', matters: 'matters', ip: 'ip', people: 'people', documents: 'documents', assistant: 'assistant', audit: 'audit',
 };
 
@@ -125,8 +152,8 @@ export const OPTIONS = {
   requirementKind: opts(['appointment', 'confidentiality', 'ip_assignment', 'volunteer_agreement', 'contractor_agreement', 'conflict_of_interest',
     'code_of_conduct', 'certification', 'training', 'other'], { appointment: 'Role and appointment documentation', confidentiality: 'Confidentiality agreement', training: 'Training acknowledgment', certification: 'Required certification' }),
   requirementStatus: opts(['missing', 'requested', 'received', 'expired', 'not_required']),
-  documentCategory: opts(['governance', 'contracts', 'compliance', 'insurance', 'incidents', 'ip', 'personnel', 'aviation', 'operations', 'grants', 'other'],
-    { governance: 'Organization & Governance', ip: 'Intellectual Property', grants: 'Grants & Funding' }),
+  documentCategory: opts(['governance', 'contracts', 'compliance', 'insurance', 'incidents', 'ip', 'personnel', 'aviation', 'operations', 'grants', 'policies', 'other'],
+    { governance: 'Organization & Governance', ip: 'Intellectual Property', grants: 'Grants & Funding', policies: 'Organizational policies' }),
   documentStatus: opts(['draft', 'final', 'signed', 'superseded', 'expired', 'archived']),
   accessPolicy: opts(['workspace', 'restricted'], { workspace: 'Everyone with Legal access', restricted: 'Only the owner and people granted access' }),
   deadlineKind: opts(['contract_expiration', 'contract_renewal', 'insurance_renewal', 'regulatory_filing', 'annual_report', 'certification_renewal',
@@ -583,7 +610,8 @@ export function dashboardStats(data: LegalData, today = todayIso()) {
 
 // Needs attention ---------------------------------------------------------------------------
 export type AttentionTone = 'overdue' | 'soon' | 'missing' | 'review';
-export type AttentionItem = { key: string; tone: AttentionTone; title: string; detail: string; href: string; due?: string; area: string; ownerId?: string | null };
+/** `priority` is set only where the record stores one (legal tasks); nothing else is given a made-up priority. */
+export type AttentionItem = { key: string; tone: AttentionTone; title: string; detail: string; href: string; due?: string; area: string; ownerId?: string | null; priority?: string };
 const TONE_ORDER: Record<AttentionTone, number> = { overdue: 0, soon: 1, missing: 2, review: 3 };
 
 const SOURCE_HREF: Record<string, (id: string) => string> = {
@@ -622,7 +650,7 @@ export function attentionItems(data: LegalData, today = todayIso()): AttentionIt
     const days = due ? daysUntil(due, today) : null;
     add({ key: `task:${row.id}`, tone: days != null && days < 0 ? 'overdue' : days != null && days <= 7 ? 'soon' : 'review', title: str(row.title),
       detail: due ? relativeDue(due, today) : 'Open legal task', href: recordHref(str(row.source_type), str(row.source_id), data) ?? '/legal/attention',
-      due: due || undefined, area: 'Task', ownerId: owner(row) });
+      due: due || undefined, area: 'Task', ownerId: owner(row), priority: str(row.priority) || undefined });
   }
   for (const row of data.contracts) {
     const name = `${row.reference_number ? `${row.reference_number} · ` : ''}${str(row.name)}`;
@@ -787,3 +815,38 @@ export function searchLegal(data: LegalData, term: string): SearchHit[] {
   scan(data.deadlines, ['title'], (row) => str(row.title), (row) => `Deadline · ${formatDate(row.due_on)}`, (row) => `/legal/deadlines?focus=${row.id}`);
   return hits.slice(0, 30);
 }
+
+
+// Overview helpers ---------------------------------------------------------------------------
+export type Health = 'good' | 'attention' | 'critical' | 'none';
+
+/** Compliance health from recorded reviews only: no requirements means no status, never "compliant". */
+export function complianceHealth(data: LegalData) {
+  const applicable = data.compliance.filter((row) => row.applicability !== 'not_applicable');
+  const verified = applicable.filter((row) => row.status === 'compliant' && row.verified_at).length;
+  const nonCompliant = applicable.filter((row) => row.status === 'non_compliant').length;
+  const open = applicable.filter((row) => ['not_reviewed', 'awaiting_verification'].includes(str(row.status))).length;
+  const health: Health = !applicable.length ? 'none' : nonCompliant ? 'critical' : open || verified < applicable.length ? 'attention' : 'good';
+  const label = health === 'none' ? 'Not set up' : health === 'critical' ? `${nonCompliant} non-compliant` : health === 'attention' ? `${applicable.length - verified} to verify` : 'All verified';
+  return { applicable: applicable.length, verified, nonCompliant, open, health, label };
+}
+
+/** Signature rows across every contract, with the contract they belong to. Terminated and expired contracts are left out of "pending". */
+export function signatureRows(data: LegalData) {
+  return data.parties.map((party) => ({ party, contract: data.contracts.find((row) => row.id === party.contract_id) }))
+    .filter((item): item is { party: Row; contract: Row } => !!item.contract);
+}
+export const isPendingSignature = (item: { party: Row; contract: Row }) => item.party.signature_status === 'pending' && !['ended', 'expired'].includes(str(item.contract.status));
+
+/** A short file-type label from a MIME type or file name. */
+export function fileKind(mime: unknown, name?: unknown): 'pdf' | 'word' | 'sheet' | 'image' | 'text' | 'file' {
+  const type = str(mime).toLowerCase();
+  const ext = str(name).toLowerCase().split('.').pop() ?? '';
+  if (type === 'application/pdf' || ext === 'pdf') return 'pdf';
+  if (type.includes('word') || ['doc', 'docx', 'odt', 'rtf'].includes(ext)) return 'word';
+  if (type.includes('sheet') || type.includes('excel') || ['xls', 'xlsx', 'csv', 'ods'].includes(ext)) return 'sheet';
+  if (type.startsWith('image/')) return 'image';
+  if (type.startsWith('text/') || ['txt', 'md'].includes(ext)) return 'text';
+  return 'file';
+}
+export const FILE_KIND_LABEL: Record<ReturnType<typeof fileKind>, string> = { pdf: 'PDF', word: 'Word', sheet: 'Spreadsheet', image: 'Image', text: 'Text', file: 'Other file' };

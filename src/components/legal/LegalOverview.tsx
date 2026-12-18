@@ -1,111 +1,206 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { ArrowRight, Check, Pencil, Plus, RotateCcw, X } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  ArrowRight, BookText, Building2, CalendarClock, Check, ChevronDown, CircleCheck, ClipboardCheck, File, FileImage, FilePlus2, FileSpreadsheet, FileText, FileType2,
+  FolderOpen, Handshake, Landmark, PenLine, Pencil, Plus, RotateCcw, ShieldCheck, Siren, Upload, X, type LucideIcon,
+} from 'lucide-react';
+import { navigate } from '../../lib/navigate';
 import { useLegal } from './legalStore';
 import {
-  OPTIONS, attentionItems, dashboardStats, daysUntil, formatDate, humanize, isOpenMatter, parseReminders, recordHref, todayIso,
-  type AttentionTone, type Row,
+  OPTIONS, attentionItems, complianceHealth, dashboardStats, daysUntil, fileKind, formatDate, humanize, isOpenMatter, isPendingSignature, parseReminders, recordHref,
+  signatureRows, todayIso, type AttentionItem, type AttentionTone, type Health, type LegalData, type Row,
 } from './legalModel';
-import { A, ActivityFeedList, Badge, Button, DataTable, DueText, Empty, FilterSelect, Modal, PageHeader, Panel, SearchBox, Tabs, focusParam, str, type AuditEvent } from './LegalUI';
-import { QUICK_ACTIONS } from './legalActions';
+import { A, Badge, Button, DataTable, DueText, Empty, FilterSelect, Modal, PageHeader, Panel, SearchBox, Tabs, focusParam, optionLabel, str } from './LegalUI';
 
 const TONE_LABEL: Record<AttentionTone, string> = { overdue: 'Overdue', soon: 'Due soon', missing: 'Missing', review: 'Needs review' };
-const TONE_BADGE: Record<AttentionTone, string> = { overdue: 'overdue', soon: 'soon', missing: 'missing', review: 'review' };
+const TONE_DOT: Record<AttentionTone, string> = { overdue: 'bad', soon: 'warn', missing: 'warn', review: 'info' };
+
+const shortDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+const dayParts = (value: unknown) => {
+  const date = new Date(`${str(value).slice(0, 10)}T00:00:00Z`);
+  return Number.isNaN(date.getTime()) ? null : { month: date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' }), day: date.getUTCDate(), label: shortDay.format(date) };
+};
+const dueTone = (date: unknown, today = todayIso()) => { if (!date) return undefined; const days = daysUntil(str(date), today); return days < 0 ? 'bad' : days <= 14 ? 'warn' : undefined; };
+const HEALTH_LABEL: Record<Health, string> = { good: 'Good', attention: 'Needs attention', critical: 'Action needed', none: 'Not recorded' };
+const FILE_ICON: Record<ReturnType<typeof fileKind>, LucideIcon> = { pdf: FileText, word: FileType2, sheet: FileSpreadsheet, image: FileImage, text: FileText, file: File };
+
+/** The latest stored version of a document, or the Files item it links to, for its file type and name. */
+export function documentFile(doc: Row, data: LegalData, driveItems: { id: string; name: string; mime_type: string | null }[]) {
+  const versions = data.versions.filter((row) => row.document_id === doc.id).sort((a, b) => Number(b.version_number) - Number(a.version_number));
+  const drive = doc.drive_item_id ? driveItems.find((item) => item.id === doc.drive_item_id) : undefined;
+  const kind = fileKind(versions[0]?.mime_type ?? drive?.mime_type, versions[0]?.file_name ?? drive?.name);
+  return { latest: versions[0] as Row | undefined, versions, drive, kind, Icon: FILE_ICON[kind] };
+}
 
 export function DashboardPage() {
   const api = useLegal();
-  const { data, me } = api;
+  const { data, lookups, userName } = api;
+  const today = todayIso();
   const stats = dashboardStats(data);
   const attention = useMemo(() => attentionItems(data), [data]);
-  const deadlines = data.deadlines.filter((row) => row.status === 'open').slice().sort((a, b) => str(a.due_on).localeCompare(str(b.due_on))).slice(0, 8);
-  const [events, setEvents] = useState<AuditEvent[] | null>(null);
-  const changeStamp = data.contracts.length + data.documents.length + data.tasks.length + data.versions.length + data.compliance.length;
-  useEffect(() => {
-    let live = true;
-    void supabase.from('legal_audit_events').select('*').neq('action', 'access').order('id', { ascending: false }).limit(12).then(({ data: rows }) => { if (live) setEvents((rows ?? []) as AuditEvent[]); });
-    return () => { live = false; };
-  }, [changeStamp, data]);
+  const compliance = complianceHealth(data);
+  const signatures = signatureRows(data);
+  const pendingSignatures = signatures.filter(isPendingSignature).length;
+  const awaitingContracts = data.contracts.filter((row) => row.status === 'pending_signature').length;
+  const renewals = data.contracts.filter((row) => row.status === 'renewal_due').length;
+  const open = data.deadlines.filter((row) => row.status === 'open').slice().sort((a, b) => str(a.due_on).localeCompare(str(b.due_on)));
+  const in30 = open.filter((row) => { const days = daysUntil(str(row.due_on), today); return days >= 0 && days <= 30; });
+  const next = open.find((row) => daysUntil(str(row.due_on), today) >= 0);
+  const recent = data.documents.filter((row) => row.status !== 'archived').slice().sort((a, b) => str(b.updated_at ?? b.created_at).localeCompare(str(a.updated_at ?? a.created_at))).slice(0, 6);
 
-  const cards = [
-    { label: 'Active contracts', value: stats.activeContracts, href: '/legal/contracts?status=active', note: `${data.contracts.length} on record` },
-    { label: 'Pending signatures', value: stats.pendingSignatures, href: '/legal/contracts?status=pending_signature', note: 'Awaiting signature' },
-    { label: 'Compliance requirements', value: stats.complianceRequirements, href: '/legal/compliance', note: `${stats.complianceVerified} verified compliant` },
-    { label: 'Upcoming deadlines', value: stats.upcomingDeadlines, href: '/legal/deadlines', note: stats.overdueDeadlines ? `${stats.overdueDeadlines} overdue` : 'Next 60 days', alert: stats.overdueDeadlines > 0 },
-    { label: 'Open legal matters', value: stats.openMatters, href: '/legal/matters', note: 'Incidents and matters' },
-    { label: 'Active insurance policies', value: stats.activePolicies, href: '/legal/insurance', note: `${data.policies.length} on record` },
+  const metrics: { label: string; value: ReactNode; note: string; tone?: 'good' | 'warn' | 'bad'; href: string; icon: LucideIcon }[] = [
+    { label: 'Active contracts', value: stats.activeContracts, icon: Handshake, href: '/legal/contracts?status=active',
+      note: renewals ? `${renewals} up for renewal` : data.contracts.length ? `${data.contracts.length} on record` : 'No contracts recorded', tone: renewals ? 'warn' : stats.activeContracts ? 'good' : undefined },
+    { label: 'Pending signatures', value: pendingSignatures, icon: PenLine, href: '/legal/signatures',
+      note: awaitingContracts ? `${awaitingContracts} ${awaitingContracts === 1 ? 'agreement' : 'agreements'} awaiting signature` : signatures.length ? 'Nothing waiting' : 'No signatures tracked', tone: pendingSignatures ? 'warn' : undefined },
+    { label: 'Upcoming deadlines', value: in30.length, icon: CalendarClock, href: '/legal/deadlines',
+      note: stats.overdueDeadlines ? `${stats.overdueDeadlines} overdue` : next ? `Next due ${dayParts(next.due_on)?.label}` : 'Nothing open', tone: stats.overdueDeadlines ? 'bad' : in30.some((row) => daysUntil(str(row.due_on), today) <= 14) ? 'warn' : undefined },
+    { label: 'Compliance status', icon: ClipboardCheck, href: '/legal/compliance',
+      value: compliance.health === 'none' ? '—' : <>{compliance.verified}<small>/{compliance.applicable} verified</small></>,
+      note: compliance.health === 'none' ? 'No requirements recorded' : compliance.label, tone: compliance.health === 'critical' ? 'bad' : compliance.health === 'attention' ? 'warn' : compliance.health === 'good' ? 'good' : undefined },
   ];
-  const mine = attention.filter((item) => item.ownerId === me.id).length;
 
-  return <>
-    <PageHeader title="Legal" description="Manage organizational legal matters, agreements, compliance, and operational requirements." />
-    <dl className="lg-stats">{cards.map((card) => <div key={card.label}>
-      <dt><A href={card.href} className="lg-stat-link">{card.label}</A></dt>
-      <dd>{card.value}</dd>
-      <small data-alert={card.alert || undefined}>{card.note}</small>
-    </div>)}</dl>
+  return <div className="lgo">
+    <header className="lgo-head">
+      <div><h1>Legal &amp; Governance</h1><p>Manage contracts, organizational records, compliance, and legal obligations.</p></div>
+      <NewDocumentMenu />
+    </header>
 
-    <div className="lg-dashboard">
-      <div className="lg-column">
-        <Panel title="Needs attention" id="dash-attention" actions={<A href="/legal/attention">View all {attention.length}<ArrowRight aria-hidden /></A>}>
-          {mine > 0 && <p className="lg-muted lg-tight">{mine} assigned to you.</p>}
-          {attention.length ? <ul className="lg-attention">{attention.slice(0, 8).map((item) => <li key={item.key}>
-            <Badge value={TONE_BADGE[item.tone]} label={TONE_LABEL[item.tone]} />
-            <A href={item.href} className="lg-row-link"><strong>{item.title}</strong><span>{item.detail}</span></A>
-            <span className="lg-muted lg-area">{item.area}</span>
-          </li>)}</ul> : <Empty title="Nothing needs attention">Overdue requirements, missing documents and expiring agreements appear here.</Empty>}
-        </Panel>
-        <Panel title="Upcoming deadlines" id="dash-deadlines" actions={<A href="/legal/deadlines">All deadlines<ArrowRight aria-hidden /></A>}>
-          {deadlines.length ? <ul className="lg-deadline-list">{deadlines.map((row) => <li key={row.id}>
-            <DueText date={row.due_on} />
-            <A href={`/legal/deadlines?focus=${row.id}`} className="lg-row-link"><strong>{str(row.title)}</strong><span>{humanize(str(row.kind))}</span></A>
-          </li>)}</ul> : <Empty title="No open deadlines">Contract, insurance, compliance and filing dates you record become deadlines automatically.</Empty>}
-        </Panel>
+    <section className="lgo-metrics" aria-label="Legal summary">{metrics.map(({ label, value, note, tone, href, icon: Icon }) => <A key={label} href={href} className="lgo-metric">
+      <span className="lgo-metric-label"><Icon aria-hidden />{label}</span>
+      <strong>{value}</strong>
+      <span className="lgo-metric-note" data-tone={tone}><i aria-hidden />{note}</span>
+    </A>)}</section>
+
+    <div className="lgo-grid">
+      <div className="lgo-main">
+        <section className="lgo-section" aria-labelledby="lgo-attention">
+          <header><h2 id="lgo-attention">Needs attention{attention.length > 0 && <span>{attention.length}</span>}</h2><A href="/legal/attention" className="lgo-more">View all<ArrowRight aria-hidden /></A></header>
+          {attention.length ? <AttentionList items={attention.slice(0, 7)} /> : <div className="lgo-surface"><Quiet icon={CircleCheck} title="Nothing needs attention">Overdue requirements, missing documents and expiring agreements appear here.</Quiet></div>}
+        </section>
+
+        <section className="lgo-section" aria-labelledby="lgo-docs">
+          <header><h2 id="lgo-docs">Recent documents</h2><A href="/legal/documents" className="lgo-more">View all<ArrowRight aria-hidden /></A></header>
+          {recent.length ? <ul className="lgo-surface lgo-docs">{recent.map((doc) => {
+            const { Icon, kind } = documentFile(doc, data, lookups.driveItems);
+            return <li key={doc.id}><A href={`/legal/documents?preview=${doc.id}`} className="lgo-doc">
+              <span className="lgo-file" data-kind={kind}><Icon aria-hidden /></span>
+              <span className="lgo-doc-main"><strong>{str(doc.title)}</strong><small>{optionLabel(OPTIONS.documentCategory, doc.category)}</small></span>
+              <span className="lgo-doc-date">{formatDate(doc.updated_at ?? doc.created_at)}</span>
+              <span className="lgo-person">{userName(doc.owner_id)}</span>
+              <span className="lgo-doc-status"><Badge value={str(doc.status)} /></span>
+            </A></li>;
+          })}</ul> : <div className="lgo-surface"><Quiet icon={FileText} title="No documents yet" action={<A href="/legal/documents?new=upload" className="lg-button">Upload a document</A>}>
+            Formation documents, agreements, certificates and policies live in the library.</Quiet></div>}
+        </section>
       </div>
-      <div className="lg-column">
-        <Panel title="Quick actions" id="dash-quick">
-          <div className="lg-quick-grid">{QUICK_ACTIONS.map((action) => <button key={action.label} type="button" className="lg-quick-action" onClick={() => action.run(api)}><Plus aria-hidden />{action.label}</button>)}</div>
-        </Panel>
-        <LegalOverview />
-        <Panel title="Recent activity" id="dash-activity" actions={<A href="/legal/audit">Audit log<ArrowRight aria-hidden /></A>}>
-          <ActivityFeedList events={events} />
-        </Panel>
-      </div>
+
+      <aside className="lgo-side" aria-label="Deadlines, actions and organization">
+        <section aria-labelledby="lgo-deadlines">
+          <header><h2 id="lgo-deadlines">Upcoming deadlines</h2><A href="/legal/deadlines" className="lgo-more">All<ArrowRight aria-hidden /></A></header>
+          {open.length ? <ul className="lgo-deadlines">{open.slice(0, 5).map((row) => {
+            const parts = dayParts(row.due_on); const tone = dueTone(row.due_on, today); const days = daysUntil(str(row.due_on), today);
+            return <li key={row.id}><A href={`/legal/deadlines?focus=${row.id}`} className="lgo-deadline">
+              <span className="lgo-date" data-tone={tone}><small>{parts?.month}</small>{parts?.day}</span>
+              <span className="lgo-doc-main"><strong>{str(row.title)}</strong><small>{humanize(str(row.kind))}{row.owner_id ? ` · ${userName(row.owner_id)}` : ''}</small></span>
+              <span className="lgo-when" data-tone={tone}>{days < 0 ? 'Overdue' : days === 0 ? 'Today' : days <= 14 ? `In ${days} ${days === 1 ? 'day' : 'days'}` : 'Upcoming'}</span>
+            </A></li>;
+          })}</ul> : <Quiet icon={CalendarClock} title="No open deadlines">Dates on contracts, policies, filings and requirements become deadlines here.</Quiet>}
+        </section>
+
+        <section aria-labelledby="lgo-quick">
+          <header><h2 id="lgo-quick">Quick actions</h2></header>
+          <div className="lgo-quick">
+            <button type="button" onClick={() => navigate('/legal/documents?new=upload')}><FilePlus2 aria-hidden />Create document</button>
+            <button type="button" onClick={() => api.openForm({ kind: 'contract', onSaved: (row) => navigate(`/legal/contracts/${row.id}`) })}><Handshake aria-hidden />Add contract</button>
+            <button type="button" onClick={() => navigate('/legal/signatures?new=signature')} disabled={!data.contracts.length} title={data.contracts.length ? undefined : 'Add a contract first'}><PenLine aria-hidden />Record signature</button>
+            <button type="button" onClick={() => api.openForm({ kind: 'compliance', onSaved: (row) => navigate(`/legal/compliance?focus=${row.id}`) })}><ClipboardCheck aria-hidden />Add compliance requirement</button>
+          </div>
+        </section>
+
+        <OrganizationStatus />
+      </aside>
     </div>
-  </>;
+  </div>;
 }
 
-function LegalOverview() {
+function Quiet({ icon: Icon, title, children, action }: { icon: LucideIcon; title: string; children?: ReactNode; action?: ReactNode }) {
+  return <div className="lgo-quiet"><Icon aria-hidden /><div><strong>{title}</strong>{children && <p>{children}</p>}{action}</div></div>;
+}
+
+/** Needs-attention rows, shared by the overview and the full Needs Attention page. Priority shows only where the record stores one. */
+export function AttentionList({ items }: { items: AttentionItem[] }) {
+  const { userName } = useLegal();
+  const today = todayIso();
+  return <div className="lgo-surface lgo-table" role="table" aria-label="Matters needing attention">
+    <div className="lgo-tr lgo-th" role="row"><span role="columnheader">Matter</span><span role="columnheader">Due</span><span role="columnheader">Responsible</span><span role="columnheader">Priority</span></div>
+    {items.map((item) => <A key={item.key} href={item.href} className="lgo-tr lgo-attention-row">
+      <span role="cell" className="lgo-matter"><i className="lgo-dot" data-tone={TONE_DOT[item.tone]} aria-hidden />
+        <span className="lgo-doc-main"><strong>{item.title}</strong><small><span className="lgo-tone" data-tone={TONE_DOT[item.tone]}>{TONE_LABEL[item.tone]}</span> · {item.area} · {item.detail}</small></span></span>
+      <span role="cell" className="lgo-when" data-tone={dueTone(item.due, today)}>{item.due ? dayParts(item.due)?.label : <span className="lgo-none">—</span>}</span>
+      <span role="cell" className="lgo-person">{item.ownerId ? userName(item.ownerId) : <span className="lgo-none">Unassigned</span>}</span>
+      <span role="cell">{item.priority ? <span className="lgo-priority" data-priority={item.priority}>{humanize(item.priority)}</span> : <span className="lgo-none">—</span>}</span>
+    </A>)}
+  </div>;
+}
+
+function OrganizationStatus() {
   const { data } = useLegal();
+  const today = todayIso();
   const entity = data.entities.find((row) => row.is_primary) ?? data.entities[0];
-  const docKinds: [string, string][] = [['articles', 'Articles of incorporation'], ['bylaws', 'Bylaws'], ['fiscal_sponsorship', 'Fiscal sponsorship'], ['tax_exemption', 'Tax exemption & IRS']];
-  const counts = OPTIONS.complianceStatus.map((option) => ({ ...option, count: data.compliance.filter((row) => row.status === option.value).length })).filter((item) => item.count);
-  const total = data.compliance.length;
-  const covered = OPTIONS.insuranceCategory.filter((option) => data.policies.some((row) => row.category === option.value && row.status === 'active'));
-  const openIncidents = data.matters.filter((row) => row.kind === 'incident' && isOpenMatter(row)).length;
-  const openMatters = data.matters.filter((row) => row.kind === 'matter' && isOpenMatter(row)).length;
-  const activeHolds = data.holds.filter((row) => row.status === 'active').length;
-  return <Panel title="Legal overview" id="dash-overview">
-    <dl className="lg-overview">
-      <div><dt>Organization</dt><dd>{entity ? <><A href="/legal/governance">{str(entity.name)}</A><span>{humanize(str(entity.structure))} · {humanize(str(entity.status))}</span></> : <span className="lg-muted">No organization record yet</span>}</dd></div>
-      <div><dt>Governance documents</dt><dd><ul className="lg-checklist">{docKinds.map(([kind, label]) => {
-        const has = data.governance.some((row) => row.kind === kind && !['superseded', 'not_applicable'].includes(str(row.status)));
-        const na = data.governance.some((row) => row.kind === kind && row.status === 'not_applicable');
-        return <li key={kind} data-state={has ? 'yes' : na ? 'na' : 'no'}>{has ? <Check aria-hidden /> : <X aria-hidden />}{label}<span className="lg-muted">{has ? 'Recorded' : na ? 'Not applicable' : 'Not recorded'}</span></li>;
-      })}</ul></dd></div>
-      <div><dt>Compliance status</dt><dd>{total ? <>
-        <div className="lg-bar" role="img" aria-label={counts.map((item) => `${item.label}: ${item.count}`).join(', ')}>
-          {counts.map((item) => <span key={item.value} data-status={item.value} style={{ flexGrow: item.count }} />)}
-        </div>
-        <ul className="lg-legend">{counts.map((item) => <li key={item.value} data-status={item.value}>{item.label} <strong>{item.count}</strong></li>)}</ul>
-      </> : <span className="lg-muted">No requirements recorded</span>}</dd></div>
-      <div><dt>Insurance coverage records</dt><dd>{covered.length ? <span>{covered.map((option) => option.label).join(', ')}</span> : <span className="lg-muted">No active policies recorded</span>}</dd></div>
-      <div><dt>Outstanding matters</dt><dd><span>{openIncidents} open incident{openIncidents === 1 ? '' : 's'} · {openMatters} open matter{openMatters === 1 ? '' : 's'}{activeHolds ? ` · ${activeHolds} active legal hold${activeHolds === 1 ? '' : 's'}` : ''}</span></dd></div>
-    </dl>
-  </Panel>;
+  const core: [string, string][] = [['articles', 'Articles'], ['bylaws', 'Bylaws'], ['fiscal_sponsorship', 'Fiscal sponsorship'], ['tax_exemption', 'Tax exemption']];
+  const handled = core.filter(([kind]) => data.governance.some((row) => row.kind === kind && !['superseded'].includes(str(row.status))));
+  const missing = core.filter((item) => !handled.includes(item)).map(([, label]) => label);
+  const active = data.policies.filter((row) => row.status === 'active');
+  const renewing = active.filter((row) => row.expiration_date && daysUntil(str(row.expiration_date), today) <= 30);
+  const compliance = complianceHealth(data);
+  const openMatters = data.matters.filter(isOpenMatter);
+  const rows: { label: string; value: string; health: Health; href: string; icon: LucideIcon }[] = [
+    { label: 'Organization records', icon: Building2, href: '/legal/governance', value: entity ? `${str(entity.name)} · ${humanize(str(entity.status))}` : 'No organization record yet', health: entity ? 'good' : 'none' },
+    { label: 'Governance documents', icon: Landmark, href: '/legal/governance/bylaws',
+      value: handled.length ? `${handled.length} of ${core.length} recorded${missing.length ? ` · ${missing.join(', ')} missing` : ''}` : 'None recorded', health: handled.length === core.length ? 'good' : handled.length ? 'attention' : 'none' },
+    { label: 'Insurance coverage', icon: ShieldCheck, href: '/legal/insurance',
+      value: active.length ? `${active.length} active ${active.length === 1 ? 'policy' : 'policies'}${renewing.length ? ` · ${renewing.length} renewing soon` : ''}` : 'No active policies recorded', health: active.length ? renewing.length ? 'attention' : 'good' : 'none' },
+    { label: 'Compliance records', icon: ClipboardCheck, href: '/legal/compliance',
+      value: compliance.health === 'none' ? 'No requirements recorded' : `${compliance.verified} of ${compliance.applicable} verified · ${compliance.label.toLowerCase()}`, health: compliance.health },
+    { label: 'Incidents & matters', icon: Siren, href: '/legal/matters', value: openMatters.length ? `${openMatters.length} open` : data.matters.length ? 'None open' : 'None recorded', health: openMatters.length ? 'attention' : data.matters.length ? 'good' : 'none' },
+  ];
+  return <section aria-labelledby="lgo-org">
+    <header><h2 id="lgo-org">Organization</h2></header>
+    <ul className="lgo-status">{rows.map(({ label, value, health, href, icon: Icon }) => <li key={label}><A href={href} className="lgo-status-row">
+      <Icon aria-hidden /><span className="lgo-doc-main"><strong>{label}</strong><small>{value}</small></span>
+      <span className="lgo-health" data-health={health}><i aria-hidden />{HEALTH_LABEL[health]}</span>
+    </A></li>)}</ul>
+  </section>;
+}
+
+const NEW_DOCUMENT: { label: string; hint: string; icon: LucideIcon; run: (api: ReturnType<typeof useLegal>) => void }[] = [
+  { label: 'Upload a document', hint: 'PDF, Word, images or text', icon: Upload, run: () => navigate('/legal/documents?new=upload') },
+  { label: 'Upload a policy', hint: 'Code of conduct, handbook, safety', icon: BookText, run: () => navigate('/legal/documents?view=policies&new=upload') },
+  { label: 'Link from Files', hint: 'Keep the file where it is', icon: FolderOpen, run: () => navigate('/legal/documents?new=link') },
+  { label: 'Draft from a template', hint: 'Creates a contract draft PDF', icon: FileText, run: () => navigate('/legal/contracts/templates') },
+  { label: 'Add a contract', hint: 'Track an agreement and its parties', icon: Handshake, run: (api) => api.openForm({ kind: 'contract', onSaved: (row) => navigate(`/legal/contracts/${row.id}`) }) },
+];
+
+function NewDocumentMenu() {
+  const api = useLegal();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  return <div className="lg-menu lgo-new" ref={box} onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false); }}>
+    <button type="button" className="lg-button lg-primary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((value) => !value)}><Plus aria-hidden />New document<ChevronDown aria-hidden /></button>
+    {open && <ul className="lg-popover lgo-new-menu" role="menu">{NEW_DOCUMENT.map(({ label, hint, icon: Icon, run }) => <li key={label} role="none">
+      <button type="button" role="menuitem" onClick={() => { setOpen(false); run(api); }}><Icon aria-hidden /><span><strong>{label}</strong><small>{hint}</small></span></button>
+    </li>)}</ul>}
+  </div>;
 }
 
 export function AttentionPage() {
-  const { data, me, userName } = useLegal();
+  const { data, me } = useLegal();
   const items = useMemo(() => attentionItems(data), [data]);
   const [tone, setTone] = useState('');
   const [area, setArea] = useState('');
@@ -121,13 +216,10 @@ export function AttentionPage() {
       <label className="lg-check-inline"><input type="checkbox" checked={mine} onChange={(event) => setMine(event.target.checked)} />Assigned to me</label>
       <span className="lg-muted lg-count">{rows.length} item{rows.length === 1 ? '' : 's'}</span>
     </div>
-    {byTone.length ? byTone.map((group) => <Panel key={group.key} title={`${TONE_LABEL[group.key]} · ${group.items.length}`} id={`att-${group.key}`}>
-      <ul className="lg-attention">{group.items.map((item) => <li key={item.key}>
-        <Badge value={TONE_BADGE[item.tone]} label={TONE_LABEL[item.tone]} />
-        <A href={item.href} className="lg-row-link"><strong>{item.title}</strong><span>{item.detail}</span></A>
-        <span className="lg-muted lg-area">{item.area}{item.ownerId ? ` · ${userName(item.ownerId)}` : ''}</span>
-      </li>)}</ul>
-    </Panel>) : <Panel><Empty title={items.length ? 'Nothing matches these filters' : 'Nothing needs attention'}>
+    {byTone.length ? byTone.map((group) => <section key={group.key} className="lgo-section" aria-labelledby={`att-${group.key}`}>
+      <header><h2 id={`att-${group.key}`}>{TONE_LABEL[group.key]}<span>{group.items.length}</span></h2></header>
+      <AttentionList items={group.items} />
+    </section>) : <Panel><Empty title={items.length ? 'Nothing matches these filters' : 'Nothing needs attention'}>
       {items.length ? 'Clear a filter to see more.' : 'When records are added, anything overdue, missing or waiting for review is listed here.'}</Empty></Panel>}
   </>;
 }

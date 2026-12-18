@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeft, Download, ExternalLink, Eye, FileText, FolderOpen, Lock, Pencil, Trash2, Upload, UserPlus, X } from 'lucide-react';
+import {
+  Archive, ArchiveRestore, ArrowLeft, ArrowRight, Download, ExternalLink, Eye, FileText, FolderOpen, LayoutGrid, List, Lock, Pencil, SlidersHorizontal, Trash2, Upload, UserPlus, X,
+} from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { navigate } from '../../lib/navigate';
 import { userFacingError } from '../../lib/userFacingError';
 import { useLegal } from './legalStore';
 import { MAX_FILE_BYTES } from './legalStore';
-import { OPTIONS, formatDate, formatDateTime, humanize, recordHref, todayIso, daysUntil, type Row } from './legalModel';
+import { FILE_KIND_LABEL, OPTIONS, formatDate, formatDateTime, humanize, recordHref, todayIso, daysUntil, type Row } from './legalModel';
+import { documentFile } from './LegalOverview';
 import {
-  A, ActivityFeed, Badge, Button, DataTable, DueText, Empty, FilterSelect, Modal, PageHeader, Panel, RecordLinks, SearchBox, optionLabel, str, useLinkLabel,
+  A, ActivityFeed, Badge, Button, DueText, Empty, FilterSelect, Modal, PageHeader, Panel, RecordLinks, SearchBox, optionLabel, str, useLinkLabel,
 } from './LegalUI';
 
 const PREVIEWABLE = /^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain)$/;
@@ -18,19 +21,47 @@ export function DocumentsPage({ id }: { id?: string }) {
   return <Library />;
 }
 
+type View = 'library' | 'policies' | 'archive';
+const VIEW_COPY: Record<View, { title: string; description: string }> = {
+  library: { title: 'Legal Documents', description: 'Every legal document in one place, with versions, expiry dates, access control and links to the records they support.' },
+  policies: { title: 'Policies', description: 'Organizational policies such as the code of conduct, safety and privacy policies, with their versions and review dates.' },
+  archive: { title: 'Document Archive', description: 'Archived and superseded documents. They keep their versions and history, and can be restored.' },
+};
+const ARCHIVED = new Set(['archived', 'superseded']);
+const LAYOUT_KEY = 'flown.legal.documents.layout';
+
+/** Opens the stored file behind a document for viewing: its latest version, or the Files item it links to. */
+async function openFile(current: Row | undefined, drive: { storage_path: string | null; mime_type: string | null } | undefined, openVersion: (version: Row, purpose: 'view' | 'download') => Promise<string | null>) {
+  if (current) {
+    const url = await openVersion(current, 'view');
+    return url ? { url, mime: str(current.mime_type) } : 'The file could not be opened.';
+  }
+  if (drive?.storage_path) {
+    const { data: signed, error } = await supabase.storage.from('drive-files').createSignedUrl(drive.storage_path, 300);
+    return error || !signed ? userFacingError(error, 'The file could not be opened from Files.') : { url: signed.signedUrl, mime: drive.mime_type ?? '' };
+  }
+  return 'There is no file to open yet.';
+}
+
 function Library() {
-  const { data, userName } = useLegal();
+  const { data, lookups, userName } = useLegal();
+  const params = new URLSearchParams(window.location.search);
+  const view: View = params.get('view') === 'policies' ? 'policies' : params.get('view') === 'archive' ? 'archive' : 'library';
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState('');
-  const [status, setStatus] = useState('');
+  const [category, setCategory] = useState(() => { const value = params.get('category') ?? ''; return OPTIONS.documentCategory.some((option) => option.value === value) ? value : ''; });
+  const [fileType, setFileType] = useState('');
+  const [status, setStatus] = useState(() => params.get('status') ?? '');
   const [access, setAccess] = useState('');
   const [tag, setTag] = useState('');
   const [expiry, setExpiry] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+  const [moreFilters, setMoreFilters] = useState(false);
+  const [layout, setLayout] = useState<'list' | 'grid'>(() => (window.localStorage?.getItem(LAYOUT_KEY) === 'grid' ? 'grid' : 'list'));
+  const [selected, setSelected] = useState<string | null>(() => params.get('preview'));
   const [contentHits, setContentHits] = useState<Set<string> | null>(null);
-  const [uploading, setUploading] = useState(() => new URLSearchParams(window.location.search).get('new') === 'upload');
-  const [linkingFile, setLinkingFile] = useState(false);
+  const [uploading, setUploading] = useState(() => params.get('new') === 'upload');
+  const [linkingFile, setLinkingFile] = useState(() => params.get('new') === 'link');
   const term = query.trim();
 
   useEffect(() => {
@@ -44,11 +75,25 @@ function Library() {
     return () => { live = false; window.clearTimeout(timer); };
   }, [term]);
 
+  const select = (id: string | null) => {
+    setSelected(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('preview', id); else url.searchParams.delete('preview');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`);
+  };
+  const changeLayout = (next: 'list' | 'grid') => { setLayout(next); window.localStorage?.setItem(LAYOUT_KEY, next); };
+  const clearNew = () => { const url = new URL(window.location.href); if (url.searchParams.has('new')) { url.searchParams.delete('new'); window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}`); } };
+
+  const files = useMemo(() => new Map(data.documents.map((row) => [row.id, documentFile(row, data, lookups.driveItems)])), [data, lookups.driveItems]);
   const tags = useMemo(() => [...new Set(data.documents.flatMap((row) => (Array.isArray(row.tags) ? row.tags : []) as string[]))].sort(), [data.documents]);
   const today = todayIso();
   const lower = term.toLowerCase();
-  const rows = data.documents.filter((row) => {
-    if (category && row.category !== category) return false;
+  const inView = (row: Row) => view === 'archive' ? ARCHIVED.has(str(row.status)) : view === 'policies' ? row.category === 'policies' && (!ARCHIVED.has(str(row.status)) || status === row.status)
+    : !ARCHIVED.has(str(row.status)) || status === row.status;
+  const base = data.documents.filter(inView);
+  const rows = base.filter((row) => {
+    if (category && view !== 'policies' && row.category !== category) return false;
+    if (fileType && files.get(row.id)?.kind !== fileType) return false;
     if (status && row.status !== status) return false;
     if (access && row.access_policy !== access) return false;
     if (tag && !((row.tags as string[]) ?? []).includes(tag)) return false;
@@ -64,40 +109,157 @@ function Library() {
     if (!lower) return true;
     const inMeta = `${str(row.title)} ${str(row.description)} ${((row.tags as string[]) ?? []).join(' ')}`.toLowerCase().includes(lower);
     return inMeta || !!contentHits?.has(row.id);
-  });
-  const filtered = !!(category || status || access || tag || expiry || from || to || term);
+  }).sort((a, b) => str(b.updated_at ?? b.created_at).localeCompare(str(a.updated_at ?? a.created_at)));
+  const advanced = [access, tag, expiry, from, to].filter(Boolean).length;
+  const filtered = !!(category || fileType || status || advanced || term);
+  const archivedCount = data.documents.filter((row) => ARCHIVED.has(str(row.status)) && (view !== 'policies' || row.category === 'policies')).length;
+  const selectedDoc = selected ? data.documents.find((row) => row.id === selected) : undefined;
+  const statusOptions = view === 'archive' ? OPTIONS.documentStatus.filter((option) => ARCHIVED.has(option.value)) : OPTIONS.documentStatus;
+  const copy = VIEW_COPY[view];
+  const subtitle = (row: Row) => contentHits?.has(row.id) && !`${str(row.title)} ${str(row.description)}`.toLowerCase().includes(lower) ? 'Matched in document text'
+    : optionLabel(OPTIONS.documentCategory, row.category);
+  const version = (row: Row) => row.drive_item_id && !Number(row.current_version) ? 'In Files' : Number(row.current_version) ? `v${str(row.current_version)}` : '—';
 
   return <>
-    <PageHeader title="Document Library" description="Every legal document in one place, with versions, expiry dates, access control and links to the records they support."
-      actions={<><Button icon={<FolderOpen />} onClick={() => setLinkingFile(true)}>Link from Files</Button><Button kind="primary" icon={<Upload />} onClick={() => setUploading(true)}>Upload</Button></>} />
-    <div className="lg-toolbar lg-wrap">
+    <PageHeader title={copy.title} description={copy.description}
+      actions={view !== 'archive' && <><Button icon={<FolderOpen />} onClick={() => setLinkingFile(true)}>Link from Files</Button><Button kind="primary" icon={<Upload />} onClick={() => setUploading(true)}>{view === 'policies' ? 'Upload policy' : 'Upload'}</Button></>} />
+    <div className="lgd-toolbar">
       <SearchBox value={query} onChange={setQuery} placeholder="Search titles, tags and text inside documents" />
-      <FilterSelect label="Category" value={category} onChange={setCategory} options={OPTIONS.documentCategory} all="All categories" />
-      <FilterSelect label="Status" value={status} onChange={setStatus} options={OPTIONS.documentStatus} all="All statuses" />
+      {view !== 'policies' && <FilterSelect label="Category" value={category} onChange={setCategory} options={OPTIONS.documentCategory} all="All categories" />}
+      <FilterSelect label="Document type" value={fileType} onChange={setFileType} options={Object.entries(FILE_KIND_LABEL).map(([value, label]) => ({ value, label }))} all="All types" />
+      <FilterSelect label="Status" value={status} onChange={setStatus} options={statusOptions} all="All statuses" />
+      <button type="button" className="lg-button" aria-expanded={moreFilters} aria-controls="lgd-more" onClick={() => setMoreFilters((value) => !value)}>
+        <SlidersHorizontal aria-hidden />Filters{advanced > 0 && <span className="lgd-badge">{advanced}</span>}</button>
+      <div className="lgd-layout" role="group" aria-label="Layout">
+        <button type="button" aria-pressed={layout === 'list'} onClick={() => changeLayout('list')} title="List"><List aria-hidden /><span className="lg-sr">List</span></button>
+        <button type="button" aria-pressed={layout === 'grid'} onClick={() => changeLayout('grid')} title="Grid"><LayoutGrid aria-hidden /><span className="lg-sr">Grid</span></button>
+      </div>
+    </div>
+    {moreFilters && <div className="lgd-more" id="lgd-more">
       <FilterSelect label="Access" value={access} onChange={setAccess} options={[{ value: 'workspace', label: 'Everyone with Legal access' }, { value: 'restricted', label: 'Restricted' }]} all="Any access" />
       {tags.length > 0 && <FilterSelect label="Tag" value={tag} onChange={setTag} options={tags.map((value) => ({ value, label: value }))} all="All tags" />}
       <FilterSelect label="Expiry" value={expiry} onChange={setExpiry} options={[{ value: '90', label: 'Expires within 90 days' }, { value: 'expired', label: 'Expired' }, { value: 'none', label: 'No expiry date' }]} all="Any expiry" />
       <label className="lg-filter lg-date"><span>Added from</span><input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label>
       <label className="lg-filter lg-date"><span>to</span><input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label>
-      {filtered && <Button kind="quiet" onClick={() => { setQuery(''); setCategory(''); setStatus(''); setAccess(''); setTag(''); setExpiry(''); setFrom(''); setTo(''); }}>Clear</Button>}
+    </div>}
+    <div className="lgd-summary">
+      <span>{rows.length} {rows.length === 1 ? 'document' : 'documents'}{filtered ? ' match' : ''}</span>
+      {filtered && <button type="button" className="lg-link" onClick={() => { setQuery(''); setCategory(''); setFileType(''); setStatus(''); setAccess(''); setTag(''); setExpiry(''); setFrom(''); setTo(''); }}>Clear filters</button>}
+      {term.length >= 3 && <span className="lg-muted">Text search covers PDFs and text files uploaded to Legal.</span>}
+      {view !== 'archive' && archivedCount > 0 && <A href="/legal/documents?view=archive" className="lg-link lgd-archive-link">{archivedCount} in the archive</A>}
     </div>
-    {term.length >= 3 && <p className="lg-muted lg-tight">Text search covers PDFs and plain text files uploaded to Legal. Scanned images are matched by title and tags only.</p>}
-    <Panel>
-      <DataTable label="Documents" rows={rows} onOpen={(row) => navigate(`/legal/documents/${row.id}`)} columns={[
-        { key: 'title', label: 'Document', render: (row) => <div className="lg-cell-main"><span className="lg-title-inline">{row.access_policy === 'restricted' && <Lock aria-label="Restricted" className="lg-hold-icon" />}<A href={`/legal/documents/${row.id}`}>{str(row.title)}</A></span>
-          <span className="lg-muted">{contentHits?.has(row.id) && !`${str(row.title)} ${str(row.description)}`.toLowerCase().includes(lower) ? 'Matched in document text' : ((row.tags as string[]) ?? []).join(', ') || str(row.description).slice(0, 90)}</span></div> },
-        { key: 'category', label: 'Category', render: (row) => optionLabel(OPTIONS.documentCategory, row.category) },
-        { key: 'status', label: 'Status', render: (row) => <Badge value={str(row.status)} /> },
-        { key: 'version', label: 'Version', render: (row) => row.drive_item_id && !Number(row.current_version) ? <span className="lg-muted">In Files</span> : `v${str(row.current_version) || '0'}` },
-        { key: 'expires', label: 'Expires', render: (row) => row.expires_on ? <DueText date={row.expires_on} done={row.status === 'superseded' || row.status === 'archived'} /> : <span className="lg-muted">—</span> },
-        { key: 'owner', label: 'Owner', render: (row) => userName(row.owner_id) },
-        { key: 'added', label: 'Added', render: (row) => formatDate(row.created_at) },
-      ]} empty={<Empty title={data.documents.length ? 'No documents match' : 'The library is empty'} action={!data.documents.length ? <Button kind="primary" icon={<Upload />} onClick={() => setUploading(true)}>Upload a document</Button> : undefined}>
-        {data.documents.length ? 'Clear a filter or try other words.' : 'Upload formation documents, agreements, certificates and policies. Files already in Flown Files can be linked instead of uploaded again.'}</Empty>} />
-    </Panel>
-    {uploading && <UploadDialog onClose={() => { setUploading(false); const url = new URL(window.location.href); if (url.searchParams.has('new')) { url.searchParams.delete('new'); window.history.replaceState(window.history.state, '', url); } }} />}
-    {linkingFile && <LinkFileDialog onClose={() => setLinkingFile(false)} />}
+    <div className="lgd-body" data-preview={selectedDoc ? true : undefined}>
+      <div className="lgd-results">
+        {!rows.length ? <div className="lgd-empty"><Empty title={base.length ? 'No documents match' : view === 'archive' ? 'The archive is empty' : view === 'policies' ? 'No policies yet' : 'The library is empty'}
+          action={!base.length && view !== 'archive' ? <Button kind="primary" icon={<Upload />} onClick={() => setUploading(true)}>{view === 'policies' ? 'Upload a policy' : 'Upload a document'}</Button> : undefined}>
+          {base.length ? 'Clear a filter or try other words.' : view === 'archive' ? 'Documents you archive, and versions marked superseded, are kept here.'
+            : view === 'policies' ? 'Upload the code of conduct, safety, privacy and other organizational policies.'
+              : 'Upload formation documents, agreements, certificates and policies. Files already in Flown Files can be linked instead of uploaded again.'}</Empty></div>
+        : layout === 'list' ? <div className="lgd-table-wrap"><table className="lgd-table" aria-label={copy.title}>
+          <thead><tr><th scope="col">Document</th><th scope="col">Type</th><th scope="col">Version</th><th scope="col">Modified</th><th scope="col">Owner</th><th scope="col">Status</th></tr></thead>
+          <tbody>{rows.map((row) => { const file = files.get(row.id)!; return <tr key={row.id} aria-selected={row.id === selected} onClick={(event) => { if (!(event.target as HTMLElement).closest('button,a')) select(row.id); }}>
+            <td><button type="button" className="lgd-title" onClick={() => select(row.id)}>
+              <span className="lgo-file" data-kind={file.kind}><file.Icon aria-hidden /></span>
+              <span className="lgo-doc-main"><strong>{row.access_policy === 'restricted' && <Lock aria-label="Restricted" className="lgd-lock" />}{str(row.title)}</strong><small>{subtitle(row)}</small></span>
+            </button></td>
+            <td className="lgd-muted">{FILE_KIND_LABEL[file.kind]}</td>
+            <td className="lgd-muted lgd-num">{version(row)}</td>
+            <td className="lgd-muted lgd-nowrap">{formatDate(row.updated_at ?? row.created_at)}</td>
+            <td className="lgd-nowrap">{userName(row.owner_id)}</td>
+            <td><Badge value={str(row.status)} /></td>
+          </tr>; })}</tbody>
+        </table></div>
+        : <ul className="lgd-grid" aria-label={copy.title}>{rows.map((row) => { const file = files.get(row.id)!; return <li key={row.id}>
+          <button type="button" className="lgd-card" aria-pressed={row.id === selected} onClick={() => select(row.id)}>
+            <span className="lgd-card-file" data-kind={file.kind}><file.Icon aria-hidden /><small>{FILE_KIND_LABEL[file.kind]}</small></span>
+            <span className="lgd-card-body">
+              <strong>{row.access_policy === 'restricted' && <Lock aria-label="Restricted" className="lgd-lock" />}{str(row.title)}</strong>
+              <small>{subtitle(row)}</small>
+              <span className="lgd-card-meta"><span>{version(row)} · {formatDate(row.updated_at ?? row.created_at)}</span><Badge value={str(row.status)} /></span>
+            </span>
+          </button>
+        </li>; })}</ul>}
+      </div>
+      {selectedDoc && <DocumentPanel key={selectedDoc.id} doc={selectedDoc} onClose={() => select(null)} />}
+    </div>
+    {uploading && <UploadDialog category={view === 'policies' ? 'policies' : category || undefined} onClose={() => { setUploading(false); clearNew(); }} />}
+    {linkingFile && <LinkFileDialog category={view === 'policies' ? 'policies' : category || undefined} onClose={() => { setLinkingFile(false); clearNew(); }} />}
   </>;
+}
+
+/** The library's side panel: preview, download, edit, new version and archive without leaving the list. */
+function DocumentPanel({ doc, onClose }: { doc: Row; onClose: () => void }) {
+  const { data, lookups, userName, patch, openVersion, addVersion, notify } = useLegal();
+  const { latest, versions, drive, kind, Icon } = documentFile(doc, data, lookups.driveItems);
+  const driveItem = drive ? lookups.driveItems.find((item) => item.id === drive.id) : undefined;
+  const [preview, setPreview] = useState<{ url: string; mime: string } | null>(null);
+  const [message, setMessage] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [versionFile, setVersionFile] = useState<File | null>(null);
+  const [versionNote, setVersionNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => { panel.current?.focus(); }, []);
+  const hasFile = !!(latest || driveItem?.storage_path);
+  const canPreview = PREVIEWABLE.test(str(latest?.mime_type ?? driveItem?.mime_type ?? ''));
+  const showPreview = async () => {
+    setMessage('');
+    const result = await openFile(latest, driveItem, openVersion);
+    if (typeof result === 'string') setMessage(result); else setPreview(result);
+  };
+  const download = async (version: Row) => { const url = await openVersion(version, 'download'); if (url) window.open(url, '_blank', 'noopener'); else notify('The file could not be opened.'); };
+  const archived = doc.status === 'archived';
+  const setArchived = async (next: boolean) => {
+    const failure = await patch('legal_documents', str(doc.id), { status: next ? 'archived' : 'final' }, next ? `${str(doc.title)} archived.` : `${str(doc.title)} restored as final.`);
+    if (failure) notify(failure);
+  };
+
+  return <aside className="lgd-panel" aria-label={`Document: ${str(doc.title)}`} ref={panel} tabIndex={-1} onKeyDown={(event) => { if (event.key === 'Escape' && !editing && !versionFile) onClose(); }}>
+    <header className="lgd-panel-head">
+      <span className="lgo-file" data-kind={kind}><Icon aria-hidden /></span>
+      <div><h2>{str(doc.title)}</h2><p>{optionLabel(OPTIONS.documentCategory, doc.category)} · {doc.access_policy === 'restricted' ? 'Restricted' : 'Everyone with Legal access'}</p></div>
+      <button type="button" className="lg-icon-button" aria-label="Close document panel" onClick={onClose}><X /></button>
+    </header>
+    <div className="lgd-panel-actions">
+      {hasFile && <Button kind="primary" icon={<Eye />} onClick={() => void showPreview()}>{canPreview ? 'Preview' : 'Open'}</Button>}
+      {latest && <Button icon={<Download />} onClick={() => void download(latest)}>Download</Button>}
+      <Button icon={<Pencil />} onClick={() => setEditing(true)}>Edit details</Button>
+      <Button icon={<Upload />} onClick={() => fileInput.current?.click()}>New version</Button>
+      {doc.status !== 'superseded' && <Button icon={archived ? <ArchiveRestore /> : <Archive />} onClick={() => void setArchived(!archived)}>{archived ? 'Restore' : 'Archive'}</Button>}
+      <input ref={fileInput} type="file" hidden aria-label="Choose a new version" onChange={(event) => { setVersionFile(event.currentTarget.files?.[0] ?? null); event.currentTarget.value = ''; }} />
+    </div>
+    {message && <p className="lg-error" role="alert">{message}</p>}
+    {preview ? <div className="lgd-preview">
+      {PREVIEWABLE.test(preview.mime) ? (preview.mime.startsWith('image/') ? <img src={preview.url} alt={str(doc.title)} /> : <iframe src={preview.url} title={`Preview of ${str(doc.title)}`} />)
+        : <p className="lg-muted">This file type can’t be shown here.</p>}
+      <div className="lgd-preview-bar"><a href={preview.url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />Open in a new tab</a><button type="button" className="lg-link" onClick={() => setPreview(null)}>Close preview</button></div>
+    </div> : <div className="lgd-preview-empty" data-kind={kind}><Icon aria-hidden /><span>{hasFile ? `${FILE_KIND_LABEL[kind]}${latest ? ` · ${size(latest.file_size)}` : ' in Flown Files'}` : 'No file uploaded yet'}</span></div>}
+    <dl className="lgd-facts">
+      <div><dt>Status</dt><dd><Badge value={str(doc.status)} /></dd></div>
+      <div><dt>Version</dt><dd>{latest ? `v${str(latest.version_number)}` : drive ? 'Linked from Files' : '—'}</dd></div>
+      <div><dt>Modified</dt><dd>{formatDateTime(doc.updated_at ?? doc.created_at)}</dd></div>
+      <div><dt>Owner</dt><dd>{userName(doc.owner_id)}</dd></div>
+      <div><dt>Effective</dt><dd>{formatDate(doc.effective_date) || '—'}</dd></div>
+      <div><dt>Expires</dt><dd>{doc.expires_on ? <DueText date={doc.expires_on} done={ARCHIVED.has(str(doc.status))} /> : '—'}</dd></div>
+      {((doc.tags as string[]) ?? []).length > 0 && <div className="lg-wide"><dt>Tags</dt><dd><span className="lg-tags">{(doc.tags as string[]).map((tag) => <span key={tag}>{tag}</span>)}</span></dd></div>}
+      {doc.description ? <div className="lg-wide"><dt>Description</dt><dd className="lg-pre">{str(doc.description)}</dd></div> : null}
+    </dl>
+    {versions.length > 0 && <section className="lgd-versions" aria-label="Versions">
+      <h3>Versions</h3>
+      <ol>{versions.slice(0, 4).map((row) => <li key={row.id}><strong>v{str(row.version_number)}</strong><span><span>{str(row.note) || str(row.file_name)}</span><small>{userName(row.uploaded_by)} · {formatDate(row.created_at)}</small></span>
+        <button type="button" className="lg-icon-button" aria-label={`Download version ${str(row.version_number)}`} onClick={() => void download(row)}><Download /></button></li>)}</ol>
+    </section>}
+    <A href={`/legal/documents/${doc.id}`} className="lgd-open-full">Open full page: access, links and activity<ArrowRight aria-hidden /></A>
+    {editing && <EditDocument doc={doc} onClose={() => setEditing(false)} />}
+    {versionFile && <Modal title="Upload a new version" onClose={() => setVersionFile(null)} busy={busy} onSubmit={async (event: FormEvent) => {
+      event.preventDefault(); setBusy(true); const failure = await addVersion(str(doc.id), versionFile, versionNote || 'New version'); setBusy(false);
+      if (failure) notify(failure); else { setVersionFile(null); setVersionNote(''); }
+    }} footer={<><Button kind="quiet" onClick={() => setVersionFile(null)} disabled={busy}>Cancel</Button><Button kind="primary" type="submit" disabled={busy}>{busy ? 'Uploading…' : 'Upload version'}</Button></>}>
+      <p><strong>{versionFile.name}</strong> <span className="lg-muted">{size(versionFile.size)}</span></p>
+      <label className="lg-field lg-wide"><span>What changed</span><input value={versionNote} onChange={(event) => setVersionNote(event.target.value)} maxLength={500} placeholder="Countersigned copy, corrected dates…" /></label>
+    </Modal>}
+  </aside>;
 }
 
 type Meta = ReturnType<typeof blankMeta>;
@@ -118,10 +280,10 @@ function MetaFields({ meta, setMeta }: { meta: Meta; setMeta: (next: Meta) => vo
 const blankMeta = () => ({ title: '', category: 'other', status: 'final', effective_date: '', expires_on: '', tags: '', access_policy: 'workspace', description: '' });
 const parseTags = (value: string) => [...new Set(value.split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, 20);
 
-function UploadDialog({ onClose }: { onClose: () => void }) {
+function UploadDialog({ onClose, category }: { onClose: () => void; category?: string }) {
   const { upload, notify } = useLegal();
   const [file, setFile] = useState<File | null>(null);
-  const [meta, setMeta] = useState(blankMeta);
+  const [meta, setMeta] = useState(() => ({ ...blankMeta(), category: category ?? 'other' }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const submit = async (event: FormEvent) => {
@@ -146,11 +308,11 @@ function UploadDialog({ onClose }: { onClose: () => void }) {
   </Modal>;
 }
 
-function LinkFileDialog({ onClose }: { onClose: () => void }) {
+function LinkFileDialog({ onClose, category }: { onClose: () => void; category?: string }) {
   const { lookups, data, insert } = useLegal();
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
-  const [meta, setMeta] = useState(blankMeta);
+  const [meta, setMeta] = useState(() => ({ ...blankMeta(), category: category ?? 'other' }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const linked = new Set(data.documents.map((row) => str(row.drive_item_id)).filter(Boolean));
@@ -205,21 +367,14 @@ function DocumentDetail({ id }: { id: string }) {
   const usedBy = data.links.filter((row) => row.target_type === 'document' && row.target_id === id);
   const showPreview = async () => {
     setPreviewError('');
-    if (current) {
-      const url = await openVersion(current, 'view');
-      if (!url) { setPreviewError('The file could not be opened.'); return; }
-      setPreview({ url, mime: str(current.mime_type) });
-    } else if (drive?.storage_path) {
-      const { data: signed, error } = await supabase.storage.from('drive-files').createSignedUrl(drive.storage_path, 300);
-      if (error || !signed) { setPreviewError(userFacingError(error, 'The file could not be opened from Files.')); return; }
-      setPreview({ url: signed.signedUrl, mime: drive.mime_type ?? '' });
-    }
+    const result = await openFile(current, drive, openVersion);
+    if (typeof result === 'string') setPreviewError(result); else setPreview(result);
   };
   const download = async (version: Row) => { const url = await openVersion(version, 'download'); if (url) window.open(url, '_blank', 'noopener'); else notify('The file could not be opened.'); };
   const canPreview = PREVIEWABLE.test(str(current?.mime_type ?? drive?.mime_type ?? ''));
 
   return <>
-    <A href="/legal/documents" className="lg-back"><ArrowLeft aria-hidden />Document Library</A>
+    <A href="/legal/documents" className="lg-back"><ArrowLeft aria-hidden />Legal Documents</A>
     <header className="lg-record-head">
       <div>
         <p className="lg-ref">{optionLabel(OPTIONS.documentCategory, doc.category)} · {doc.access_policy === 'restricted' ? 'Restricted' : 'Everyone with Legal access'}</p>

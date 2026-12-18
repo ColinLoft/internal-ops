@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DATA, KINDS, attentionItems, dashboardStats, fillTemplate, legalRoute, parseReminders, toRow, validateRecord, type LegalData } from './legalModel';
+import { EMPTY_DATA, KINDS, attentionItems, complianceHealth, dashboardStats, fileKind, isPendingSignature, signatureRows, fillTemplate, legalRoute, parseReminders, toRow, validateRecord, type LegalData } from './legalModel';
 
 const ID = '3f1c2a4e-9b7d-4c1e-8a2f-0d6e5b4c3a21';
 const data = (values: Partial<LegalData>): LegalData => ({ ...EMPTY_DATA, entities: [{ id: 'e1', name: 'Flown' }], ...values });
@@ -62,5 +62,31 @@ describe('needs attention', () => {
   it('does not count unverified compliance as compliant', () => {
     const stats = dashboardStats(data({ compliance: [{ id: 'a', status: 'compliant', verified_at: null }, { id: 'b', status: 'compliant', verified_at: '2027-01-01T00:00:00Z' }] }), today);
     expect(stats.complianceVerified).toBe(1);
+  });
+});
+
+describe('legal overview helpers', () => {
+  it('reports no compliance status until requirements exist, and never calls unverified work compliant', () => {
+    expect(complianceHealth(data({})).health).toBe('none');
+    expect(complianceHealth(data({ compliance: [{ id: 'a', status: 'compliant', verified_at: null }] })).health).toBe('attention');
+    expect(complianceHealth(data({ compliance: [{ id: 'a', status: 'compliant', verified_at: '2027-01-01' }, { id: 'b', status: 'non_compliant' }] })).label).toBe('1 non-compliant');
+    expect(complianceHealth(data({ compliance: [{ id: 'a', status: 'compliant', verified_at: '2027-01-01' }, { id: 'b', applicability: 'not_applicable' }] })).health).toBe('good');
+  });
+
+  it('only counts pending signatures on live contracts', () => {
+    const rows = signatureRows(data({
+      contracts: [{ id: 'c1', status: 'pending_signature' }, { id: 'c2', status: 'ended' }],
+      parties: [{ id: 'p1', contract_id: 'c1', signature_status: 'pending' }, { id: 'p2', contract_id: 'c2', signature_status: 'pending' }, { id: 'p3', contract_id: 'gone', signature_status: 'pending' }],
+    }));
+    expect(rows.map((row) => row.party.id)).toEqual(['p1', 'p2']);
+    expect(rows.filter(isPendingSignature).map((row) => row.party.id)).toEqual(['p1']);
+  });
+
+  it('names file kinds from the MIME type or the extension', () => {
+    expect(fileKind('application/pdf')).toBe('pdf');
+    expect(fileKind('', 'Bylaws.DOCX')).toBe('word');
+    expect(fileKind('text/csv', 'x.csv')).toBe('sheet');
+    expect(fileKind('image/png')).toBe('image');
+    expect(fileKind(null, null)).toBe('file');
   });
 });
