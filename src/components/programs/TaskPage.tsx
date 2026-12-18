@@ -6,7 +6,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { celebrateMilestone } from '../../lib/milestones';
 import { AttachmentsPanel, ChecklistPanel, CommentsPanel, LinksPanel, TimePanel, card, field, formatMinutes, logActivity } from '../work/EntityPanels';
-import { AssignedField, assignedIds, TaskDateField } from './taskFields';
+import { AssignedField, assignedIds, localTaskToday, TaskDateField } from './taskFields';
 import { RichNotes } from '../work/RichNotes';
 import { navigate } from '../../lib/navigate';
 import { useConfirm } from '../common/useConfirm';
@@ -117,7 +117,7 @@ export const TaskPage: React.FC<{ taskId: string }> = ({ taskId }) => {
   if (missing) return <main className="flex-1 p-8 text-sm text-slate-500">This task could not be found. <button type="button" onClick={() => navigate('/programs/tasks')} className="font-bold text-brand-600">Back to tasks</button></main>;
   if (!task) return <main className="flex-1 p-8 text-xs text-slate-400">{error || 'Loading task…'}</main>;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTaskToday();
   const overdue = task.due_date && task.status !== 'completed' && task.due_date < today;
   const subDone = subtasks.filter((row) => row.status === 'completed').length;
   const estimate = Number(task.estimate_hours || 0);

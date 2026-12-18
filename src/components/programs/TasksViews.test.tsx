@@ -5,12 +5,13 @@ import { createRoot, Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TasksViews, TaskRow } from './TasksViews';
 import { ProgramsPage } from './ProgramsPage';
-import { assignedIds, formatTaskDate, plainTaskNotes, TaskDateField } from './taskFields';
+import { assignedIds, formatTaskDate, formatTaskDue, plainTaskNotes, TaskDateField } from './taskFields';
 
 const state = vi.hoisted(() => ({
   update: vi.fn(),
   save: vi.fn(),
   celebrate: vi.fn(),
+  remove: vi.fn(),
   tasks: [] as TaskRow[],
 }));
 vi.mock('../../lib/milestones', () => ({ celebrateMilestone: state.celebrate }));
@@ -25,6 +26,7 @@ vi.mock('../../lib/supabase', () => ({
       const query = { eq: () => query, select: () => ({ single: state.save }) };
       return query;
     },
+    delete: () => ({ eq: () => ({ select: state.remove }) }),
   }), channel: () => ({ on: () => ({ subscribe: () => ({}) }) }), removeChannel: vi.fn() },
 }));
 vi.mock('../common/PanelLayout', () => ({
@@ -75,7 +77,7 @@ describe('shared tasks', () => {
     expect(container.querySelector('[aria-label="List view"]')?.getAttribute('aria-pressed')).toBe('true');
     await showBoard();
     expect(column('Not started').textContent).toContain(task.title);
-    expect(container.textContent).toContain('Nov 20, 2026');
+    expect(container.querySelector('time[datetime="2026-11-20"]')?.getAttribute('title')).toContain('Nov 20, 2026');
     expect(container.textContent).toContain('Claim task');
   });
 
@@ -104,7 +106,7 @@ describe('shared tasks', () => {
     const mine = [...container.querySelectorAll('button')].find((item) => item.textContent === 'Assigned to me')!;
     await act(async () => mine.click());
     expect(metric('completed').textContent).toContain('0');
-    expect(container.textContent).toContain('No tasks match this view');
+    expect(container.textContent).toContain('No tasks match these filters');
     expect(container.querySelector('.flown-tasks-results-bar h2 span')).toBeNull();
   });
 
@@ -204,6 +206,55 @@ describe('shared tasks', () => {
     state.save.mockResolvedValue({ data: { ...task, assigned_ids: ['me', 'other'] }, error: null });
     await act(async () => { container.querySelectorAll<HTMLInputElement>('details input')[1].click(); });
     expect(state.update).toHaveBeenLastCalledWith({ assigned_ids: ['me', 'other'] });
+  });
+
+  it('shows the real empty state only when no tasks exist, and a clearable no-match state otherwise', async () => {
+    state.tasks = [];
+    await act(async () => { root.render(<ProgramsPage />); });
+    expect(container.textContent).toContain('Nothing on your plate');
+    expect([...container.querySelectorAll('button')].some((button) => button.textContent === 'Create task')).toBe(true);
+    state.tasks = [task];
+    await act(async () => { root.unmount(); root = createRoot(container); root.render(<ProgramsPage />); });
+    const search = container.querySelector<HTMLInputElement>('[aria-label="Search tasks"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(search, 'nothing like this');
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('No tasks match these filters');
+    expect(container.textContent).not.toContain('Nothing on your plate');
+    const clear = [...container.querySelectorAll<HTMLButtonElement>('.flown-tasks-empty button')].find((button) => button.textContent === 'Clear filters')!;
+    await act(async () => clear.click());
+    expect(container.querySelector('.flown-task-table')?.textContent).toContain(task.title);
+  });
+
+  it('deletes from the row menu only after confirmation and keeps rows the database did not delete', async () => {
+    const onError = vi.fn();
+    await render(vi.fn(), onError);
+    const openMenu = async () => act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Actions for Review deployment"]')!.click());
+    const choose = async (label: string) => act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((item) => item.textContent === label)!.click());
+    const confirmDelete = async () => act(async () => [...container.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')].find((button) => button.textContent === 'Delete')!.click());
+    await openMenu();
+    expect([...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(['Open details', 'Open full task', 'Claim task', 'Delete task']);
+    state.remove.mockResolvedValue({ data: [], error: null });
+    await choose('Delete task');
+    expect(state.remove).not.toHaveBeenCalled();
+    await confirmDelete();
+    expect(onError).toHaveBeenCalledWith('You do not have permission to delete this task.');
+    expect(container.querySelector('.flown-task-table')?.textContent).toContain(task.title);
+    state.remove.mockResolvedValue({ data: [{ id: task.id }], error: null });
+    await openMenu();
+    await choose('Delete task');
+    await confirmDelete();
+    expect(container.querySelector('.flown-task-table')).toBeNull();
+  });
+
+  it('labels due dates relative to today', () => {
+    const now = new Date(2026, 11, 17, 18);
+    expect(formatTaskDue('2026-12-17', now)).toBe('Today');
+    expect(formatTaskDue('2026-12-18', now)).toBe('Tomorrow');
+    expect(formatTaskDue('2026-12-22', now)).toBe('Dec 22');
+    expect(formatTaskDue('2027-01-04', now)).toBe('Jan 4, 2027');
+    expect(formatTaskDue(null, now)).toBe('No due date');
   });
 
   it('reads legacy assignment but respects explicitly empty assignments', () => {

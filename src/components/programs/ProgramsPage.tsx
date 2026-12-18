@@ -6,7 +6,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { supabase } from '../../lib/supabase';
 import { TaskPage } from './TaskPage';
 import { TasksViews, TASK_STATUS, type TaskRow } from './TasksViews';
-import { AssignedField, assignedIds, plainTaskNotes, TaskDateField } from './taskFields';
+import { AssignedField, assignedIds, localTaskToday, plainTaskNotes, TaskDateField } from './taskFields';
 import { Dropdown } from '../common/Dropdown';
 import './tasks.css';
 
@@ -97,7 +97,7 @@ const TasksList: React.FC = () => {
     ...projects.map(({ id, name, discipline }) => ({ id, label: `${name} (${discipline})` })),
     ...legacyProjects.map(([id, name]) => ({ id: `program:${id}`, label: name })),
   ];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localTaskToday();
   const needle = query.trim().toLowerCase();
   const filtered = Boolean(needle) || statusFilter !== 'all' || disciplineFilter !== 'all' || projectFilter !== 'all' || mineOnly;
   const clearFilters = () => { setQuery(''); setStatusFilter('all'); setDisciplineFilter('all'); setProjectFilter('all'); setMineOnly(false); };
@@ -136,8 +136,8 @@ const TasksList: React.FC = () => {
   const selectedLabel = [...statusViews, ...metrics].find(({ id }) => id === statusFilter)?.label ?? 'All';
   const emptyTasks = <div className="flown-tasks-empty">
     <ListChecks aria-hidden="true" />
-    <h3>{!hasLoaded ? 'Tasks unavailable' : filtered ? 'No tasks match this view' : 'Nothing on your plate'}</h3>
-    <p>{!hasLoaded ? 'Retry to load your workspace tasks.' : filtered ? 'Try another search or clear the filters to see more work.' : 'Create a task to track the next step for a project, grant, or site.'}</p>
+    <h3>{!hasLoaded ? 'Tasks unavailable' : filtered ? 'No tasks match these filters' : 'Nothing on your plate'}</h3>
+    <p>{!hasLoaded ? 'Retry to load your workspace tasks.' : filtered ? 'Try another search, or clear the filters to see all tasks.' : 'Create a task to track the next step for a project, grant, or operation.'}</p>
     {!hasLoaded
       ? <button type="button" className="flown-tasks-clear" onClick={() => void load()}>Retry</button>
       : filtered ? <button type="button" className="flown-tasks-clear" onClick={clearFilters}>Clear filters</button>
@@ -169,7 +169,7 @@ const TasksList: React.FC = () => {
         </nav>
 
         <div className="flown-tasks-toolbar">
-          <label className="flown-task-search"><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks" aria-label="Search tasks" /></label>
+          <label className="flown-task-search"><Search aria-hidden="true" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks…" aria-label="Search tasks" /></label>
           <Dropdown value={disciplineFilter} onChange={setDisciplineFilter} ariaLabel="Filter by discipline" className={`flown-tasks-dropdown${disciplineFilter !== 'all' ? ' is-active' : ''}`} options={disciplines} />
           <Dropdown value={projectFilter} onChange={setProjectFilter} ariaLabel="Filter by project" className={`flown-tasks-dropdown${projectFilter !== 'all' ? ' is-active' : ''}`} options={projectOptions} />
           <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly((value) => !value)} className={`flown-tasks-filter ${mineOnly ? 'is-active' : ''}`}><UserRound aria-hidden="true" />Assigned to me{mineOnly && <X aria-hidden="true" />}</button>

@@ -18,6 +18,20 @@ export const formatTaskDate = (value: string | null | undefined) => {
   return date ? date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'No due date';
 };
 
+export const localTaskToday = (now = new Date()) =>
+  `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+// Short due label for lists: Today, Tomorrow, Yesterday, "Dec 22", or "Jan 4, 2028" outside this year.
+export const formatTaskDue = (value: string | null | undefined, now = new Date()) => {
+  const date = parseTaskDate(value);
+  if (!date) return 'No due date';
+  const days = Math.round((date.getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).getTime()) / 86400000);
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days === -1) return 'Yesterday';
+  return date.toLocaleDateString('en-US', date.getFullYear() === now.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
 export const plainTaskNotes = (value: string | null | undefined) => {
   if (!value || !/<\/?[a-z][^>]*>/i.test(value)) return value || '';
   const document = new DOMParser().parseFromString(value, 'text/html');
