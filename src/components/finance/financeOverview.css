@@ -1,0 +1,331 @@
+/* Finance overview: a banking-style home for the Finance app. Dark-first; light theme maps the same roles. */
+.finance-canvas[data-overview] { container: fo / inline-size; }
+
+.fo {
+  --fo-panel: #fff;
+  --fo-raised: #f0f3f7;
+  --fo-hover: #e9eef5;
+  --fo-line: #e1e6ee;
+  --fo-ink: #111827;
+  --fo-muted: #5b6472;
+  --fo-faint: #6b7380;
+  --fo-blue: #3478f6;
+  --fo-income: #2f6fe0;
+  --fo-expense: #c4604f;
+  --fo-good: #1f7a57;
+  --fo-warn: #8a5a07;
+  --fo-bad: #b23a44;
+  display: grid;
+  gap: 22px;
+  width: 100%;
+  max-width: 1500px;
+  margin-inline: auto;
+  padding: 26px 32px 40px;
+  color: var(--fo-ink);
+  font-size: 13px;
+}
+
+html[data-theme='dark'] .fo {
+  --fo-panel: #111317;
+  --fo-raised: #171a20;
+  --fo-hover: #1b2029;
+  --fo-line: #252830;
+  --fo-ink: #f1f3f6;
+  --fo-muted: #9298a3;
+  --fo-faint: #858d99;
+  --fo-income: #4d8dff;
+  --fo-expense: #d98576;
+  --fo-good: #48b58a;
+  --fo-warn: #d9a441;
+  --fo-bad: #e16b72;
+}
+html[data-theme='dark'] .finance-canvas[data-overview] { background: #090a0c; }
+
+.fo h1, .fo h2, .fo h3, .fo p { margin: 0; }
+.fo svg { flex: none; }
+
+/* Header */
+.fo-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.fo-header h1 { font-size: 28px; font-weight: 650; letter-spacing: -.03em; line-height: 1.15; }
+.fo-header p { margin-top: 4px; color: var(--fo-muted); font-size: 13px; }
+.fo-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fo-header-actions select {
+  height: 36px; border: 1px solid var(--fo-line); border-radius: 8px; background: var(--fo-panel); padding: 0 30px 0 12px;
+  color: var(--fo-ink); font: inherit; font-size: 13px;
+}
+
+/* Buttons and links */
+html #root .fo .fo-button, .fo .fo-button {
+  display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--fo-line); border-radius: 8px;
+  background: var(--fo-panel); padding: 0 14px; color: var(--fo-ink); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease, transform .1s ease;
+}
+.fo .fo-button svg { width: 15px; height: 15px; }
+.fo .fo-button:hover { background: var(--fo-hover); }
+.fo .fo-button:active { transform: translateY(1px); }
+html #root .fo .fo-primary, .fo .fo-primary, .finance-dialog .fo-primary { border-color: #3478f6; background: #3478f6; color: #fff; }
+html #root .fo .fo-primary:hover, .finance-dialog .fo-primary:hover { border-color: #2a6ae6; background: #2a6ae6; }
+.fo .fo-button:disabled { cursor: not-allowed; opacity: .55; }
+html #root .fo .fo-on-dark, .fo .fo-on-dark { border-color: rgb(255 255 255 / .16); background: rgb(255 255 255 / .06); color: #f1f3f6; }
+html #root .fo .fo-on-dark:hover { background: rgb(255 255 255 / .12); }
+.fo .fo-link { display: inline-flex; align-items: center; gap: 5px; color: var(--fo-muted); font-size: 12px; font-weight: 600; text-decoration: none; }
+.fo .fo-link:hover { color: var(--fo-ink); }
+.fo .fo-link svg { width: 13px; height: 13px; }
+.fo :focus-visible { outline: 2px solid #3478f6; outline-offset: 2px; }
+
+/* Shared section bits */
+.fo-section-title { display: flex; align-items: baseline; gap: 8px; color: var(--fo-ink); font-size: 15px; font-weight: 650; letter-spacing: -.01em; }
+.fo-section-title span { color: var(--fo-faint); font-size: 12px; font-weight: 500; }
+.fo-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.fo-section-head p { color: var(--fo-muted); font-size: 12px; }
+.fo-panel { min-width: 0; border: 1px solid var(--fo-line); border-radius: 14px; background: var(--fo-panel); padding: 20px; }
+
+/* Grid */
+.fo-grid {
+  display: grid; gap: 22px;
+  grid-template-columns: minmax(0, 1.65fr) minmax(300px, 1fr);
+  grid-template-areas: 'account actions' 'cards cards' 'flow txns' 'funding funding';
+  align-items: start;
+}
+.fo-account { grid-area: account; }
+.fo-actions { grid-area: actions; }
+.fo-cards { grid-area: cards; }
+.fo-flow { grid-area: flow; }
+.fo-txns { grid-area: txns; }
+.fo-funding { grid-area: funding; }
+
+/* Account balance */
+.fo-account {
+  position: relative; display: flex; min-height: 190px; overflow: hidden; border: 1px solid #27354a; border-radius: 16px;
+  background: linear-gradient(135deg, #17243a, #101827 55%, #111317); padding: 28px; color: #f1f3f6;
+}
+.fo-account-body { position: relative; z-index: 1; display: grid; align-content: start; gap: 8px; max-width: 560px; }
+.fo-account-label { color: #a9b4c6; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.fo-balance { color: #fff; font-size: 38px; font-weight: 650; letter-spacing: -1.5px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.fo-balance.is-loading { color: rgb(255 255 255 / .35); }
+.fo-balance-title { color: #fff; font-size: 26px; font-weight: 650; letter-spacing: -.03em; line-height: 1.2; }
+.fo-account-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; color: #b7c1d1; font-size: 12px; line-height: 1.5; }
+.fo-connection { display: inline-flex; align-items: center; gap: 7px; margin-top: 2px; color: #d4dbe6; font-size: 12px; }
+.fo-dot { width: 7px; height: 7px; border-radius: 50%; background: #7d8592; }
+.fo-dot[data-tone='good'] { background: #48b58a; }
+.fo-dot[data-tone='warn'] { background: #d9a441; }
+.fo-account-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.fo-account-art { position: absolute; top: 0; right: 0; width: min(46%, 380px); height: 100%; pointer-events: none; }
+.fo-account-art circle { fill: none; stroke: rgb(110 160 255 / .14); stroke-width: 1; }
+.fo-account-art circle:first-child { fill: rgb(77 141 255 / .06); }
+.fo-account-art path { fill: none; stroke: rgb(110 160 255 / .22); stroke-width: 1.2; }
+
+/* Quick actions */
+.fo-actions { display: grid; gap: 12px; }
+.fo-actions ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+.fo .fo-action {
+  display: flex; height: 74px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 8px; border: 1px solid var(--fo-line);
+  border-radius: 10px; background: var(--fo-panel); padding: 0 14px; color: var(--fo-ink); font-size: 12px; font-weight: 600; text-decoration: none;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.fo .fo-action svg { width: 18px; height: 18px; color: var(--fo-blue); }
+.fo .fo-action:hover { border-color: #b8c6dc; background: var(--fo-hover); }
+html[data-theme='dark'] .fo .fo-action:hover { border-color: #35445b; background: #171c25; }
+
+/* Cards */
+.fo-cards { display: grid; gap: 12px; min-width: 0; }
+.fo-card-rail { display: flex; gap: 16px; margin: 0; padding: 4px 4px 8px; overflow-x: auto; list-style: none; scroll-snap-type: x proximity; overscroll-behavior-x: contain; }
+.fo-card-rail > li { flex: none; scroll-snap-align: start; }
+html #root .fo-bank-card, .fo-bank-card {
+  position: relative; display: flex; width: 320px; height: 195px; flex-direction: column; justify-content: space-between; overflow: hidden;
+  border: 1px solid rgb(255 255 255 / .12); border-radius: 16px; background: linear-gradient(135deg, #19365a 0%, #11243b 55%, #101827 100%);
+  padding: 20px; color: #f1f3f6; font: inherit; text-align: left;
+}
+.fo-bank-card::after { position: absolute; inset: 0; background: radial-gradient(120% 80% at 100% 0%, rgb(255 255 255 / .08), transparent 60%); content: ''; pointer-events: none; }
+button.fo-bank-card { cursor: pointer; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+html #root button.fo-bank-card:hover { transform: translateY(-2px); border-color: rgb(255 255 255 / .22); }
+html #root button.fo-bank-card[aria-pressed='true'] { border-color: #4d8dff; box-shadow: 0 0 0 2px rgb(77 141 255 / .45); }
+.fo-bank-card[data-status='inactive'], .fo-bank-card[data-status='canceled'] { filter: saturate(.4); }
+.fo-card-top { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fo-card-logo { width: auto; height: 18px; opacity: .92; filter: brightness(0) invert(1); }
+.fo-card-kind { display: inline-flex; align-items: center; gap: 6px; color: #c6d0de; font-size: 11px; font-weight: 600; }
+.fo-card-kind svg, .fo-card-nfc { width: 18px; height: 18px; color: #c6d0de; }
+.fo-card-number { position: relative; z-index: 1; color: #fff; font-size: 19px; font-weight: 550; letter-spacing: .12em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fo-card-bottom { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: 18px; font-size: 12px; font-weight: 600; }
+.fo-card-bottom > span { display: grid; gap: 2px; min-width: 0; }
+.fo-card-bottom > span:first-child { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fo-card-bottom small { color: #93a1b6; font-size: 11px; font-weight: 500; }
+.fo-card-network { align-self: flex-end; font-size: 15px; font-style: italic; font-weight: 750; letter-spacing: -.01em; }
+.fo-card-state { position: absolute; top: 50%; right: 20px; z-index: 1; border-radius: 999px; background: rgb(9 10 12 / .7); padding: 3px 9px; color: #f1f3f6; font-size: 11px; font-weight: 600; }
+.fo-empty-copy { position: relative; z-index: 1; display: grid; gap: 4px; }
+.fo-empty-copy strong { font-size: 15px; font-weight: 650; }
+.fo-empty-copy span { color: #b7c1d1; font-size: 12px; line-height: 1.45; }
+.fo-empty-action { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.fo-empty-action small { color: #a3afc1; font-size: 11px; line-height: 1.35; }
+html #root .fo .fo-empty-action .fo-button { min-height: 32px; padding: 0 12px; font-size: 12px; }
+.fo-bank-card.is-loading { background: linear-gradient(110deg, #142338 30%, #1b2f4b 50%, #142338 70%) 0 0 / 300% 100%; animation: fo-shimmer 1.4s linear infinite; }
+
+/* Cash flow */
+.fo-flow { display: flex; flex-direction: column; gap: 16px; align-self: stretch; }
+.fo-flow > .fo-chart, .fo-flow > .fo-chart-empty { flex: 1; }
+.fo-flow-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+.fo-flow-head p { margin-top: 3px; color: var(--fo-muted); font-size: 12px; }
+.fo-segments { display: inline-flex; gap: 2px; border-radius: 8px; background: var(--fo-raised); padding: 3px; }
+html #root .fo .fo-segments button, .fo .fo-segments button {
+  min-height: 28px; border: 0; border-radius: 6px; background: transparent; padding: 0 10px; color: var(--fo-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+}
+html #root .fo .fo-segments button:hover { color: var(--fo-ink); }
+html #root .fo .fo-segments button[aria-pressed='true'], .fo .fo-segments button[aria-pressed='true'] { background: rgb(52 120 246 / .16); color: var(--fo-ink); }
+.fo-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.fo-summary div { display: grid; gap: 3px; }
+.fo-summary dt { color: var(--fo-muted); font-size: 11px; font-weight: 500; }
+.fo-summary dd { margin: 0; color: var(--fo-ink); font-size: 20px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.fo-summary dd[data-tone='in'] { color: var(--fo-good); }
+.fo-summary dd[data-tone='out'] { color: var(--fo-bad); }
+.fo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; color: var(--fo-muted); font-size: 11px; }
+.fo-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.fo-legend span::before { width: 10px; height: 3px; border-radius: 2px; content: ''; }
+.fo-legend [data-series='income']::before { background: var(--fo-income); }
+.fo-legend [data-series='expenses']::before { background: var(--fo-expense); }
+.fo-legend small { margin-left: auto; color: var(--fo-faint); font-size: 11px; }
+.fo-chart { position: relative; display: grid; min-height: 221px; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: minmax(200px, 1fr) auto; gap: 6px 10px; border-radius: 8px; }
+.fo-chart.is-loading { display: block; height: 220px; background: var(--fo-raised); animation: fo-pulse 1.4s ease-in-out infinite; }
+.fo-chart-scale { display: flex; flex-direction: column; justify-content: space-between; color: var(--fo-faint); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+.fo-chart-plot { position: relative; min-width: 0; }
+.fo-chart-plot svg { display: block; width: 100%; height: 100%; min-height: 200px; overflow: visible; }
+.fo-grid-line { stroke: var(--fo-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fo-line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.fo-line[data-series='income'] { stroke: var(--fo-income); }
+.fo-line[data-series='expenses'] { stroke: var(--fo-expense); }
+.fo-area[data-series='income'] { fill: var(--fo-income); opacity: .12; }
+.fo-area[data-series='expenses'] { fill: var(--fo-expense); opacity: .08; }
+.fo-guide { stroke: var(--fo-muted); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fo-tooltip {
+  position: absolute; top: 6px; z-index: 2; display: grid; gap: 2px; min-width: 150px; transform: translateX(-50%); border: 1px solid var(--fo-line); border-radius: 8px;
+  background: var(--fo-raised); padding: 8px 10px; color: var(--fo-ink); font-size: 11px; pointer-events: none; box-shadow: var(--flown-float-shadow, 0 8px 24px rgb(0 0 0 / .3));
+}
+.fo-tooltip strong { font-size: 12px; }
+.fo-tooltip [data-series='income'] { color: var(--fo-income); }
+.fo-tooltip [data-series='expenses'] { color: var(--fo-expense); }
+.fo-chart-axis { position: relative; grid-column: 2; height: 15px; color: var(--fo-faint); font-size: 11px; }
+.fo-chart-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.fo-chart-axis span:first-child { transform: none; }
+.fo-chart-axis span:last-child:not(:first-child) { transform: translateX(-100%); }
+.fo-chart-empty { display: grid; min-height: 200px; place-content: center; gap: 4px; border-radius: 10px; background: var(--fo-raised); color: var(--fo-muted); font-size: 12px; text-align: center; }
+.fo-chart-empty strong { color: var(--fo-ink); font-size: 14px; font-weight: 600; }
+.fo-notes { display: grid; gap: 2px; margin: 0; padding: 0; color: var(--fo-faint); font-size: 11px; list-style: none; }
+
+/* Recent transactions */
+.fo-txns { display: grid; gap: 4px; }
+.fo-source { color: var(--fo-faint); font-size: 11px; }
+.fo-txn-list { margin: 6px 0 0; padding: 0; list-style: none; }
+html #root .fo .fo-txn, .fo .fo-txn {
+  display: flex; width: 100%; min-height: 64px; align-items: center; gap: 12px; border: 0; border-bottom: 1px solid var(--fo-line); border-radius: 0;
+  background: transparent; padding: 12px 6px; color: var(--fo-ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: background-color .15s ease;
+}
+.fo-txn-list li:last-child .fo-txn { border-bottom: 0; }
+html #root .fo .fo-txn:hover { background: var(--fo-hover); }
+html[data-theme='dark'] #root .fo .fo-txn:hover { background: #151920; }
+html #root .fo .fo-txn.is-loading { cursor: default; background: linear-gradient(90deg, transparent, var(--fo-raised), transparent) 0 0 / 200% 100%; animation: fo-shimmer 1.4s linear infinite; }
+.fo-txn-icon { display: grid; width: 34px; height: 34px; flex: none; place-items: center; border-radius: 50%; background: var(--fo-raised); color: var(--fo-muted); }
+.fo-txn-icon svg { width: 16px; height: 16px; }
+.fo-txn-icon[data-direction='in'] { background: rgb(72 181 138 / .14); color: var(--fo-good); }
+.fo-txn-icon[data-direction='refund'] { background: rgb(217 164 65 / .14); color: var(--fo-warn); }
+.fo-txn-main { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.fo-txn-main strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.fo-txn-main small { overflow: hidden; color: var(--fo-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.fo-txn-side { display: grid; justify-items: end; gap: 3px; }
+.fo-txn-side strong { font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fo-txn-side strong[data-direction='in'] { color: var(--fo-good); }
+.fo-txn-side small { color: var(--fo-faint); font-size: 11px; }
+.fo-badge { border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; }
+.fo-badge[data-tone='warn'] { background: rgb(217 164 65 / .16); color: var(--fo-warn); }
+.fo-badge[data-tone='bad'] { background: rgb(225 107 114 / .16); color: var(--fo-bad); }
+.fo-txn-empty { display: flex; align-items: center; gap: 12px; margin-top: 8px; border-radius: 10px; background: var(--fo-raised); padding: 14px; color: var(--fo-muted); font-size: 12px; }
+.fo-txn-empty svg { width: 18px; height: 18px; }
+.fo-txn-empty span { display: grid; gap: 2px; }
+.fo-txn-empty strong { color: var(--fo-ink); font-size: 13px; font-weight: 600; }
+
+/* Funding */
+.fo-funding { display: grid; gap: 12px; }
+.fo-funding ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.fo .fo-funding-link {
+  display: flex; align-items: center; gap: 14px; border: 1px solid var(--fo-line); border-radius: 14px; background: var(--fo-panel); padding: 16px 18px;
+  color: var(--fo-ink); text-decoration: none; transition: background-color .15s ease, border-color .15s ease;
+}
+.fo .fo-funding-link:hover { background: var(--fo-hover); }
+.fo-funding-link > span:nth-child(2) { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.fo-funding-link small { color: var(--fo-muted); font-size: 11px; }
+.fo-funding-link strong { font-size: 20px; font-weight: 650; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.fo-funding-icon { display: grid; flex: none; place-items: center; color: var(--fo-muted); }
+.fo-funding-icon svg { width: 20px; height: 20px; }
+.fo-funding-go { width: 16px; height: 16px; color: var(--fo-faint); }
+
+/* Card and transaction dialogs */
+.fo-card-detail { display: grid; gap: 14px; }
+html #root .fo-card-detail .fo-bank-card { width: 100%; max-width: 360px; height: auto; aspect-ratio: 320 / 195; justify-self: center; }
+.finance-dialog .fo-facts { display: grid; gap: 0; margin: 0; }
+.finance-dialog .fo-facts div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--finance-line); padding: 8px 0; font-size: 13px; }
+.finance-dialog .fo-facts dt { color: var(--finance-muted); }
+.finance-dialog .fo-facts dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.fo-card-detail h3 { margin: 4px 0 0; font-size: 13px; font-weight: 650; }
+.fo-mini-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.fo-mini-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--finance-line); padding: 8px 0; font-size: 13px; }
+.fo-mini-list span { display: grid; gap: 2px; min-width: 0; }
+.fo-mini-list small { color: var(--finance-muted); font-size: 11px; }
+.fo-muted { margin: 0; color: var(--finance-muted); font-size: 12px; }
+html #root .finance-dialog .fo-button, .finance-dialog .fo-button {
+  display: inline-flex; min-height: 34px; align-items: center; gap: 6px; border: 1px solid var(--finance-line); border-radius: 8px; background: var(--finance-panel);
+  padding: 0 12px; color: var(--finance-ink); font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer;
+}
+html #root .finance-dialog .fo-primary { border-color: #3478f6; background: #3478f6; color: #fff; }
+.finance-dialog .fo-button svg { width: 14px; height: 14px; }
+
+@keyframes fo-shimmer { to { background-position: -200% 0; } }
+@keyframes fo-pulse { 50% { opacity: .55; } }
+
+table.sr-only :is(td, th) { text-align: right; }
+
+/* Tablet */
+@container fo (max-width: 1180px) {
+  .fo { gap: 18px; padding-inline: 24px; }
+  .fo-grid { gap: 18px; grid-template-columns: minmax(0, 1fr); grid-template-areas: 'account' 'actions' 'cards' 'flow' 'txns' 'funding'; }
+  .fo-actions ul { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Phone */
+@container fo (max-width: 640px) {
+  .fo { padding: 18px 16px 28px; }
+  .fo-header h1 { font-size: 24px; }
+  .fo-header-actions { width: 100%; }
+  .fo-header-actions select { flex: 1; }
+  .fo-account { min-height: 0; padding: 22px 20px; }
+  .fo-balance { font-size: 32px; }
+  .fo-balance-title { font-size: 22px; }
+  .fo-account-art { width: 70%; opacity: .6; }
+  .fo-actions ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fo-card-rail { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
+  html #root .fo-card-rail .fo-bank-card { width: min(300px, 82vw); height: auto; aspect-ratio: 320 / 195; padding: 16px; }
+  .fo-card-number { font-size: 16px; }
+  .fo-panel { padding: 16px; }
+  .fo-segments { display: flex; width: 100%; }
+  html #root .fo .fo-segments button { flex: 1; padding: 0 4px; }
+  .fo-summary { gap: 10px; }
+  .fo-summary dd { font-size: 16px; }
+  .fo-chart { min-height: 181px; grid-template-rows: minmax(160px, 1fr) auto; }
+  .fo-chart-plot svg { min-height: 160px; }
+  .fo-legend small { width: 100%; margin-left: 0; }
+  .fo-chart-axis span[data-minor] { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fo *, .fo *::after { animation: none !important; transition: none !important; }
+}
+
+/* The workspace colours every [data-direction] red or green; the overview keeps money out neutral. */
+.finance-workspace .fo [data-direction='out'] { color: var(--fo-ink); }
+.finance-workspace .fo .fo-txn-icon[data-direction='out'] { color: var(--fo-muted); }
+.finance-workspace .fo [data-direction='in'] { color: var(--fo-good); }
+.finance-workspace .fo [data-direction='refund'] { color: var(--fo-warn); }
+
+/* The global dark theme paints every plain link blue (index.css); these links carry their own colour. */
+html[data-theme='dark'] #root .fo a:is(.fo-action, .fo-funding-link, .fo-txn, .fo-button) { color: var(--fo-ink); }
+html[data-theme='dark'] #root .fo a.fo-on-dark { color: #f1f3f6; }
+html[data-theme='dark'] #root .fo a.fo-primary { color: #fff; }
+html[data-theme='dark'] #root .fo a.fo-link { color: var(--fo-muted); }
+html[data-theme='dark'] #root .fo a.fo-link:hover { color: var(--fo-ink); }

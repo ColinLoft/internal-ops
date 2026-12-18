@@ -7,7 +7,7 @@ import { FinanceWorkspace } from './FinanceWorkspace';
 vi.mock('../../lib/useModuleVisibility', () => ({ useModuleVisibility: () => ({ isVisible: (key: string) => key === 'grants' }) }));
 vi.mock('../../lib/useAppAccess', () => ({ useAllAppAccess: () => ({ finance: 2 }), useAppAccess: () => ({ canEdit: true }) }));
 const counts = vi.hoisted(() => ({ grants: { data: [], count: 4 as number | null, error: null as unknown }, reimbursements: [] as unknown[] }));
-const stripe = vi.hoisted(() => ({ status: { configured: false } as unknown }));
+const stripe = vi.hoisted(() => ({ status: { configured: false } as unknown, transactions: [] as unknown[], cards: [] as unknown[], cardTransactions: [] as unknown[] }));
 vi.mock('../../context/WorkspaceContext', () => ({ useWorkspace: () => ({ currentUser: { id: 'u1', systemRole: 'member' } }) }));
 vi.mock('../../lib/supabase', () => {
   const chain = (table: string): unknown => new Proxy({}, {
@@ -19,7 +19,9 @@ vi.mock('../../lib/supabase', () => {
   return { supabase: {
     from: (table: string) => chain(table),
     functions: { invoke: async (_name: string, { body }: { body: { action: string } }) =>
-      ({ data: body.action === 'status' ? stripe.status : { transactions: [], invoices: [], payments: [], cards: [] }, error: null }) },
+      ({ data: body.action === 'status' ? stripe.status
+        : body.action === 'cards' ? { cards: stripe.cards, transactions: stripe.cardTransactions }
+          : { transactions: stripe.transactions, invoices: [], payments: [], cards: [] }, error: null }) },
   } };
 });
 
@@ -54,39 +56,89 @@ describe('Finance demo workspace', () => {
     element.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
-  it('leads with live records and shows unconnected banking as unknown rather than $0', async () => {
+  const connected = { configured: true, checkedAt: '2026-12-17T15:00:00Z', treasuryError: null,
+    account: { id: 'acct_1', name: 'Flown', email: null, chargesEnabled: true, payoutsEnabled: true }, payments: { available: 0, pending: 0 },
+    financialAccounts: [{ id: 'fa_1', nickname: null, status: 'open', cash: 1234500, inboundPending: 0, outboundPending: 0, networks: ['ach'],
+      aba: { bankName: 'Evolve Bank & Trust', holder: 'Flown', routingNumber: '084106768', accountNumber: '9876543210', last4: '3210' } }] };
+
+  it('shows a disconnected account honestly, with no fabricated balance or card', async () => {
     await render('/finance');
-    const live = container.querySelector('.finance-live-list')!;
-    expect(live.querySelector('a[href="/company/grants"]')?.textContent).toContain('4 records');
-    expect(container.querySelector('a[href$="/budget-expenses"]')).toBeNull();
-    expect(container.textContent).toContain('Not connected');
-    expect(container.querySelector('.finance-balance-unknown strong')?.textContent).toBe('—');
-    expect(container.textContent).not.toContain('$0.00');
-    expect(container.textContent).not.toMatch(/Demo · sample data|Send money|Create invoice/);
+    expect(container.querySelector('h1')?.textContent).toBe('Finance');
+    const account = container.querySelector('.fo-account')!;
+    expect(account.textContent).toContain('Connect your bank account');
+    expect(account.textContent).not.toMatch(/\$\d/);
+    expect(account.querySelector('a[href="/finance/account"]')?.textContent).toBe('Connect account');
+    const createCard = [...container.querySelectorAll<HTMLButtonElement>('.fo-cards button')].find((button) => button.textContent === 'Create card');
+    expect(container.querySelector('.fo-cards')?.textContent).toContain('No cards issued yet');
+    expect(createCard?.disabled).toBe(true);
+    expect(container.querySelector('.fo-card-number')).toBeNull();
+    expect(container.textContent).toContain('No financial activity yet');
+    expect(container.textContent).toContain('From records kept in Flown');
+    expect(container.querySelector('.fo-actions a[href="/finance/invoices?new=invoice"]')?.textContent).toBe('Create invoice');
+    expect(container.querySelector('.fo-actions a[href="/finance/cards"]')?.textContent).toBe('Manage cards');
+    expect(container.querySelector('.fo-actions a[href="/finance/activity"]')?.textContent).toBe('View transactions');
+    expect(container.querySelector('a[href$="/budget-expenses?new=expense"]')).toBeNull();
+    expect(container.querySelector('.fo-funding a[href="/company/grants"]')?.textContent).toContain('Received from grants');
+    expect(container.querySelector('.finance-live-list')).toBeNull();
+    expect(container.textContent).not.toMatch(/Demo · sample data|Send money|Live records|Funding overview/);
     expect(container.querySelector('nav a[href="/finance/accounts"]')).toBeNull();
     expect(container.querySelector('nav a[href="/finance/activity"]')).not.toBeNull();
     expect(container.querySelector('nav a[href="/finance/reimbursements"]')).not.toBeNull();
     expect(container.textContent).not.toMatch(/fiscal sponsor/i);
   });
 
-  it('shows the Stripe Treasury balance and bank details once Stripe is connected', async () => {
-    stripe.status = { configured: true, checkedAt: '2026-12-17T15:00:00Z', treasuryError: null,
-      account: { id: 'acct_1', name: 'Flown', email: null, chargesEnabled: true, payoutsEnabled: true }, payments: { available: 0, pending: 0 },
-      financialAccounts: [{ id: 'fa_1', nickname: null, status: 'open', cash: 1234500, inboundPending: 0, outboundPending: 0, networks: ['ach'],
-        aba: { bankName: 'Evolve Bank & Trust', holder: 'Flown', routingNumber: '084106768', accountNumber: '9876543210', last4: '3210' } }] };
+  it('shows the Treasury balance, masked cards and classified Stripe transactions once connected', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    stripe.status = connected;
+    stripe.transactions = [
+      { id: 'trxn_in', amount: 500000, description: 'Foundation deposit', flowType: 'received_credit', status: 'posted', created: now },
+      { id: 'trxn_out', amount: -120000, description: 'Lumber yard', flowType: 'outbound_payment', status: 'open', created: now - 60 },
+      { id: 'trxn_back', amount: 2500, description: '', flowType: 'debit_reversal', status: 'posted', created: now - 120 },
+    ];
+    stripe.cards = [{ id: 'ic_1', last4: '4821', brand: 'visa', type: 'virtual', status: 'active', cardholder: 'Colin Loftus', expMonth: 3, expYear: 2029,
+      limits: [{ amount: 50000, interval: 'monthly' }] }];
+    stripe.cardTransactions = [{ id: 'ipi_1', card: 'ic_1', amount: -1999, merchant: 'Prusa Research', category: 'hardware', created: now, type: 'capture' }];
     await render('/finance');
-    expect(container.querySelector('.finance-metrics a[href="/finance/account"] strong')?.textContent).toBe('$12,345.00');
-    expect(container.textContent).toContain('084106768');
+    expect(container.querySelector('.fo-balance')?.textContent).toBe('$12,345.00');
     expect(container.textContent).toContain('•••• 3210');
     expect(container.textContent).not.toContain('9876543210');
+    expect(container.textContent).toContain('From Stripe Treasury');
+    const summary = [...container.querySelectorAll('.fo-summary dd')].map((cell) => cell.textContent);
+    expect(summary).toEqual(['$5,025.00', '$0.00', '+$5,025.00']);
+    const rows = [...container.querySelectorAll('.fo-txn')].map((row) => row.textContent);
+    expect(rows.find((row) => row?.includes('Lumber yard'))).toMatch(/−\$1,200\.00Pending/);
+    expect(rows.find((row) => row?.includes('Debit reversed'))).toMatch(/Refund/);
+    const card = container.querySelector<HTMLButtonElement>('button.fo-bank-card')!;
+    expect(card.querySelector('.fo-card-number')?.textContent).toBe('•••• •••• •••• 4821');
+    expect(card.textContent).toContain('Colin Loftus');
+    expect(card.textContent).toContain('03/29');
+    await act(async () => card.click());
+    expect(card.getAttribute('aria-pressed')).toBe('true');
+    const dialog = container.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('Card ending 4821');
+    expect(dialog.textContent).toContain('$500.00 a month');
+    expect(dialog.textContent).toContain('Prusa Research');
     stripe.status = { configured: false };
+    stripe.transactions = [];
+    stripe.cards = [];
+    stripe.cardTransactions = [];
   });
 
-  it('shows an unavailable count instead of zero when a record count fails', async () => {
+  it('shows funding as unknown rather than zero when grant records fail to load', async () => {
     counts.grants = { data: [], count: null, error: { message: 'offline' } };
     await render('/finance');
-    expect(container.querySelector('.finance-live-list a[href="/company/grants"]')?.textContent).toContain('Count unavailable');
+    const grants = container.querySelector('.fo-funding a[href="/company/grants"]')!;
+    expect(grants.querySelector('strong')?.textContent).toBe('—');
+    expect(grants.textContent).toContain('Records unavailable');
     counts.grants = { data: [], count: 4, error: null };
+  });
+
+  it('opens the new invoice form from the overview quick action', async () => {
+    window.history.pushState(null, '', '/finance/invoices?new=invoice');
+    await render('/finance/invoices');
+    expect(container.querySelector('dialog')?.textContent).toContain('New invoice');
+    expect(window.location.search).toBe('');
+    window.history.pushState(null, '', '/');
   });
 
   it('keeps the live transactions page separate from the sample ledger', async () => {

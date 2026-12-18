@@ -211,6 +211,13 @@ export function InvoicesPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [filter, setFilter] = useState('all');
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!canEdit || url.searchParams.get('new') !== 'invoice') return;
+    setCreating(true);
+    url.searchParams.delete('new');
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+  }, [canEdit]);
   async function send(invoice: StripeInvoice) {
     setBusy(true);
     try {
@@ -314,23 +321,4 @@ export function PaymentsTable({ purpose: fixed }: { purpose?: StripePayment['pur
   </Panel>;
 }
 
-export type BalanceStatus = { cash: number | null; label: string; connected: boolean; configured: boolean; bank?: FinancialAccount };
-export function StripeOverviewBalance({ onStatus }: { onStatus: (status: BalanceStatus) => void }) {
-  const { result } = useStripe('status');
-  useEffect(() => {
-    if (result.state === 'loading') onStatus({ cash: null, label: 'Checking Stripe', connected: false, configured: true });
-    else if (result.state === 'error') onStatus({ cash: null, label: /isn’t connected/.test(result.message) ? 'Stripe not connected' : 'Stripe unavailable', connected: false, configured: !/isn’t connected/.test(result.message) });
-    else if (!result.data.configured) onStatus({ cash: null, label: 'Stripe not connected', connected: false, configured: false });
-    else {
-      const accounts = result.data.financialAccounts;
-      const known = accounts.every((account) => account.cash !== null);
-      onStatus({
-        cash: accounts.length && known ? accounts.reduce((sum, account) => sum + (account.cash ?? 0), 0) : null,
-        label: accounts.length ? `Stripe Treasury · ${new Date(result.data.checkedAt).toLocaleTimeString('en-US', { timeStyle: 'short' })}` : 'No Treasury account',
-        connected: accounts.length > 0, configured: true, bank: accounts[0],
-      });
-    }
-  }, [result, onStatus]);
-  return null;
-}
 
